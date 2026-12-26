@@ -14,7 +14,7 @@ export function candidateBytes({ tag, source, releaseId, repository, run, produc
   const coverage = JSON.stringify(manifest, null, 2) + '\n';
   return Buffer.from(JSON.stringify({
     schema_version: 1,
-    policy: 'dual-desktop-arch-v1',
+    policy: run.native_only ? 'native-desktop-arch-v1' : 'dual-desktop-arch-v1',
     repository,
     tag,
     source_revision: source,

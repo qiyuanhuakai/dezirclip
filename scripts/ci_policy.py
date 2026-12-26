@@ -15,42 +15,35 @@ TARGETS = (
     ("windows-aarch64", "windows-latest", "aarch64-pc-windows-msvc", "amd64_arm64"),
 )
 DEVELOPMENT_RUNNERS = ("ubuntu-24.04", "windows-latest")
-NSIS_SCENARIOS = ("LegacyUninstall", "OldToNew", "PublishedAlphaToAlpha", "OwnedUpgrade",
-                  "OwnedExternalEdit", "DeniedGuiUpgrade")
 LEGACY_MODES = {
     "source_acceptance": "source-acceptance",
     "macos_native_probe": "darwin-native",
     "native_file_drag_only": "native-file-drag",
     "windows_release_memory": "historical-windows-memory",
     "windows_x64_mygo_test_package": "mygo-package",
-    "linux_release_inputs": "linux-release-inputs",
-    "windows_surface_performance": "windows-performance",
     "windows_service_crash_stacks": "windows-service-startup",
-    "windows_surface_crash_diagnostics": "windows-surface-crash",
 }
-NAMED_MODES = ({"development", "full", "windows-crash", "legacy-mygo-installer"} | set(LEGACY_MODES.values())) - {
-    "windows-service-startup", "windows-surface-crash",
-}
+NAMED_MODES = {"development", "full", "legacy-mygo-installer"} | set(LEGACY_MODES.values())
 DEVELOPMENT_MODES = {"development", "full", "source-acceptance"}
 LEGACY_INSTALLER_PATHS = (
     ".github/workflows/ci.yml", ".github/workflows/release.yml",
     "scripts/build-mygo-installer.py", "scripts/mygo-installer.nsi",
     "scripts/package-published-mygo.py", "scripts/tests/mygo-*-windows.*",
-    "scripts/tests/service-process-receipt.ps1", "src-tauri/icons/icon.ico",
+    "scripts/tests/service-process-receipt.ps1", "packaging/icons/icon.ico",
 )
 NATIVE_DESKTOP_STEPS = (
     "Test desktop tooling in its platform environment",
-    "Test Tauri crate",
+    "Exercise the built Service without a WebView",
     "Verify native Rust and Go protocol compatibility",
     "Verify optional local service without native capture",
     "Verify the built CLI identity and Schema 24 writes",
-    "Verify MyGo React library operations against the Rust Service",
+    "Verify MyGo library operations against the Rust Service",
     "Verify independent history and entry editor controllers",
 )
 CURRENT_MYGO_STEPS = (
     "Stage Windows x64 MyGo package for testing", "Upload Windows x64 MyGo test installer",
 )
-SOURCE_JOBS = ("frontend", "rust-development", "go-development", "ci-desktop-plan", "tauri")
+SOURCE_JOBS = ("contracts", "rust-development", "go-development", "ci-desktop-plan", "desktop")
 GO_DESKTOP_MODULE = "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface"
 GO_CONTROLLER_CASES = {
     "desktop/quickpaste": (
@@ -260,7 +253,9 @@ def resolve_mode(event, inputs):
         raise ValueError("Unknown CI mode")
     if len(aliases) > 1 or (aliases and named != "auto"):
         raise ValueError("Select one CI mode or one legacy focused input")
-    if crash_target not in ("auto", "service-startup", "surface") or profile not in ("release", "debug"):
+    if crash_target != "auto" or profile != "release" or any(inputs.get(k) for k in (
+        "windows_surface_performance", "windows_surface_crash_diagnostics", "linux_release_inputs",
+    )):
         raise ValueError("Unknown Windows crash target or build profile")
 
     if event != "workflow_dispatch":
@@ -273,17 +268,8 @@ def resolve_mode(event, inputs):
         mode = LEGACY_MODES[aliases[0]]
     elif named == "auto":
         mode = "development" if inputs.get("full_validation") is False else "full"
-    elif named == "windows-crash":
-        if crash_target == "auto":
-            raise ValueError("Select service-startup or surface for windows-crash")
-        mode = {"surface": "windows-surface-crash", "service-startup": "windows-service-startup"}[crash_target]
     else:
         mode = named
-
-    if named != "windows-crash" and crash_target != "auto":
-        raise ValueError("The crash target is specific to the named windows-crash mode")
-    if profile == "debug" and mode != "windows-surface-crash":
-        raise ValueError("Debug build profile is specific to Surface crash diagnostics")
     return mode, profile
 
 
@@ -291,7 +277,6 @@ def desktop_targets(mode):
     names = {
         "source-acceptance": {"linux-x86_64", "windows-x86_64"},
         "mygo-package": {"windows-x86_64"},
-        "linux-release-inputs": {"linux-x86_64"},
     }.get(mode, set())
     targets = []
     for name, platform, triple, arch in TARGETS:
@@ -301,7 +286,6 @@ def desktop_targets(mode):
         targets.append(dict(
             name=name, platform=platform, rust_target=triple, msvc_arch=arch,
             can_test=not triple, cargo_args=f"--target {triple}" if triple else "",
-            build_web=wayland_desktop or name == "windows-x86_64" or mode == "linux-release-inputs",
             wayland_desktop=wayland_desktop,
         ))
     return targets
@@ -324,14 +308,12 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
     jobs = {"Select desktop acceptance targets": ()}
     desktop = desktop_targets(mode)
     if mode in DEVELOPMENT_MODES or desktop:
-        jobs["Frontend"] = ("Test portable tooling and release contracts",)
+        jobs["Native contracts"] = ("Test portable tooling and release contracts",)
     if mode in DEVELOPMENT_MODES:
-        jobs["Frontend"] += ("Check single-source local protocol generation", "Run unit tests",
-                             "Build frontend", "Verify production WebView startup")
+        jobs["Native contracts"] += ("Check single-source local protocol generation", "Test Native release gates",
+                                     "Check synchronized release versions")
         for runner in DEVELOPMENT_RUNNERS:
             jobs[f"Go development ({runner})"] = ("Test local protocol client", "Test MyGo desktop and native surfaces")
-            if runner == "windows-latest":
-                jobs[f"Go development ({runner})"] += ("Verify WebView fixture environment restoration",)
             if runner == "windows-latest":
                 core = ("Test shared core, protocol, Host, Service and CLI",
                         "Verify the bare CLI in a real Windows pseudoterminal")
@@ -347,9 +329,6 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
             "Verify the same installer source with a non-ANSI installation path",
         )
     if mode == "full":
-        jobs["Build shared native NSIS fixtures"] = ()
-        for scenario in NSIS_SCENARIOS:
-            jobs[f"Native NSIS ({scenario})"] = ("Exercise actual installer and application",)
         for name, _, _, _ in TARGETS:
             steps = ("Package actual executable with dependency report", "Upload standalone archive and checksum")
             if name == "windows-aarch64":
@@ -359,15 +338,11 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
             if name.startswith("linux-"):
                 steps += ("Run actual archive in AlmaLinux 8, Ubuntu 22.04 and Debian 12",)
             jobs[f"Compatible standalone CLI / Standalone ({name})"] = steps
-        for name in ("linux-x86_64", "linux-aarch64"):
-            jobs[f"Verified Flatpak / Flatpak ({name})"] = ("Verify OCR and paste on the final Platform runtime",)
     for item in desktop:
         name = item["name"]
         steps = ("Build standalone CLI and Service for desktop acceptance",)
-        if item["build_web"]:
-            steps += ("Prepare actual frontend for native Surface acceptance",)
-        steps += (NATIVE_DESKTOP_STEPS if item["can_test"] else (
-            "Build Tauri crate", "Check cross-built Tauri targets preserving standalone companions"))
+        steps += ("Build MyGo Native with matching source identity",)
+        steps += NATIVE_DESKTOP_STEPS if item["can_test"] else ("Check cross-built Native helpers",)
         if item["can_test"]:
             if name.startswith("linux-"):
                 steps += ("Verify MyGo Native history and clipboard on X11",)
@@ -375,18 +350,16 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
                 steps += ("Verify MyGo Native paste into an independent Windows editor",
                           "Verify Windows clipboard reader window ownership",
                           "Verify middle-button hook survives a blocked resident UI",
-                          "Verify experimental Surface on disposable Windows desktop",
-                          "Verify real Service-mode paste target binding on disposable Windows")
+                          "Verify MyGo rich paste excludes its own main window",
+                          "Verify settings wheel reversals across delayed Windows frames",
+                          "Verify resident pinned preview after the MyGo main window exits")
         if name == "windows-x86_64" and mode in ("full", "mygo-package"):
             steps += CURRENT_MYGO_STEPS
         if item["wayland_desktop"]:
             steps += ("Build the private Wayland virtual pointer fixture",
-                      "Verify Tauri and MyGo Native on an isolated Wayland desktop",
+                      "Verify MyGo Native on an isolated Wayland desktop",
                       "Preserve Wayland desktop acceptance evidence")
-        if mode == "linux-release-inputs":
-            steps += ("Supply optional Linux x64 release inputs",
-                      "Preserve optional Linux x64 release inputs and original build failures")
-        jobs[f"Tauri backend ({name})"] = steps
+        jobs[f"Native desktop ({name})"] = steps
     if mode == "native-file-drag":
         jobs.update({
             "native-file-drag (ubuntu-24.04)": ("Verify actual Linux file transfers", "Verify native Linux screenshot pixels and passive portal discovery"),
@@ -404,19 +377,10 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
         jobs["Published Windows memory comparison"] = ("Measure original published executables",)
     if mode == "windows-service-startup":
         jobs["Diagnose Windows Service startup"] = ("Diagnose Windows Service startup crashes with local symbols",)
-    if mode == "windows-performance":
-        jobs["Windows Surface comparison or crash diagnostics"] = (
-            "Build the actual release Desktop with embedded frontend",
-            "Verify these release bytes before the sequential ABBA comparison", "Run the complete sequential release ABBA comparison")
-    if mode == "windows-surface-crash":
-        build_step = ("Build the exact debug Desktop and retain its symbol receipt" if crash_profile == "debug"
-                      else "Build the actual release Desktop with embedded frontend")
-        jobs["Windows Surface comparison or crash diagnostics"] = (
-            build_step, "Run up to five success-only diagnostic cases on the selected build")
     return jobs
 
 
-ALL_MODES = (NAMED_MODES - {"windows-crash"}) | {"windows-service-startup", "windows-surface-crash"}
+ALL_MODES = NAMED_MODES
 KNOWN_JOBS = set().union(*(job_requirements(mode, mode in ("full", "development")) for mode in ALL_MODES))
 
 

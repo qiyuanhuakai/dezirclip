@@ -3,8 +3,15 @@ set -euo pipefail
 
 # Run under the non-root build user in Arch Linux's base-devel image.
 tag=$1
-mygo_deb=$2
-output=$3
+if [[ $# == 4 && ($tag == v0.2.* || $tag == v0.3.*) ]]; then
+    legacy_deb=$2
+    mygo_deb=$3
+    output=$4
+else
+    [[ $# == 3 ]]
+    mygo_deb=$2
+    output=$3
+fi
 if [[ ! $tag =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-([a-z]+)\.?([0-9]+))?$ ]]; then
     echo "Invalid Arch package release tag: $tag" >&2
     exit 1
@@ -77,4 +84,8 @@ EOF
     grep -Fxq 'arch = x86_64' < <(bsdtar -xOf "$package" .PKGINFO)
 )
 
+# Only repackage the original signed DEBs for historical read-only replay.
+if [[ -n ${legacy_deb:-} ]]; then
+    build_package dezirclip-bin Tauri DezirClip "$legacy_deb" usr/share/applications/DezirClip.desktop usr/bin/dezirclip gtk3 gtk-layer-shell webkit2gtk-4.1 libayatana-appindicator xdg-utils libx11 libxi libxrandr libxtst
+fi
 build_package dezirclip-mygo-bin 'MyGo Native' DezirClip-MyGo "$mygo_deb"     usr/share/applications/DezirClip-MyGo.desktop usr/bin/dezirclip-mygo     'gtk4>=4.14' gst-plugins-base gst-plugins-good xdg-utils libx11 libxi libxrandr libxtst dbus

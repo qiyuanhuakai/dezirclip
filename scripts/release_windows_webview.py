@@ -425,7 +425,7 @@ def main():
                    'workflow_source_revision': os.environ['GITHUB_SHA'], 'receipt_sha256': receipt_sha}
     state = owned(args.state, root)
     require(state.parent.is_dir() and state.suffix in ('.json', '.log'), 'Owned JSON or log snapshot path required')
-    config = json.loads((ROOT / 'src-tauri/tauri.conf.json').read_text(encoding='utf-8'))
+    config = json.loads((ROOT / 'packaging/desktop.json').read_text(encoding='utf-8'))
     require(config['identifier'] == NAMES[1], 'Only the original DezirClip application policy names are allowed')
     api = NativeWindows()
     if args.mode == 'configure':

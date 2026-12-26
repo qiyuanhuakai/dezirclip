@@ -12,7 +12,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-HOOK = ROOT / "src-tauri" / "nsis" / "uninstall.nsh"
+HOOK = ROOT / "packaging" / "nsis" / "uninstall.nsh"
 
 
 @unittest.skipUnless(os.name == "nt", "NSIS execution requires Windows")

@@ -33,7 +33,14 @@ def load_inputs(fixture):
             and value['target'] in ('linux-x86_64', 'linux-aarch64'), 'Linux runtime input identity differs')
     native_target(value['target'])
     names = [package['name'] for package in value['packages']]
-    expected = 8 if value['origin'] != 'published-replay' and value['target'] == 'linux-x86_64' else 6
+    arch = value['origin'] != 'published-replay' and value['target'] == 'linux-x86_64'
+    variants = [True] if not value['tag'].startswith(('v0.2.', 'v0.3.')) else [False, True]
+    formats = FORMATS if arch else FORMATS[:-1]
+    expected = len(variants) * len(formats)
+    for variant in variants:
+        for suffix in formats:
+            require(sum(name.endswith(suffix) and (name.startswith(('DezirClip-MyGo', 'dezirclip-mygo-bin-')) == variant)
+                        for name in names) == 1, 'Missing or duplicate Linux desktop format')
     require(len(names) == len(set(names)) == expected, 'Wrong Linux package count')
     for name in names:
         require(name == Path(name).name and re.fullmatch(r'[a-zA-Z0-9._+-]+', name)

@@ -17,10 +17,7 @@ class ToolingContractTests(unittest.TestCase):
         linux = counts["desktop", "linux"]
         windows = counts["desktop", "win32"]
         cli = counts["cli", "linux"]
-        self.assertIn("test_dzc_package.PackageTests.test_portable_packages_both_skills_and_failed_resource_copy_preserves_previous_archive",
-                      windows)
-        self.assertIn("test_dzc_package.PackageTests.test_flatpak_staging_has_both_skills_at_the_manifest_share_location",
-                      linux)
+        self.assertIn("test_dzc_package.PackageTests.test_desktop_resource_map_matches_both_complete_visible_skills", portable)
         self.assertTrue(any(name.startswith("test_dzc_package.") for name in portable))
         self.assertFalse(portable.keys() & (linux.keys() | windows.keys()))
         self.assertFalse(cli.keys() & (portable.keys() | linux.keys() | windows.keys()))

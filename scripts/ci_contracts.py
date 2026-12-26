@@ -15,11 +15,8 @@ PLATFORM_CASES = {
     "linux": {
         "test_release_identities.ReleaseIdentities.test_real_readonly_directory_requires_the_nested_file_mountpoint",
         "test_release_identities.ReleaseIdentities.test_native_guard_is_inherited_by_a_child_with_only_safe_invalid_probes",
-        "test_dzc_package.PackageTests.test_flatpak_staging_has_both_skills_at_the_manifest_share_location",
     },
-    "win32": {
-        "test_dzc_package.PackageTests.test_portable_packages_both_skills_and_failed_resource_copy_preserves_previous_archive",
-    },
+    "win32": set(),
 }
 BUILT_CLI_CASES = {
     "test_build_info.CliBuildInfoTests.test_version_stays_compatible_and_build_info_never_creates_history",

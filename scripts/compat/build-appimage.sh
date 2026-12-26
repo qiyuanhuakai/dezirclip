@@ -43,6 +43,8 @@ case "${1:-}" in
         version=$(dpkg-deb -f mygo.deb Version)
         export OUTPUT="/output/DezirClip-MyGo_${version}_${label}.AppImage"
         dpkg-deb -x mygo.deb AppDir
+        # Adding an ELF section after linking can corrupt a Go executable.
+        readelf -d AppDir/usr/lib/DezirClip-MyGo/dzc-desktop | grep -F '[$ORIGIN/..:$ORIGIN]'
         cp -a "$prefix/doc/." AppDir/usr/share/doc/
         install -Dm644 "$prefix/share/glib-2.0/schemas/gschemas.compiled" \
             AppDir/usr/share/glib-2.0/schemas/gschemas.compiled

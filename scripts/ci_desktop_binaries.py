@@ -63,25 +63,6 @@ def binary_from_test(lines, expected, source, feature):
     return normal_binary
 
 
-def test_embedded_desktop():
-    suffix = ".exe" if os.name == "nt" else ""
-    executable = (ROOT / "target" / "debug" / ("dezirclip" + suffix)).resolve()
-    command = ["cargo", "test", "--locked", "--manifest-path", "src-tauri/Cargo.toml", "-p", "dezirclip",
-               "--all-targets", "--features", "tauri/custom-protocol", "--message-format=json-render-diagnostics"]
-    # Cargo builds the normal binary when preparing the backup integration test.
-    # Keep its compiler record to rule out a stale executable or a test harness.
-    with tempfile.TemporaryFile(mode="w+t", encoding="utf-8", errors="replace") as log:
-        try:
-            protect_companions(command, "", stdout=log)
-        finally:
-            log.seek(0)
-            desktop = binary_from_test(log, executable, (ROOT / "src-tauri/src/main.rs").resolve(), "desktop")
-    if desktop is None:
-        raise RuntimeError("The Tauri test invocation did not produce the embedded desktop")
-    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-        print(f"desktop_sha256={executable_digest(desktop)}", file=output)
-
-
 def build_wayland_pointer_fixture():
     command = ["cargo", "test", "--locked", "-p", "dzc-platform", "--lib", "--no-run",
                "--features", "native-screen,ipc", "--message-format=json-render-diagnostics"]
@@ -123,8 +104,6 @@ if __name__ == "__main__":
     target = os.environ.get("DZC_COMPANION_TARGET", "")
     if sys.argv[1:] in (["build"], ["build", "--with-fixtures"]):
         build_companions(target, with_fixtures=len(sys.argv) == 3)
-    elif sys.argv[1:] == ["test-embedded-desktop"]:
-        test_embedded_desktop()
     elif sys.argv[1:] == ["build-wayland-pointer-fixture"]:
         build_wayland_pointer_fixture()
     elif sys.argv[1:] == ["test-windows-workspace"]:
@@ -132,5 +111,5 @@ if __name__ == "__main__":
     elif len(sys.argv) > 2 and sys.argv[1] == "protect":
         protect_companions(sys.argv[2:], target)
     else:
-        sys.exit("Expected build [--with-fixtures], test-embedded-desktop, build-wayland-pointer-fixture, "
+        sys.exit("Expected build [--with-fixtures], build-wayland-pointer-fixture, "
                  "test-windows-workspace, or protect <command>")

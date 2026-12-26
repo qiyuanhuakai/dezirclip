@@ -194,7 +194,7 @@ jobs:
           if-no-files-found: error
 
   publish-desktop:
-    name: Dual desktop release (${{ matrix.name }})
+    name: Native desktop release (${{ matrix.name }})
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
     permissions: &desktop_build_permissions
       contents: read
@@ -289,10 +289,26 @@ jobs:
         if: runner.os == 'Linux'
         uses: actions/cache@v4
         with:
-          path: ~/.cache/tauri
-          key: tauri-linux-bundle-tools-2.12.3-${{ runner.arch }}
+          path: ~/.cache/dezirclip-appimage
+          key: appimage-tools-${{ runner.arch }}-${{ hashFiles('scripts/compat/appimage-tools.sh') }}
 
-      - name: Install frontend dependencies
+      - name: Verify the pinned AppImage tools
+        if: runner.os == 'Linux'
+        run: bash scripts/compat/appimage-tools.sh
+
+      - name: Locate NSIS
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          if (!(Test-Path (Join-Path $nsis 'makensis.exe'))) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          if (!(Test-Path (Join-Path $nsis 'makensis.exe'))) { throw 'Missing NSIS compiler' }
+          $nsis >> $env:GITHUB_PATH
+
+      - name: Install isolated signing and packaging tools
         run: pnpm install --frozen-lockfile
 
       - name: Check the desktop package version
@@ -306,27 +322,24 @@ jobs:
           node scripts/set-release-version.mjs --check "$tag"
           echo "DZC_CANDIDATE_TAG=$tag" >> "$GITHUB_ENV"
 
-      - name: Build the Tauri executable and MyGo Native
+      - name: Build the Rust helpers and MyGo Native
         id: desktop
         shell: pwsh
         env:
-          TARGET_TRIPLE: ${{ matrix.target }}
-          TAURI_ENV_TARGET_TRIPLE: ${{ matrix.target }}
+          DZC_TARGET: ${{ matrix.target }}
+          DZC_BUILD_REVISION: ${{ github.sha }}
         run: |
-          pnpm run build
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ($IsLinux) {
-            bash scripts/compat/build-appimage.sh tauri
+            bash scripts/compat/build-appimage.sh helpers
           } else {
-            node scripts/prepare-tauri-sidecars.mjs --with-desktop --release --phase bundle
+            node scripts/build-native.mjs --helpers-only --target "$env:DZC_TARGET"
           }
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          pnpm run desktop:mygo:build --target "$env:TARGET_TRIPLE"
+          node scripts/build-surface.mjs --desktop --target "$env:DZC_TARGET"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $metadata = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $buildRoot = Join-Path $metadata.target_directory $env:TARGET_TRIPLE
-          "directory=$(Join-Path $buildRoot 'release')" >> $env:GITHUB_OUTPUT
+          $buildRoot = Join-Path $metadata.target_directory $env:DZC_TARGET
           "sidecars=$(Join-Path $buildRoot 'release')" >> $env:GITHUB_OUTPUT
 
       - name: Create a disposable rehearsal signing key
@@ -338,47 +351,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "DZC_REHEARSAL_KEY_PATH=$key" >> $env:GITHUB_ENV
 
-      - name: Bundle and sign Tauri using the standalone sidecars
-        shell: pwsh
-        env:
-          TARGET_TRIPLE: ${{ matrix.target }}
-          BUNDLE_ROOT: ${{ steps.desktop.outputs.directory }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
-        run: |
-          $bundle = @('exec', 'tauri', 'bundle', '--ci', '--target', $env:TARGET_TRIPLE,
-                      '--features', 'tauri/custom-protocol', '--config', 'src-tauri/tauri.sidecars.json', '--bundles')
-          $override = Join-Path $env:RUNNER_TEMP 'release-bundle.json'
-          $config = @{ build = @{ beforeBundleCommand = $null } }
-          if ($env:DZC_REHEARSAL_KEY_PATH) {
-            $env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content -Raw -LiteralPath $env:DZC_REHEARSAL_KEY_PATH).Trim()
-            $publicKey = (Get-Content -Raw -LiteralPath "$env:DZC_REHEARSAL_KEY_PATH.pub").Trim()
-            $config.plugins = @{ updater = @{ pubkey = $publicKey } }
-          }
-          if ($IsLinux) {
-            # Only the host sees the signing key. Sign the final Jammy bytes.
-            foreach ($format in @('deb', 'AppImage')) {
-              $folder = Join-Path $env:BUNDLE_ROOT ("bundle/" + $format.ToLowerInvariant())
-              $packages = @(Get-ChildItem -LiteralPath $folder -Filter "*.$format" -File)
-              if ($packages.Count -ne 1) { throw "Expected one Tauri $format" }
-              if ($format -eq 'AppImage') {
-                node scripts/appimage-update.mjs $env:DZC_CANDIDATE_TAG ($packages[0].FullName)
-                if ($LASTEXITCODE) { exit $LASTEXITCODE }
-              }
-              pnpm exec tauri signer sign --app-version ($env:DZC_CANDIDATE_TAG.Substring(1)) ($packages[0].FullName)
-              if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            }
-            exit 0
-          }
-          $config.bundle = @{ windows = @{ nsis = @{ compression = 'zlib' } } }
-          $bundle += 'nsis'
-          Set-Content -LiteralPath $override -Value ($config | ConvertTo-Json -Depth 6 -Compress) -Encoding utf8
-          $bundle += @('--config', $override)
-          pnpm @bundle
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      - name: Package MyGo Native and the Tauri RPM
-        id: additional-bundles
+      - name: Package and sign MyGo Native
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
@@ -394,57 +367,32 @@ jobs:
           fi
           if [[ "$RUNNER_OS" == Linux ]]; then
             export DZC_MYGO_GTK4_LAYER_SHELL="$SIDECARS"
-            node scripts/bundle-rpm.mjs --receipt "$RUNNER_TEMP/rpm-bundle.json" --reuse-sidecars &
-            rpm_pid=$!
           fi
-          result=0
           python scripts/bundle-mygo.py --target "$MYGO_PLATFORM" --sidecars "$SIDECARS" \
             --native "artifacts/dzc-desktop/$MYGO_TARGET" --output "$RUNNER_TEMP/mygo-release" \
-            --revision "$GITHUB_SHA" --tag "$DZC_CANDIDATE_TAG" --smoke || result=$?
-          if [[ -n "${rpm_pid:-}" ]]; then
-            wait "$rpm_pid" || result=$?
-          fi
-          if (( result != 0 )); then exit "$result"; fi
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            rpm_path="$(node -e 'const fs=require("node:fs"); process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).artifact);' "$RUNNER_TEMP/rpm-bundle.json")"
-            test -s "$rpm_path"
-            pnpm exec tauri signer sign --app-version "${DZC_CANDIDATE_TAG#v}" "$rpm_path"
-            echo "rpm=$rpm_path" >> "$GITHUB_OUTPUT"
-          fi
+            --revision "$GITHUB_SHA" --tag "$DZC_CANDIDATE_TAG" --smoke
 
       - name: Build Arch Linux packages and AUR recipes
         if: matrix.name == 'linux-x86_64'
         shell: bash
-        env:
-          BUNDLE_ROOT: ${{ steps.desktop.outputs.directory }}
         run: |
           set -euo pipefail
           version="${DZC_CANDIDATE_TAG#v}"
           install -d "$RUNNER_TEMP/arch-release"
           docker run --rm --network none --user "$(id -u):$(id -g)" \
             --volume "$GITHUB_WORKSPACE/scripts/bundle-archlinux.sh:/bundle.sh:ro" \
-            --volume "$BUNDLE_ROOT/bundle/deb:/tauri:ro" \
             --volume "$RUNNER_TEMP/mygo-release:/mygo:ro" \
             --volume "$RUNNER_TEMP/arch-release:/output" \
             "$DZC_ARCH_BUILDER_IMAGE" \
-            bash /bundle.sh "$DZC_CANDIDATE_TAG" "/tauri/DezirClip_${version}_amd64.deb" \
+            bash /bundle.sh "$DZC_CANDIDATE_TAG" \
             "/mygo/DezirClip-MyGo_${version}_amd64.deb" /output
 
-      - name: Stage both desktop variants with provenance
+      - name: Stage the Native desktop with provenance
         shell: pwsh
         env:
           PLATFORM: ${{ matrix.name }}
-          BUNDLE_ROOT: ${{ steps.desktop.outputs.directory }}
-          TAURI_RPM: ${{ steps.additional-bundles.outputs.rpm }}
         run: |
-          $formats = if ($IsWindows) { @('nsis') } else { @('deb', 'appimage') }
-          $files = @(foreach ($format in $formats) {
-            Get-ChildItem -LiteralPath (Join-Path $env:BUNDLE_ROOT "bundle/$format") -File |
-              Where-Object Extension -In '.exe', '.deb', '.AppImage', '.sig', '.zsync' |
-              Select-Object -ExpandProperty FullName
-          })
-          if ($env:TAURI_RPM) { $files += @($env:TAURI_RPM, "$env:TAURI_RPM.sig") }
-          $files += @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'mygo-release') -File |
+          $files = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'mygo-release') -File |
             Select-Object -ExpandProperty FullName)
           $archPackages = Join-Path $env:RUNNER_TEMP 'arch-release'
           if (Test-Path -LiteralPath $archPackages) {
@@ -452,7 +400,7 @@ jobs:
           }
           node scripts/updater-release.mjs stage-desktop "$env:DZC_CANDIDATE_TAG" "$env:GITHUB_SHA" "$env:PLATFORM" "$env:RUNNER_TEMP/desktop-candidate" @files
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Open both signed AppImages offline on Ubuntu 22.04
+      - name: Open the signed AppImage offline on Ubuntu 22.04
         if: runner.os == 'Linux'
         shell: bash
         run: |
@@ -473,7 +421,7 @@ jobs:
   # Reference matrix.name to suppress GitHub's automatic matrix suffix.
   # Distinct fallbacks keep raw names unique on skipped jobs.
   publish-desktop-windows-x64:
-    name: Dual desktop release (${{ matrix.name || 'windows-x86_64' }})
+    name: Native desktop release (${{ matrix.name || 'windows-x86_64' }})
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
     permissions: *desktop_build_permissions
     runs-on: ${{ matrix.platform }}
@@ -488,7 +436,7 @@ jobs:
     steps: *desktop_build_steps
 
   publish-desktop-windows-arm64:
-    name: Dual desktop release (${{ matrix.name || 'windows-aarch64' }})
+    name: Native desktop release (${{ matrix.name || 'windows-aarch64' }})
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
     permissions: *desktop_build_permissions
     runs-on: ${{ matrix.platform }}
@@ -672,7 +620,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [tauri, mygo]
+        variant: ${{ fromJSON((inputs.mode == 'replay-windows-candidate' || (inputs.mode == 'replay-windows-arm64' && (inputs.tag == '' || startsWith(inputs.tag, 'v0.3.') || startsWith(inputs.tag, 'v0.2.')))) && '["tauri","mygo"]' || '["mygo"]') }}
         target: ${{ fromJSON(inputs.mode == 'verify-rehearsed-runtime' && '["windows-x86_64","windows-aarch64"]' || inputs.mode == 'replay-windows-arm64' && '["windows-aarch64"]' || '["windows-x86_64"]') }}
     env:
       VARIANT: ${{ matrix.variant }}
@@ -794,7 +742,11 @@ jobs:
         run: |
           test "$RUNNER_ENVIRONMENT" = github-hosted
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap xvfb xauth openbox dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core webkit2gtk-driver libwebkit2gtk-4.1-0 libgtk-4-1 libayatana-appindicator3-1 libpipewire-0.3-0 libgbm1 libarchive-tools squashfs-tools
+          extra=()
+          if [[ "${{ inputs.mode }}" == replay-linux-runtime ]]; then
+            extra+=(webkit2gtk-driver libwebkit2gtk-4.1-0 libayatana-appindicator3-1)
+          fi
+          sudo apt-get install -y --no-install-recommends bubblewrap xvfb xauth openbox dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core libgtk-4-1 libpipewire-0.3-0 libgbm1 libarchive-tools squashfs-tools "${extra[@]}"
           setting=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
           if [ -f "$setting" ] && [ "$(cat "$setting")" = 1 ]; then
             sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

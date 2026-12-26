@@ -40,23 +40,13 @@ on:
           - historical-windows-memory
           - legacy-mygo-installer
           - mygo-package
-          - linux-release-inputs
-          - windows-performance
-          - windows-crash
-      windows_crash_target:
-        description: Target for the named Windows crash mode
-        type: choice
-        default: auto
-        options:
-          - auto
-          - service-startup
-          - surface
+          - windows-service-startup
       macos_native_probe:
         description: Run the opt-in Darwin native foundations before SwiftUI integration
         type: boolean
         default: false
       native_file_drag_only:
-        description: Run focused native file drag acceptance without the Tauri packaging build
+        description: Run focused native file drag acceptance on native desktop runners
         type: boolean
         default: false
       windows_release_memory:
@@ -81,29 +71,6 @@ on:
         type: boolean
         required: false
         default: false
-      linux_release_inputs:
-        description: Supply source-bound Linux x64 release Desktop and existing Surface inputs without native acceptance
-        type: boolean
-        required: false
-        default: false
-      windows_surface_performance:
-        description: Run the optional release Windows Tauri/MyGo comparison after functional checks
-        type: boolean
-        required: false
-        default: false
-      windows_surface_crash_diagnostics:
-        description: Run up to five fresh-profile Windows diagnostic cases, stopping on first failure, without ABBA
-        type: boolean
-        required: false
-        default: false
-      windows_crash_build_profile:
-        description: Diagnostic-only Desktop profile; debug preserves its exact EXE and PDB
-        type: choice
-        required: false
-        default: release
-        options:
-          - release
-          - debug
 
 permissions:
   contents: read
@@ -112,7 +79,6 @@ concurrency:
   group: >-
     ci-${{ (inputs.source_acceptance || inputs.mode == 'source-acceptance') && 'source-acceptance'
     || (inputs.macos_native_probe || inputs.mode == 'darwin-native') && 'darwin-native'
-    || (inputs.windows_surface_performance || inputs.mode == 'windows-performance') && 'windows-performance'
     || inputs.mode == 'legacy-mygo-installer' && 'legacy-mygo-installer'
     || (inputs.mode == 'development' || github.event_name == 'pull_request' || github.event_name == 'push') && 'development'
     || github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -335,10 +301,10 @@ jobs:
             .harness/release-memory/*/identity.json
           retention-days: 14
 
-  frontend:
+  contracts:
     needs: ci-desktop-plan
     if: needs.ci-desktop-plan.outputs.development == 'true' || needs.ci-desktop-plan.outputs.desktop == 'true'
-    name: Frontend
+    name: Native contracts
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
@@ -364,15 +330,10 @@ jobs:
           python -B -m scripts.ci_contracts portable
           python -I -B -m unittest discover -s scripts -p test_release_recovery.py -v
           python -B -m unittest discover -s scripts/performance/tests -v
-          node --test scripts/tests/packaging-sidecars.node.mjs
 
-      - name: Check pinned MyGo dependency before installing frontend packages
+      - name: Check pinned MyGo dependency
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: node --test scripts/tests/mygo-surface-patch.node.mjs
-
-      - name: Install frontend dependencies
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: pnpm install --frozen-lockfile
 
       - name: Check i18n keys
         if: needs.ci-desktop-plan.outputs.development == 'true'
@@ -399,42 +360,17 @@ jobs:
         run: |
           node --test scripts/tests/native-windows-surface.node.mjs scripts/tests/native-windows-crash-events.node.mjs scripts/tests/native-windows-lifecycle.node.mjs scripts/tests/native-windows-service-paste.node.mjs scripts/tests/native-ownership-discovery.node.mjs
 
-      - name: Test opt-in Windows performance fixture contracts without native execution
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: |
-          node --test scripts/tests/windows-performance/pure.node.mjs
-
       - name: Check single-source local protocol generation
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: |
           python scripts/generate-protocol.py --check
           node scripts/generate-mygo-main-messages.mjs --check
 
-      - name: Test updater release gates
+      - name: Test Native release gates
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: |
           bash -n scripts/bundle-archlinux.sh
-          node --test scripts/tests/set-release-version.node.mjs scripts/tests/updater-release.node.mjs scripts/tests/release-windows-desktop.node.mjs scripts/tests/release-upgrade-artifact.node.mjs
-
-      - name: Check theme CSS contracts
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: node scripts/audit-theme-css.mjs --check
-
-      - name: Run unit tests
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: pnpm run test:unit
-
-      - name: Build frontend
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: pnpm run build
-
-      - name: Verify production WebView startup
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: |
-          if [[ ! -x /usr/bin/google-chrome ]]; then
-            pnpm exec playwright install chromium --only-shell
-          fi
-          node scripts/tests/verify-desktop-web.mjs
+          node --test scripts/tests/appimage-update.node.mjs scripts/tests/set-release-version.node.mjs scripts/tests/updater-release.node.mjs scripts/tests/release-windows-desktop.node.mjs scripts/tests/release-upgrade-artifact.node.mjs
 
   native-file-drag:
     needs: ci-desktop-plan
@@ -474,7 +410,7 @@ jobs:
             sudo sed -i 's|azure.archive.ubuntu.com|archive.ubuntu.com|g' /etc/apt/apt-mirrors.txt
           fi
           sudo apt-get update
-          sudo apt-get install -y libdbus-1-dev libxcb1-dev libx11-dev libxi-dev libxtst-dev libxrandr-dev libpipewire-0.3-dev libgbm-dev libwayland-dev libegl-dev libfontconfig1-dev libwebkit2gtk-4.1-0 libgtk-4-1 libayatana-appindicator3-1 python3-gi python3-psutil python3-pil gir1.2-gtk-3.0 gir1.2-atspi-2.0 at-spi2-core xvfb dbus-x11 openbox x11-utils gnome-keyring fonts-noto-cjk pulseaudio pulseaudio-utils xclip ffmpeg
+          sudo apt-get install -y libdbus-1-dev libxcb1-dev libx11-dev libxi-dev libxtst-dev libxrandr-dev libpipewire-0.3-dev libgbm-dev libwayland-dev libegl-dev libfontconfig1-dev libgtk-4-1 python3-gi python3-psutil python3-pil gir1.2-gtk-3.0 gir1.2-atspi-2.0 at-spi2-core xvfb dbus-x11 openbox x11-utils gnome-keyring fonts-noto-cjk pulseaudio pulseaudio-utils xclip ffmpeg
       - name: Build Service and native Desktop
         shell: bash
         run: |
@@ -535,11 +471,11 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: python -B scripts/ci_policy.py plan
 
-  tauri:
+  desktop:
     needs: ci-desktop-plan
     if: needs.ci-desktop-plan.outputs.desktop == 'true'
     # GitHub displays this template literally when the job is skipped before matrix expansion.
-    name: Tauri backend (${{ matrix.name }})
+    name: Native desktop (${{ matrix.name }})
     runs-on: ${{ matrix.platform }}
     env:
       DZC_COMPANION_TARGET: ${{ matrix.rust_target }}
@@ -594,15 +530,13 @@ jobs:
         run: |
           wayland_desktop=()
           if [[ "$DZC_CI_WAYLAND_DESKTOP" == true ]]; then
-            wayland_desktop=(sway wtype libgtk-layer-shell0 libgtk-4-dev libwayland-dev
+            wayland_desktop=(sway wtype libgtk-4-dev libwayland-dev
               wayland-protocols meson ninja-build)
           fi
           sudo apt-get update
           sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
             libgtk-4-1 gir1.2-gtk-3.0 \
-            libwebkitgtk-6.0-4 gir1.2-atspi-2.0 python3-gi at-spi2-core xvfb xauth xclip x11-utils openbox pulseaudio pulseaudio-utils dbus-x11 gnome-keyring tesseract-ocr tesseract-ocr-eng ffmpeg \
-            libayatana-appindicator3-dev \
+            gir1.2-atspi-2.0 python3-gi at-spi2-core xvfb xauth xclip x11-utils openbox pulseaudio pulseaudio-utils dbus-x11 gnome-keyring tesseract-ocr tesseract-ocr-eng ffmpeg \
             librsvg2-dev \
             patchelf \
             pkg-config \
@@ -648,7 +582,7 @@ jobs:
           import json, os, pathlib, re, shutil, subprocess, sys
           assert sys.platform == 'linux' and os.environ.get('RUNNER_ARCH') == 'X64'
           assert os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
-          assert os.environ.get('GITHUB_REPOSITORY') == 'qiyuanhuakai/dezirclip' and os.environ.get('GITHUB_JOB') == 'tauri'
+          assert os.environ.get('GITHUB_REPOSITORY') == 'qiyuanhuakai/dezirclip' and os.environ.get('GITHUB_JOB') == 'desktop'
           source = os.environ['GITHUB_SHA']
           assert re.fullmatch('[0-9a-f]{40}', source), 'Immutable CI checkout required'
           workspace = pathlib.Path(os.environ['GITHUB_WORKSPACE']).resolve(strict=True)
@@ -699,13 +633,6 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Install dependencies for Surface tokens
-        run: pnpm install --frozen-lockfile
-
-      - name: Prepare actual frontend for native Surface acceptance
-        if: matrix.build_web
-        run: pnpm run build
-
       - name: Test Go local protocol client
         if: matrix.name == 'linux-aarch64'
         working-directory: clients/go
@@ -730,12 +657,11 @@ jobs:
           path: target/native-visual-review/*.png
           if-no-files-found: error
 
-      - name: Build experimental Surface with matching source identity
+      - name: Build MyGo Native with matching source identity
         env:
-          TAURI_ENV_TARGET_TRIPLE: ${{ matrix.rust_target }}
+          DZC_TARGET: ${{ matrix.rust_target }}
           GOTOOLCHAIN: local
         run: |
-          pnpm run surface:build
           pnpm run desktop:mygo:build
 
       - name: Verify settings wheel reversals across delayed Windows frames
@@ -772,28 +698,6 @@ jobs:
       - name: Test desktop tooling in its platform environment
         if: matrix.can_test
         run: python -B -m scripts.ci_contracts desktop
-
-      - name: Test Tauri crate
-        id: tauri-tests
-        if: matrix.can_test
-        shell: python
-        # Include the standalone backup-inspect example alongside the backup integration suite.
-        run: |
-          import os, subprocess, sys
-          command = [sys.executable, "-B", "scripts/ci_desktop_binaries.py", "protect",
-                     "cargo", "test", "--locked", "--manifest-path", "src-tauri/Cargo.toml", "-p", "dezirclip", "--all-targets"]
-          if sys.platform == "win32" or os.environ["DZC_CI_WAYLAND_DESKTOP"] == "true":
-              command = [sys.executable, "-B", "scripts/ci_desktop_binaries.py", "test-embedded-desktop"]
-          if sys.platform == "linux":
-              command = ["xvfb-run", "-a", *command]
-              os.environ["XDG_SESSION_TYPE"] = "x11"
-              os.environ.pop("WAYLAND_DISPLAY", None)
-              os.environ.pop("WAYLAND_SOCKET", None)
-          subprocess.run(command, check=True)
-
-      - name: Build Tauri crate
-        if: "!matrix.can_test || (runner.os == 'Linux' && env.DZC_CI_WAYLAND_DESKTOP != 'true')"
-        run: python -B scripts/ci_desktop_binaries.py protect cargo build --locked --manifest-path src-tauri/Cargo.toml ${{ matrix.cargo_args }}
 
       - name: Verify optional local service without native capture
         id: local-service
@@ -848,7 +752,7 @@ jobs:
           path: ${{ runner.temp }}/local-clients.json
           if-no-files-found: error
 
-      - name: Verify MyGo React library operations against the Rust Service
+      - name: Verify MyGo library operations against the Rust Service
         id: mygo_library
         if: matrix.can_test
         env:
@@ -910,12 +814,11 @@ jobs:
           python3 -B -m unittest discover -s scripts/tests -p test_native_wayland_guards.py
           python3 -B scripts/ci_desktop_binaries.py build-wayland-pointer-fixture
 
-      - name: Verify Tauri and MyGo Native on an isolated Wayland desktop
+      - name: Verify MyGo Native on an isolated Wayland desktop
         if: env.DZC_CI_WAYLAND_DESKTOP == 'true'
         timeout-minutes: 4
         env:
           PLATFORM_TESTS: ${{ steps.wayland-pointer.outputs.platform_tests }}
-          TESTED_TAURI_SHA256: ${{ steps.tauri-tests.outputs.desktop_sha256 }}
         run: |
           output="/tmp/dezirclip-wayland-desktop-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           evidence="$RUNNER_TEMP/dezirclip-wayland-desktop-evidence"
@@ -926,8 +829,6 @@ jobs:
             fi
           }
           trap save_evidence EXIT
-          [[ "$TESTED_TAURI_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          printf '%s  %s\n' "$TESTED_TAURI_SHA256" target/debug/dezirclip | sha256sum --check
           python3 -B scripts/test-native-wayland.py --desktop-only --require-layer-shell \
             --test-binary "$PLATFORM_TESTS" --cli target/debug/dzc --desktop-dir target/debug \
             --compositor /usr/bin/sway --swaymsg /usr/bin/swaymsg --expected-protocol wlr \
@@ -1056,75 +957,9 @@ jobs:
           RUST_BACKTRACE: '1'
         run: python -B scripts/check-ci-executions.py clipboard-leases
 
-      - name: Check cross-built Tauri targets preserving standalone companions
+      - name: Check cross-built Native helpers
         if: '!matrix.can_test'
-        run: python -B scripts/ci_desktop_binaries.py protect cargo check --locked --manifest-path src-tauri/Cargo.toml --all-targets ${{ matrix.cargo_args }}
-
-      - name: Verify experimental Surface on disposable Windows desktop
-        if: runner.os == 'Windows' && matrix.can_test
-        timeout-minutes: 12
-        env:
-          DZC_TESTED_TAURI_SHA256: ${{ steps.tauri-tests.outputs.desktop_sha256 }}
-        shell: python
-        run: |
-          import hashlib, os, pathlib, sys, uuid
-          sys.path.insert(0, 'scripts/tests')
-          from native_windows_supervisor import run_controller
-          assert sys.platform == 'win32' and os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
-          root = pathlib.Path(os.environ['RUNNER_TEMP']) / ('dezirclip-surface-' + uuid.uuid4().hex)
-          helper = pathlib.Path('artifacts/dzc-surface/x86_64-pc-windows-msvc/dzc-surface.exe')
-          with pathlib.Path('target/debug/dezirclip.exe').open('rb') as desktop:
-              measured = hashlib.file_digest(desktop, 'sha256').hexdigest()
-          if measured != os.environ.get('DZC_TESTED_TAURI_SHA256'):
-              raise SystemExit('The Windows desktop differs from the executable produced by the Tauri tests')
-          print(f'Tauri test executable SHA-256: {measured}', flush=True)
-          sys.exit(run_controller(['node', 'scripts/tests/native-windows-surface.mjs',
-              '--desktop', 'target/debug/dezirclip.exe', '--helper', str(helper),
-              '--helper-proof', str(helper) + '.proof.json', '--python', sys.executable,
-              '--output-root', str(root)], cwd=pathlib.Path.cwd(), output_root=root))
-
-      - name: Preserve original Windows Surface observations
-        if: always() && runner.os == 'Windows' && matrix.can_test
-        uses: actions/upload-artifact@v4
-        with:
-          name: native-surface-${{ matrix.name }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/dezirclip-surface-*/*.json
-            ${{ runner.temp }}/dezirclip-surface-*/*.log
-            ${{ runner.temp }}/dezirclip-surface-*/*.png
-            !${{ runner.temp }}/dezirclip-surface-*/profile/**
-            !${{ runner.temp }}/dezirclip-surface-*/webview/**
-            !${{ runner.temp }}/dezirclip-surface-*/environment/**
-            !${{ runner.temp }}/dezirclip-surface-*/candidate/**
-          if-no-files-found: warn
-
-      - name: Verify real Service-mode paste target binding on disposable Windows
-        if: runner.os == 'Windows' && matrix.can_test
-        timeout-minutes: 12
-        shell: python
-        run: |
-          import os, pathlib, struct, sys, uuid
-          sys.path.insert(0, 'scripts/tests')
-          from native_windows_supervisor import run_controller
-          assert sys.platform == 'win32' and struct.calcsize('P') == 8
-          assert os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
-          root = pathlib.Path(os.environ['RUNNER_TEMP']) / ('dezirclip-service-paste-' + uuid.uuid4().hex)
-          sys.exit(run_controller(['node', 'scripts/tests/native-windows-service-paste.mjs',
-              '--desktop', 'target/debug/dezirclip.exe', '--cli', 'target/debug/dzc.exe',
-              '--service', 'target/debug/dzc-service.exe',
-              '--client', 'target/debug/examples/windows_service_paste_acceptance.exe',
-              '--python', sys.executable, '--output-root', str(root)],
-              cwd=pathlib.Path.cwd(), output_root=root))
-
-      - name: Preserve original Service-mode target binding observations
-        if: always() && runner.os == 'Windows' && matrix.can_test
-        uses: actions/upload-artifact@v4
-        with:
-          name: native-service-paste-${{ matrix.name }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/dezirclip-service-paste-*/*.json
-            ${{ runner.temp }}/dezirclip-service-paste-*/*.log
-          if-no-files-found: warn
+        run: cargo check --locked --workspace --all-targets ${{ matrix.cargo_args }}
 
       - name: Stage Windows x64 MyGo package for testing
         if: matrix.name == 'windows-x86_64' && (needs.ci-desktop-plan.outputs.mode == 'full' || needs.ci-desktop-plan.outputs.mode == 'mygo-package')
@@ -1164,21 +999,6 @@ jobs:
         if: runner.os == 'Linux'
         run: python -I -B scripts/ci_linux_userns.py verify
 
-      - name: Supply optional Linux x64 release inputs
-        if: needs.ci-desktop-plan.outputs.mode == 'linux-release-inputs' && runner.os == 'Linux' && runner.arch == 'X64' && matrix.name == 'linux-x86_64'
-        timeout-minutes: 60
-        env:
-          DEZIRCLIP_LINUX_RELEASE_INPUTS: 'true'
-        run: python -B scripts/build-linux-release-inputs.py
-
-      - name: Preserve optional Linux x64 release inputs and original build failures
-        if: always() && needs.ci-desktop-plan.outputs.mode == 'linux-release-inputs' && runner.os == 'Linux' && runner.arch == 'X64' && matrix.name == 'linux-x86_64'
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-release-inputs-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/dezirclip-linux-release-inputs-${{ github.run_id }}-${{ github.run_attempt }}/
-          if-no-files-found: warn
-
       - name: Record Linux x64 disk after main checks
         if: always() && runner.os == 'Linux' && runner.arch == 'X64' && matrix.name == 'linux-x86_64'
         shell: python
@@ -1186,7 +1006,7 @@ jobs:
           import json, os, pathlib, re, shutil, subprocess, sys
           assert sys.platform == 'linux' and os.environ.get('RUNNER_ARCH') == 'X64'
           assert os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
-          assert os.environ.get('GITHUB_REPOSITORY') == 'qiyuanhuakai/dezirclip' and os.environ.get('GITHUB_JOB') == 'tauri'
+          assert os.environ.get('GITHUB_REPOSITORY') == 'qiyuanhuakai/dezirclip' and os.environ.get('GITHUB_JOB') == 'desktop'
           source = os.environ['GITHUB_SHA']
           assert re.fullmatch('[0-9a-f]{40}', source), 'Immutable CI checkout required'
           workspace = pathlib.Path(os.environ['GITHUB_WORKSPACE']).resolve(strict=True)
@@ -1237,227 +1057,6 @@ jobs:
         shell: powershell
         run: ./scripts/tests/mygo-service-crash-stacks.ps1 -Desktop target/debug/dzc-desktop.exe
 
-  windows-surface-performance:
-    name: Windows Surface comparison or crash diagnostics
-    needs: ci-desktop-plan
-    if: needs.ci-desktop-plan.outputs.mode == 'windows-performance' || needs.ci-desktop-plan.outputs.mode == 'windows-surface-crash'
-    runs-on: windows-latest
-    timeout-minutes: 150
-    env:
-      DZC_WINDOWS_PERFORMANCE_ENABLED: ${{ needs.ci-desktop-plan.outputs.mode == 'windows-performance' && 'true' || 'false' }}
-      DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED: ${{ needs.ci-desktop-plan.outputs.mode == 'windows-surface-crash' && 'true' || 'false' }}
-      DZC_WINDOWS_CRASH_BUILD_PROFILE: ${{ needs.ci-desktop-plan.outputs.crash_profile }}
-      GOTOOLCHAIN: local
-    steps:
-      - name: Require exactly one optional Windows mode
-        shell: pwsh
-        run: |
-          if (($env:DZC_WINDOWS_PERFORMANCE_ENABLED -eq 'true') -eq ($env:DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED -eq 'true')) {
-            throw 'Select either performance or diagnostic-only functional checks'
-          }
-          if ($env:DZC_WINDOWS_CRASH_BUILD_PROFILE -notin @('release', 'debug')) { throw 'Unknown diagnostic build profile' }
-          if ($env:DZC_WINDOWS_CRASH_BUILD_PROFILE -eq 'debug' -and $env:DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED -ne 'true') {
-            throw 'Debug symbols are restricted to diagnostic-only dispatches'
-          }
-
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Setup native fixture runtime
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.13.15'
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache matching Rust artifacts
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: . -> target
-          key: windows-surface-${{ env.DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED == 'true' && env.DZC_WINDOWS_CRASH_BUILD_PROFILE == 'debug' && 'debug-diagnostics' || 'release-performance' }}
-
-      - name: Setup pinned Go toolchain
-        uses: actions/setup-go@v6
-        with:
-          go-version: '1.27.3'
-          cache-dependency-path: |
-            clients/go/go.sum
-            frontends/dzc-surface/go.sum
-
-      - name: Build the release frontend and matching native Surface
-        env:
-          TAURI_ENV_TARGET_TRIPLE: x86_64-pc-windows-msvc
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm run build
-          pnpm run surface:build
-
-      - name: Build the actual release Desktop with embedded frontend
-        if: env.DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED != 'true' || env.DZC_WINDOWS_CRASH_BUILD_PROFILE != 'debug'
-        shell: pwsh
-        run: |
-          $observer = @()
-          if ($env:DZC_WINDOWS_PERFORMANCE_ENABLED -eq 'true') {
-            $observer = @('-p', 'dzc-host', '--example', 'windows_performance_history')
-          }
-          cargo build --release --locked --manifest-path src-tauri/Cargo.toml -p dezirclip --features tauri/custom-protocol --bin dezirclip @observer
-          exit $LASTEXITCODE
-
-      - name: Build the exact debug Desktop and retain its symbol receipt
-        if: env.DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED == 'true' && env.DZC_WINDOWS_CRASH_BUILD_PROFILE == 'debug'
-        shell: pwsh
-        env:
-          CARGO_PROFILE_DEV_DEBUG: '2'
-          CARGO_PROFILE_DEV_STRIP: none
-        run: |
-          cargo build --locked --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol --bin dezirclip
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B scripts/tests/windows-crash-diagnostics.py build-receipt --profile debug --desktop target/debug/dezirclip.exe --desktop-pdb target/debug/dezirclip.pdb --build-receipt artifacts/windows-debug-build/dezirclip.debug-build.json --helper artifacts/dzc-surface/x86_64-pc-windows-msvc/dzc-surface.exe --helper-proof artifacts/dzc-surface/x86_64-pc-windows-msvc/dzc-surface.exe.proof.json
-          exit $LASTEXITCODE
-
-      - name: Verify these release bytes before the sequential ABBA comparison
-        id: performance-prerequisite
-        if: env.DZC_WINDOWS_PERFORMANCE_ENABLED == 'true'
-        timeout-minutes: 12
-        shell: python
-        run: |
-          import datetime, json, os, pathlib, subprocess, sys, uuid
-          sys.path.insert(0, 'scripts/tests')
-          from native_windows_supervisor import run_controller
-          assert sys.platform == 'win32' and os.environ.get('GITHUB_ACTIONS') == 'true'
-          assert os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted' and os.environ.get('RUNNER_ARCH') == 'X64'
-          assert os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and os.environ.get('DZC_WINDOWS_PERFORMANCE_ENABLED') == 'true'
-          temporary = pathlib.Path(os.environ['RUNNER_TEMP'])
-          builds_finished_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
-          functional = temporary / ('dezirclip-surface-' + uuid.uuid4().hex)
-          desktop = pathlib.Path('target/release/dezirclip.exe')
-          helper = pathlib.Path('artifacts/dzc-surface/x86_64-pc-windows-msvc/dzc-surface.exe')
-          common = ['--desktop', str(desktop), '--helper', str(helper), '--helper-proof', str(helper) + '.proof.json', '--python', sys.executable]
-          functional_exit = run_controller(['node', 'scripts/tests/native-windows-surface.mjs', *common, '--output-root', str(functional)],
-              cwd=pathlib.Path.cwd(), output_root=functional)
-          if functional_exit:
-              raise SystemExit(functional_exit)
-          quiet = temporary / ('dezirclip-performance-quiet-' + uuid.uuid4().hex + '.json')
-          note = {'source_revision': os.environ['GITHUB_SHA'], 'run_id': os.environ['GITHUB_RUN_ID'],
-                  'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'builds_finished': True, 'builds_finished_at': builds_finished_at,
-                  'other_owned_measurements_running': False, 'shared_host_quiet_verified': False,
-                  'scope': 'This job runs functional acceptance and measurement sequentially after its builds; no claim about the shared physical host.'}
-          with quiet.open('x', encoding='utf-8') as stream:
-              json.dump(note, stream, indent=2)
-          comparison = temporary / ('dezirclip-performance-' + uuid.uuid4().hex)
-          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as stream:
-              for name, value in [('functional_root', functional), ('quiet_note', quiet), ('comparison_root', comparison)]:
-                  assert '\n' not in str(value) and '\r' not in str(value)
-                  stream.write(name + '=' + str(value) + '\n')
-
-      - name: Run the complete sequential release ABBA comparison
-        if: env.DZC_WINDOWS_PERFORMANCE_ENABLED == 'true'
-        shell: python
-        env:
-          DZC_FUNCTIONAL_ROOT: ${{ steps.performance-prerequisite.outputs.functional_root }}
-          DZC_QUIET_NOTE: ${{ steps.performance-prerequisite.outputs.quiet_note }}
-          DZC_COMPARISON_ROOT: ${{ steps.performance-prerequisite.outputs.comparison_root }}
-        run: |
-          import os, pathlib, subprocess, sys
-          functional = pathlib.Path(os.environ['DZC_FUNCTIONAL_ROOT'])
-          quiet = pathlib.Path(os.environ['DZC_QUIET_NOTE'])
-          comparison = pathlib.Path(os.environ['DZC_COMPARISON_ROOT'])
-          assert all(path.is_absolute() for path in (functional, quiet, comparison))
-          helper = pathlib.Path('artifacts/dzc-surface/x86_64-pc-windows-msvc/dzc-surface.exe')
-          common = ['--desktop', 'target/release/dezirclip.exe', '--helper', str(helper), '--helper-proof', str(helper) + '.proof.json', '--python', sys.executable]
-          subprocess.run(['node', 'scripts/tests/windows-performance/controller.mjs', *common,
-              '--functional-report', str(functional / 'report.json'), '--quiet-note', str(quiet), '--output-root', str(comparison),
-              '--history-observer', 'target/release/examples/windows_performance_history.exe'], check=True)
-
-      - name: Run up to five success-only diagnostic cases on the selected build
-        id: crash-diagnostics
-        if: env.DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED == 'true'
-        timeout-minutes: 55
-        shell: pwsh
-        run: ./scripts/tests/windows-crash-diagnostics.ps1 -Mode run -Profile $env:DZC_WINDOWS_CRASH_BUILD_PROFILE
-
-      - name: Restore only the matching owned WER child key
-        if: always() && env.DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED == 'true' && steps.crash-diagnostics.outputs.root != ''
-        shell: pwsh
-        env:
-          DZC_CRASH_DIAGNOSTICS_ROOT: ${{ steps.crash-diagnostics.outputs.root }}
-        run: ./scripts/tests/windows-crash-diagnostics.ps1 -Mode cleanup -Root $env:DZC_CRASH_DIAGNOSTICS_ROOT
-
-      - name: Preserve original functional failures and crash metadata
-        if: always() && env.DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED == 'true' && (steps.crash-diagnostics.outputs.sequence_root != '' || steps.crash-diagnostics.outputs.root != '')
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-surface-${{ env.DZC_WINDOWS_CRASH_BUILD_PROFILE == 'debug' && 'debug' || 'release' }}-crash-metadata-${{ github.run_attempt }}
-          retention-days: 3
-          path: |
-            ${{ steps.crash-diagnostics.outputs.sequence_root != '' && format('{0}/**/*', steps.crash-diagnostics.outputs.sequence_root) || '' }}
-            ${{ steps.crash-diagnostics.outputs.root != '' && format('{0}/*.json', steps.crash-diagnostics.outputs.root) || '' }}
-            ${{ steps.crash-diagnostics.outputs.functional_root != '' && format('{0}/*.json', steps.crash-diagnostics.outputs.functional_root) || '' }}
-            ${{ steps.crash-diagnostics.outputs.functional_root != '' && format('{0}/*.log', steps.crash-diagnostics.outputs.functional_root) || '' }}
-            ${{ steps.crash-diagnostics.outputs.functional_root != '' && format('{0}/*.png', steps.crash-diagnostics.outputs.functional_root) || '' }}
-          if-no-files-found: error
-
-      - name: Preserve only the identity-bound original Desktop dump
-        if: always() && env.DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED == 'true' && steps.crash-diagnostics.outputs.accepted_dump != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-surface-${{ env.DZC_WINDOWS_CRASH_BUILD_PROFILE == 'debug' && 'debug' || 'release' }}-owned-crash-dump-${{ github.run_attempt }}
-          retention-days: 3
-          compression-level: 1
-          path: ${{ steps.crash-diagnostics.outputs.accepted_dump }}
-          if-no-files-found: error
-
-      - name: Preserve the exact debug EXE, PDB and build receipt
-        if: always() && env.DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED == 'true' && env.DZC_WINDOWS_CRASH_BUILD_PROFILE == 'debug'
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-surface-debug-build-symbols-${{ github.run_attempt }}
-          retention-days: 3
-          compression-level: 1
-          path: |
-            target/debug/dezirclip.exe
-            target/debug/dezirclip.pdb
-            artifacts/windows-debug-build/dezirclip.debug-build.json
-          if-no-files-found: error
-
-      - name: Preserve original comparison sources, observations and failures
-        if: always() && env.DZC_WINDOWS_PERFORMANCE_ENABLED == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-surface-release-performance-${{ github.run_attempt }}
-          include-hidden-files: true
-          path: |
-            scripts/tests/windows-performance/controller.mjs
-            crates/dzc-host/examples/windows_performance_history.rs
-            scripts/tests/windows-performance/native-stream.mjs
-            scripts/tests/windows-performance/process-sampler.mjs
-            scripts/tests/windows-performance/tauri-query.mjs
-            scripts/tests/native-windows-surface.mjs
-            scripts/tests/native-windows-surface-common.mjs
-            scripts/tests/native-windows-surface-target.py
-            scripts/tests/native-windows-lifecycle.mjs
-            scripts/tests/native-windows-crash-events.mjs
-            scripts/tests/native-windows-clipboard.py
-            ${{ runner.temp }}/dezirclip-performance-quiet-*.json
-            ${{ runner.temp }}/dezirclip-surface-*/*.json
-            ${{ runner.temp }}/dezirclip-surface-*/*.log
-            ${{ runner.temp }}/dezirclip-surface-*/*.png
-            ${{ runner.temp }}/dezirclip-performance-*/comparison.json
-            ${{ runner.temp }}/dezirclip-performance-*/dezirclip-surface-*/*.json
-            ${{ runner.temp }}/dezirclip-performance-*/dezirclip-surface-*/*.jsonl
-            ${{ runner.temp }}/dezirclip-performance-*/dezirclip-surface-*/*.log
-          if-no-files-found: warn
-
   standalone-cli:
     needs: ci-desktop-plan
     if: needs.ci-desktop-plan.outputs.mode == 'full'
@@ -1465,124 +1064,6 @@ jobs:
     uses: ./.github/workflows/standalone-cli.yml
     with:
       artifact-prefix: acceptance-cli
-
-  native-nsis-fixtures:
-    needs: ci-desktop-plan
-    name: Build shared native NSIS fixtures
-    if: needs.ci-desktop-plan.outputs.mode == 'full'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    outputs:
-      artifact: ${{ steps.upload-fixtures.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: pnpm
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13.15'
-      - name: Check native installer tests and packaging contracts
-        shell: pwsh
-        run: |
-          python -B -m unittest scripts.tests.test_native_windows_clipboard.SyntheticClipboardBoundaryTests.test_actual_child_rejects_before_any_native_operation_outside_ci
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --test --test-name-pattern '^native acceptance refuses local execution before any product operation$' scripts/tests/packaging-sidecars.node.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./scripts/tests/native-packaging-proof.ps1
-          ./scripts/tests/native-process-identity.ps1
-          ./scripts/tests/native-build-info.ps1
-          ./scripts/tests/native-installer-outcomes.ps1
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: . -> target
-          key: native-debug-installers
-      - run: pnpm install --frozen-lockfile
-      - name: Build the two same-source installer fixtures
-        shell: pwsh
-        run: |
-          $root = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/native-nsis-inputs"
-          ./scripts/build-native-windows-fixture.ps1 -Version 0.2.0-alpha.1 -Destination (Join-Path $root.FullName 'previous-setup.exe')
-          ./scripts/build-native-windows-fixture.ps1 -Version 0.2.0-alpha.2 -Destination (Join-Path $root.FullName 'candidate-setup.exe')
-      - uses: actions/upload-artifact@v4
-        id: upload-fixtures
-        with:
-          name: native-nsis-inputs-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/native-nsis-inputs/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-
-  native-windows-upgrade:
-    needs: [ci-desktop-plan, native-nsis-fixtures]
-    if: needs.ci-desktop-plan.outputs.mode == 'full'
-    # Keep scenario identities distinct for the full release acceptance gate.
-    name: Native NSIS (${{ matrix.scenario }})
-    runs-on: windows-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        scenario: [LegacyUninstall, OldToNew, PublishedAlphaToAlpha, OwnedUpgrade, OwnedExternalEdit, DeniedGuiUpgrade]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-
-      - name: Setup native clipboard fixture runtime
-        if: matrix.scenario != 'LegacyUninstall'
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.13.15'
-
-      - name: Download the original same-source NSIS fixtures
-        if: matrix.scenario != 'LegacyUninstall'
-        uses: actions/download-artifact@v4
-        with:
-          artifact-ids: ${{ needs.native-nsis-fixtures.outputs.artifact }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/native-nsis-inputs
-
-      - name: Download pinned published legacy installer
-        if: matrix.scenario == 'LegacyUninstall' || matrix.scenario == 'OldToNew'
-        shell: pwsh
-        run: |
-          Invoke-WebRequest -Uri 'https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.1.20/DezirClip_0.1.20_x64-setup.exe' -OutFile "$env:RUNNER_TEMP/legacy-setup.exe" -MaximumRetryCount 3 -RetryIntervalSec 5
-
-      - name: Download pinned published alpha.1 installer
-        if: matrix.scenario == 'PublishedAlphaToAlpha'
-        shell: pwsh
-        run: |
-          Invoke-WebRequest -Uri 'https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.2.0-alpha.1/DezirClip_0.2.0-alpha.1_x64-setup.exe' -OutFile "$env:RUNNER_TEMP/legacy-setup.exe" -MaximumRetryCount 3 -RetryIntervalSec 5
-
-      - name: Exercise actual installer and application
-        shell: pwsh
-        run: |
-          $inputs = "$env:RUNNER_TEMP/native-nsis-inputs"
-          ./scripts/test-native-windows-upgrade.ps1 -Scenario '${{ matrix.scenario }}' -OldInstaller "$env:RUNNER_TEMP/legacy-setup.exe" -NewInstaller "$inputs/candidate-setup.exe" -PreviousCandidate "$inputs/previous-setup.exe"
-
-      - name: Preserve isolated acceptance evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: native-nsis-${{ matrix.scenario }}
-          path: ${{ runner.temp }}/dezirclip-upgrade-*/
-          if-no-files-found: ignore
-
-  flatpak:
-    needs: ci-desktop-plan
-    if: needs.ci-desktop-plan.outputs.mode == 'full'
-    name: Verified Flatpak
-    uses: ./.github/workflows/flatpak.yml
-    with:
-      artifact-prefix: acceptance-flatpak
 
   mygo-installer:
     name: MyGo installer acceptance
@@ -1663,9 +1144,7 @@ jobs:
         run: |
           packages=(libpipewire-0.3-dev libgbm-dev libx11-dev libxi-dev libxrandr-dev libxtst-dev libdbus-1-dev
             libegl-dev libwayland-dev libfontconfig1-dev libfreetype-dev)
-          if [[ "$RUST_CHECK_MODE" == desktop-check ]]; then
-            packages+=(libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev)
-          else
+          if [[ "$RUST_CHECK_MODE" == core-tests ]]; then
             packages+=(xvfb xauth dbus-daemon)
           fi
           if [[ "$DZC_CI_WAYLAND" == true ]]; then
@@ -1839,10 +1318,6 @@ jobs:
       - name: Test local protocol client
         working-directory: clients/go
         run: go test ./...
-      - name: Verify WebView fixture environment restoration
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./scripts/tests/native-webview-environment.ps1
       - name: Test MyGo desktop and native surfaces
         env:
           DZC_VISUAL_DIR: ${{ github.workspace }}/target/native-development-visuals
@@ -1859,19 +1334,15 @@ jobs:
     name: ${{ needs.ci-desktop-plan.outputs.mode == 'source-acceptance' && 'Bind candidate source' || 'Summarize CI acceptance' }}
     needs:
       - ci-desktop-plan
-      - frontend
+      - contracts
       - rust-development
       - go-development
-      - tauri
+      - desktop
       - darwin-native
       - windows-release-memory
       - native-file-drag
       - windows-service-startup
-      - windows-surface-performance
       - standalone-cli
-      - native-nsis-fixtures
-      - native-windows-upgrade
-      - flatpak
       - mygo-installer
     if: always()
     permissions:

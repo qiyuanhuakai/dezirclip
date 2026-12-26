@@ -7,8 +7,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { rpmBundleConfig } from './bundle-rpm.mjs';
 import { compareVersions, parseVersion } from './release-semver.mjs';
-import { verifyImageUpdate } from './appimage-update.mjs';
-import { dualChannelUpdate } from './release-channel.mjs';
+import { imageUpdateInfo, verifyImageUpdate } from './appimage-update.mjs';
+import { dualChannelUpdate, previewImageChannel } from './release-channel.mjs';
 import { effectiveJobs, jobOrigin, partitionReports, reportMatches } from './release-attempts.mjs';
 import { attachCandidate, candidateBytes, candidateFilename, candidateSealJob, requireCandidateAsset } from './release-candidate.mjs';
 import { releaseAssetDownloadArgs, streamReleaseAsset, verifyReleaseAssetDownloads } from './release-asset-readback.mjs';
@@ -18,6 +18,8 @@ export { compareVersions, parseVersion } from './release-semver.mjs';
 export const repository = 'qiyuanhuakai/dezirclip';
 export const channelTag = 'updater-channels';
 export const channelUrl = channel => `https://github.com/${repository}/releases/download/${channelTag}/${channel}.json`;
+// The pre-0.4 producers and their signed manifests remain reproducible for readback.
+export const nativeOnly = version => Boolean(version) && compareVersions(version, '0.4.0-0') >= 0;
 const expectedPlatforms = {
   'windows-x86_64': 'x64-setup.exe',
   'windows-aarch64': 'arm64-setup.exe',
@@ -117,7 +119,7 @@ function assembleManifest(version, notes, dual, readSignature, dmg) {
   function signedAsset(name) {
     return { url: root + encodeURIComponent(name), signature: readSignature(name, parsed.value) };
   }
-  const platforms = Object.fromEntries(Object.entries(expectedPlatforms)
+  const platforms = dual && nativeOnly(parsed.value) ? {} : Object.fromEntries(Object.entries(expectedPlatforms)
     .map(([platform, suffix]) => [platform, signedAsset(`DezirClip_${parsed.value}_${suffix}`)]));
   const manifest = { version: parsed.value, notes, platforms };
   if (dual) manifest.mygo_platforms = Object.fromEntries(packageTargets(dmg ? 'dmg' : false)
@@ -126,6 +128,7 @@ function assembleManifest(version, notes, dual, readSignature, dmg) {
 }
 
 export function promotionChannel(version) { return parseVersion(version).pre.length ? 'preview' : 'stable'; }
+const indexName = version => (nativeOnly(version) ? 'native-' : '') + promotionChannel(version);
 export function shouldPromote(current, candidate) {
   return !current || compareVersions(candidate, current) > 0;
 }
@@ -280,13 +283,13 @@ const nativeReleaseJobs = [
   ...['LegacyToAlpha2', 'PublishedAlphaToAlpha2', 'PublishedAlpha2ToRelease']
     .map(scenario => `Verify actual signed Windows upgrades / Final published upgrade (${scenario})`),
 ];
-const dualDesktopJobs = Object.keys(expectedPlatforms).map(platform => `Dual desktop release (${platform})`);
-const dualReleaseJobs = ['Create GitHub release', 'Publish verified standalone archives',
-  ...dualDesktopJobs, ...Object.keys(expectedPlatforms).map(platform => `Build compatible standalone CLI / Standalone (${platform})`)];
+const desktopBuildJobs = native => Object.keys(expectedPlatforms).map(target => desktopProducer(target, native));
+const desktopReleaseJobs = native => ['Create GitHub release', 'Publish verified standalone archives',
+  ...desktopBuildJobs(native), ...Object.keys(expectedPlatforms).map(platform => `Build compatible standalone CLI / Standalone (${platform})`)];
 const archPackagingStep = 'Build Arch Linux packages and AUR recipes';
-const candidateSourceJobs = [
-  'Frontend', 'Select desktop acceptance targets', 'Bind candidate source',
-  ...['linux-x86_64', 'windows-x86_64'].map(name => `Tauri backend (${name})`),
+const sourceJobs = native => [
+  native ? 'Native contracts' : 'Frontend', 'Select desktop acceptance targets', 'Bind candidate source',
+  ...['linux-x86_64', 'windows-x86_64'].map(name => `${native ? 'Native desktop' : 'Tauri backend'} (${name})`),
   ...['ubuntu-24.04', 'windows-latest'].flatMap(os => [
     `Go development (${os})`, `Rust development (${os}, core-tests)`, `Rust development (${os}, desktop-check)`,
   ]),
@@ -334,8 +337,9 @@ function releaseJobsThrough(transport, runId, attempt, commit, required, current
     ? current : releaseAttemptJobs(transport, runId, n, commit));
 }
 
-function desktopGates() {
-  return [...dualReleaseJobs, ...candidateSourceJobs, ...windowsVariants.map(windowsCandidateJob),
+function desktopGates(tag) {
+  const native = nativeOnly(tag);
+  return [...desktopReleaseJobs(native), ...sourceJobs(native), ...installerVariants(native).map(windowsCandidateJob),
     ...linuxTargets.map(linuxRuntimeJob)];
 }
 
@@ -359,7 +363,7 @@ function previewSource(transport, workflow, tag, source, runId, attempt) {
       throw new Error('Expected the latest failed push of this preview tag and commit');
     }
   }
-  const required = desktopGates();
+  const required = desktopGates(tag);
   const macNames = dmgTargets.map(macProducer);
   const jobs = releaseJobsThrough(transport, runId, attempt, source, [...required, ...macNames]);
   const mac = macNames.map(name => jobs.find(job => job.name === name));
@@ -375,7 +379,7 @@ function previewSource(transport, workflow, tag, source, runId, attempt) {
     throw new Error('Only unsealed previews blocked exclusively by macOS may omit both DMGs');
   }
   const builds = jobs.filter(job => required.includes(job.name));
-  const arch = builds.find(job => job.name === desktopProducer('linux-x86_64')).steps?.filter(s => s.name === archPackagingStep);
+  const arch = builds.find(job => job.name === desktopProducer('linux-x86_64', nativeOnly(tag))).steps?.filter(s => s.name === archPackagingStep);
   if (arch?.length !== 1 || !passed(arch[0])) throw new Error('Missing successful Arch packaging step');
   return { jobs: builds, origin: { run_id: Number(runId), run_attempt: Number(attempt),
     omitted: mac.map(({ id, name, run_attempt, conclusion }) => ({ id, name, run_attempt, conclusion })) } };
@@ -424,20 +428,26 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
   const retry = dual && Number(runAttempt) > 1 && current.some(job => job.name === candidateSealJob);
   const fallback = withoutMac && previewDispatchJobs(transport, workflow, tag, commit, runId, runAttempt, current);
   const jobs = fallback ? fallback.jobs : retry ? releaseJobsThrough(transport, runId, runAttempt, commit,
-    [...desktopGates(), desktopUploadJob, ...dmgTargets.map(macProducer)], current) : current;
+    [...desktopGates(tag), desktopUploadJob, ...dmgTargets.map(macProducer)], current) : current;
   // Older sealed releases have neither the macOS producer nor its upload step.
   const dmg = dual && !withoutMac && jobs.some(job => dmgTargets.some(target => job.name === macProducer(target)) ||
     (job.name === desktopUploadJob && job.steps?.some(step => step.name === 'Resolve desktop producer artifact IDs including DMGs')));
   const mac = dmg ? 'dmg' : dual && jobs.some(job => job.name === macJob || (job.name === desktopUploadJob &&
     job.steps?.some(step => step.name === "Resolve desktop producer artifact IDs including macOS")));
-  const archSteps = dual ? (jobs.find(job => job.name === 'Dual desktop release (linux-x86_64)')?.steps ?? [])
+  const native = dual && nativeOnly(tag);
+  const candidateSourceJobs = sourceJobs(native);
+  const requiredDesktop = desktopReleaseJobs(native);
+  if (native && (!withoutMac && !dmg || !jobs.some(job => job.name === candidateSealJob))) {
+    throw new Error('Native releases require a seal and both macOS producers unless explicitly omitted for preview');
+  }
+  const archSteps = dual ? (jobs.find(job => job.name === desktopProducer('linux-x86_64', native))?.steps ?? [])
     .filter(step => step.name === archPackagingStep) : [];
   if (archSteps.length > 1 || archSteps.some(step => step.status !== 'completed' || step.conclusion !== 'success')) {
     throw new Error('Arch Linux package verification did not succeed');
   }
   const currentContract = dual && (archSteps.length === 1 || jobs.some(job => candidateSourceJobs.includes(job.name)));
   if (currentContract && archSteps.length === 0) throw new Error('Arch Linux package verification did not execute');
-  const windowsJobs = windowsVariants.map(windowsCandidateJob);
+  const windowsJobs = installerVariants(native).map(windowsCandidateJob);
   const linuxJobs = linuxTargets.map(linuxRuntimeJob);
   const seal = dual ? jobs.find(job => job.name === candidateSealJob) : undefined;
   const windowsCandidateGate = dual && (seal !== undefined || jobs.some(job => windowsJobs.includes(job.name)));
@@ -455,7 +465,7 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
     throw new Error('The release has no eligible candidate seal');
   }
   const requiredJobs = dual
-    ? [...(currentContract ? [...dualReleaseJobs, desktopUploadJob, ...candidateSourceJobs] : dualReleaseJobs),
+    ? [...(currentContract ? [...requiredDesktop, desktopUploadJob, ...candidateSourceJobs] : requiredDesktop),
       ...(windowsCandidateGate ? windowsJobs : []), ...(linuxRuntimeGate ? linuxJobs : []), ...macTargets(mac).map(macProducer)]
     : [...releaseGateJobs, ...nativeReleaseJobs];
   const publishers = jobs.filter(job => publisherJobs.includes(job.name));
@@ -489,13 +499,14 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
   }
   const uploaders = [desktopUploadJob, 'Publish verified standalone archives'];
   const identities = seal ? jobs.filter(job => uploaders.includes(job.name))
-    : dual ? jobs.filter(job => dualReleaseJobs.includes(job.name) || job.name === desktopUploadJob) : Object.keys(expectedPlatforms)
+    : dual ? jobs.filter(job => requiredDesktop.includes(job.name) || job.name === desktopUploadJob) : Object.keys(expectedPlatforms)
     .map(platform => jobs.find(job => job.name === `Collect actual final package identities / Release identities (${platform})`));
   const times = identities.map(job => Date.parse(dual ? job.completed_at : job.started_at));
   if (times.some(time => !Number.isFinite(time))) {
     throw new Error('Native release identity times are missing');
   }
   return { run_id: Number(runId), run_attempt: Number(runAttempt), workflow_id: workflow.id,
+    ...(native ? { native_only: true } : {}),
     ...(fallback ? { preview_without_macos: fallback.origin } : {}),
     status: run.status, conclusion: run.conclusion, asset_cutoff: dual ? Math.max(...times) : Math.min(...times),
     ...(dual ? { run_started_at: run.run_started_at, arch_packages: archSteps.length === 1, ...(mac ? { mac } : {}), source_acceptance: currentContract,
@@ -516,7 +527,8 @@ const macJob = "MyGo macOS / Universal app";
 const dmgTargets = ['darwin-x86_64', 'darwin-aarch64'];
 const macTargets = mac => mac === 'dmg' ? dmgTargets : mac ? [macTarget] : [];
 const macProducer = target => target === macTarget ? macJob : `MyGo macOS / DMG (${target})`;
-const desktopProducer = target => target.startsWith('darwin-') ? macProducer(target) : `Dual desktop release (${target})`;
+const desktopProducer = (target, native) => target.startsWith('darwin-') ? macProducer(target)
+  : `${native ? 'Native' : 'Dual'} desktop release (${target})`;
 const cliProducer = target => `Build compatible standalone CLI / Standalone (${target})`;
 const packageTargets = mac => [...desktopReleaseTargets, ...macTargets(mac)];
 
@@ -528,23 +540,25 @@ export function expectedDesktopCandidateFiles(version, target, archPackages = tr
   }
   if (target === macTarget) return ["DezirClip-MyGo_" + value + "_universal.app.zip"];
   if (!desktopReleaseTargets.includes(target)) throw new Error("Invalid desktop release target");
-  const signed = [`DezirClip_${value}_${expectedPlatforms[target]}`, mygoAsset(value, target)];
+  const native = nativeOnly(value);
+  const variants = (old, current) => native ? [current] : [old, current];
+  const signed = variants(`DezirClip_${value}_${expectedPlatforms[target]}`, mygoAsset(value, target));
   const names = [];
   if (target.startsWith('linux-')) {
     if (compareVersions(value, '0.3.3') >= 0) names.push(...signed.map(name => name + '.zsync'));
     const amd64 = target === 'linux-x86_64';
     const debArch = amd64 ? 'amd64' : 'arm64';
     const rpmArch = amd64 ? 'x86_64' : 'aarch64';
-    signed.push(`DezirClip_${value}_${debArch}.deb`, `DezirClip-MyGo_${value}_${debArch}.deb`);
+    signed.push(...variants(`DezirClip_${value}_${debArch}.deb`, `DezirClip-MyGo_${value}_${debArch}.deb`));
     const rpm = rpmBundleConfig(value);
     const rpmSuffix = `${rpm.version}-${rpm.bundle.linux.rpm.release}.${rpmArch}.rpm`;
     const signedRpm = compareVersions(value, '0.3.0-alpha.4') >= 0;
-    (signedRpm ? signed : names).push(`DezirClip-${rpmSuffix}`, `DezirClip-MyGo-${rpmSuffix}`);
+    (signedRpm ? signed : names).push(...variants(`DezirClip-${rpmSuffix}`, `DezirClip-MyGo-${rpmSuffix}`));
     if (amd64 && archPackages) {
       const match = /^([0-9]+\.[0-9]+\.[0-9]+)(?:-([a-z]+)\.?([0-9]+))?$/.exec(value);
       if (!match) throw new Error('Invalid Arch Linux package version');
       const pkgver = match.slice(1).join('');
-      names.push(...['dezirclip-bin', 'dezirclip-mygo-bin'].flatMap(name =>
+      names.push(...variants('dezirclip-bin', 'dezirclip-mygo-bin').flatMap(name =>
         [`${name}-${pkgver}-1-x86_64.pkg.tar.zst`, `${name}-${pkgver}-1.src.tar.gz`]));
     }
   }
@@ -675,7 +689,7 @@ function producerAttempts({ source, runId, attempt }, targets, producer, transpo
 }
 
 function desktopInputs(candidate, transport, targets = packageTargets(candidate.mac)) {
-  return { ...candidate, attempts: producerAttempts(candidate, targets, desktopProducer, transport) };
+  return { ...candidate, attempts: producerAttempts(candidate, targets, target => desktopProducer(target, nativeOnly(candidate.tag)), transport) };
 }
 
 export function desktopArtifactIds(candidate, transport = gh) {
@@ -712,7 +726,7 @@ export function previewWithoutMacPlan(tag, source, runId, attempt, transport = g
   if (draft.draft !== true || draft.prerelease !== true || draft.assets.some(asset => !allowed.includes(asset.name))) {
     throw new Error('Expected an unsealed preview draft without any Mac packages');
   }
-  const names = desktopReleaseTargets.map(target => desktopProducer(target));
+  const names = desktopReleaseTargets.map(target => desktopProducer(target, nativeOnly(tag)));
   names.push('Publish verified standalone archives');
   const declarations = names.map((job, i) => {
     const n = jobs.find(j => j.name === job).run_attempt;
@@ -768,7 +782,7 @@ export function rehearsalRuntimePlan(runId, attempt, branch, transport = gh) {
     throw new Error('The original successful rehearsal attempt is required');
   }
   const jobs = releaseAttemptJobs(transport, runId, attempt, source);
-  const required = [desktopRehearsalJob, ...dualDesktopJobs,
+  const required = [desktopRehearsalJob, ...desktopBuildJobs(jobs.some(job => job.name === desktopProducer('linux-x86_64', true))),
     ...desktopReleaseTargets.map(target => `Build compatible standalone CLI / Standalone (${target})`)];
   requireExactNames(jobs.filter(job => job.status === 'completed' && job.conclusion === 'success').map(job => job.name),
     required, 'successful rehearsal jobs');
@@ -786,7 +800,7 @@ export function rehearsalRuntimePlan(runId, attempt, branch, transport = gh) {
 
 const windowsX64 = 'windows-x86_64';
 const windowsArm64 = 'windows-aarch64';
-const windowsVariants = ['tauri', 'mygo'];
+const installerVariants = native => native ? ['mygo'] : ['tauri', 'mygo'];
 const windowsCandidateJob = variant => `Verify final Windows installer (${variant})`;
 const publishedDesktopBaselines = {
   'v0.2.0': { source: 'ba0ad71f7b9d8caddac45d0bc5588254a8273482', releaseId: 460242002,
@@ -835,7 +849,7 @@ function publishedWindowsInstaller(tag, variant, publicKey, transport, target) {
 
 export function sealedArmWindowsInstaller({ tag, originalRun, originalAttempt, receipt }, variant, publicKey, transport = gh) {
   const validId = id => Number.isSafeInteger(id) && id > 0;
-  if (!windowsVariants.includes(variant) || compareVersions(tag, 'v0.2.0') <= 0
+  if (!installerVariants(nativeOnly(tag)).includes(variant) || compareVersions(tag, 'v0.2.0') <= 0
       || !/^[1-9][0-9]*$/.test(originalRun) || !/^[1-9][0-9]*$/.test(originalAttempt)
       || receipt?.tag !== tag || String(receipt.run_id) !== originalRun || String(receipt.run_attempt) !== originalAttempt
       || ![receipt.id, receipt.release_id, receipt.run_id, receipt.run_attempt, receipt.original_seal_job_id].every(validId)
@@ -864,7 +878,7 @@ export function sealedArmWindowsInstaller({ tag, originalRun, originalAttempt, r
     return payload;
   };
   const seal = JSON.parse(readAsset(receipt, receipt.sha256));
-  if (seal.schema_version !== 1 || seal.policy !== 'dual-desktop-arch-v1' || seal.repository !== repository
+  if (seal.schema_version !== 1 || seal.policy !== (nativeOnly(tag) ? 'native-desktop-arch-v1' : 'dual-desktop-arch-v1') || seal.repository !== repository
       || seal.tag !== tag || seal.source_revision !== receipt.source_revision || seal.release_id !== receipt.release_id
       || seal.original_run?.run_id !== receipt.run_id || seal.original_run?.run_attempt !== receipt.run_attempt
       || !Array.isArray(seal.products)) {
@@ -894,7 +908,7 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
   if (publishedReplay && (!replay || rehearsal || target !== windowsArm64)) {
     throw new Error('Explicit published replay requires the Windows ARM64 acceptance route');
   }
-  if (!windowsVariants.includes(variant)) throw new Error('Invalid Windows desktop variant');
+  if (!installerVariants(!replay && nativeOnly(tag)).includes(variant)) throw new Error('Invalid Windows desktop variant');
   if (target !== windowsX64 && !((replay || rehearsal) && target === windowsArm64)) {
     throw new Error('Invalid Windows acceptance target');
   }
@@ -914,7 +928,7 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
     if (rehearsal) {
       assets = rehearsal.assets;
     } else {
-      const inputs = desktopInputs({ source, runId, attempt }, transport, [windowsX64]);
+      const inputs = desktopInputs({ tag, source, runId, attempt }, transport, [windowsX64]);
       const [id] = candidateArtifactIds(inputs, desktopProducerArtifact, transport, [windowsX64]);
       if (String(id) !== artifactId || compareVersions(tag, 'v0.2.0') <= 0) {
         throw new Error('Invalid Windows candidate provenance or version');
@@ -948,7 +962,7 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
 
 function verifyWindowsCandidateReports(reports, desktop, tag, source, run) {
   if (!Array.isArray(reports)) throw new Error('Missing Windows candidate reports');
-  requireExactNames(reports.map(report => report?.variant), windowsVariants, 'Windows candidate reports');
+  requireExactNames(reports.map(report => report?.variant), installerVariants(nativeOnly(tag)), 'Windows candidate reports');
   const baselines = publishedDesktopBaselines['v0.2.0'];
   const producerIds = new Set();
   for (const { schema_version, status, origin, target, variant, source_revision, tag: testedTag, run_id, run_attempt,
@@ -1066,7 +1080,7 @@ export function stageLinuxRuntime({ tag, source, runId, attempt, target, directo
     if (rehearsal) {
       input = rehearsal.assets;
     } else {
-      const inputs = desktopInputs({ source, runId, attempt }, transport, [target]);
+      const inputs = desktopInputs({ tag, source, runId, attempt }, transport, [target]);
       const [id] = candidateArtifactIds(inputs, desktopProducerArtifact, transport, [target]);
       if (String(id) !== artifactId || compareVersions(tag, linuxReplayTag) <= 0) {
         throw new Error('Linux runtime verifier received a different producer artifact or an invalid upgrade version');
@@ -1131,7 +1145,7 @@ function verifyArchTransactionBaseline(transaction, archBaseline, debTransaction
 function verifyLinuxRuntimeReports(reports, desktop, tag, source, run, transport) {
   if (!Array.isArray(reports)) throw new Error('Missing Linux runtime reports');
   requireExactNames(reports.map(report => report?.target), linuxTargets, 'Linux runtime reports');
-  const origins = linuxTargets.map(target => jobOrigin(run, desktopProducer(target)));
+  const origins = linuxTargets.map(target => jobOrigin(run, desktopProducer(target, nativeOnly(tag))));
   const producerIds = candidateArtifacts(source, String(origins[0].run_id),
     linuxTargets.map((target, index) => desktopProducerArtifact(target, origins[index].run_attempt)), transport)
     .map(artifact => artifact.id);
@@ -1415,11 +1429,11 @@ function sealArtifactDeclarations(run) {
     declare('Source acceptance / Bind candidate source', n => 'source-acceptance-' + n, true),
     declare(desktopUploadJob, n => 'verified-desktop-assets-' + n, true),
     declare('Publish verified standalone archives', n => 'verified-standalone-assets-' + n, true),
-    ...windowsVariants.map(variant => declare(windowsCandidateJob(variant), n => `windows-candidate-${variant}-${n}`, true)),
+    ...installerVariants(run.native_only).map(variant => declare(windowsCandidateJob(variant), n => `windows-candidate-${variant}-${n}`, true)),
     ...linuxTargets.map(target => declare(linuxRuntimeJob(target), n => linuxRuntimeArtifact(target, n), true)),
     ...macTargets(run.mac).map(target => declare(macProducer(target), n => desktopProducerArtifact(target, n))),
     ...desktopReleaseTargets.flatMap(target => [
-      declare(desktopProducer(target), n => desktopProducerArtifact(target, n)),
+      declare(desktopProducer(target, run.native_only), n => desktopProducerArtifact(target, n)),
       declare(cliProducer(target), n => `release-cli-${n}-${target}`),
     ]),
   ];
@@ -1640,10 +1654,11 @@ function verifyUploadReadbacks(release, tag, source, run, readbacks, transport, 
 }
 
 function verifySourceReadback(receipt, source, run) {
-  const jobs = ['frontend', 'rust-development', 'go-development', 'ci-desktop-plan', 'tauri'];
+  const jobs = [run.native_only ? 'contracts' : 'frontend', 'rust-development', 'go-development',
+    'ci-desktop-plan', run.native_only ? 'desktop' : 'tauri'];
   const binding = 'Source acceptance / Bind candidate source';
   const reused = receipt?.reused_jobs ?? {};
-  const required = candidateSourceJobs.filter(name => name !== binding);
+  const required = sourceJobs(run.native_only).filter(name => name !== binding);
   let count = 0;
   for (const name of required) {
     const origin = jobOrigin(run, name);
@@ -1696,7 +1711,7 @@ function candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, t
   verifySourceReadback(readbacks.source, source, run);
   verifyUploadReadbacks(release, tag, source, run, readbacks, transport, inputs);
   const windowsProducer = inputs.find(input => input.name === desktopProducerArtifact(windowsX64,
-    jobOrigin(run, desktopProducer(windowsX64)).run_attempt));
+    jobOrigin(run, desktopProducer(windowsX64, run.native_only)).run_attempt));
   if (readbacks.windows.some(report => report.producer_artifact_id !== String(windowsProducer.artifact_id))) {
     throw new Error('Windows reports do not bind the original desktop producer artifact');
   }
@@ -1710,7 +1725,7 @@ function candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, t
     return bytes.toString('utf8').trim();
   }, run.mac === 'dmg');
   const bytes = candidateBytes({ tag, source, releaseId: release.id, repository, run, products, inputs,
-    channel: promotionChannel(version.value), manifest });
+    channel: indexName(version.value), manifest });
   const readRelease = () => {
     const observed = client.releaseByTag(tag);
     if (observed.id !== release.id || observed.tag_name !== tag || observed.draft !== release.draft
@@ -1797,7 +1812,7 @@ function publication(mode, version, config, log, transport, bundle) {
   const client = githubClient(transport, dual);
   const parsed = parseVersion(version);
   const tag = `v${parsed.value}`;
-  const channel = promotionChannel(parsed.value);
+  const channel = dual ? indexName(parsed.value) : promotionChannel(parsed.value);
   const release = client.releaseByTag(tag);
   if (release.tag_name !== tag || release.prerelease !== Boolean(parsed.pre.length)) {
     throw new Error('Release tag or prerelease flag differs from the signed version');
@@ -1815,12 +1830,23 @@ function publication(mode, version, config, log, transport, bundle) {
   if (repair) validateRecoveryState(mode, release, run);
   if (mode === 'promote' && release.draft) throw new Error('Promotion requires an already published release');
   const signedAssets = [];
+  const images = [];
   const manifest = makeManifest(parsed.value, release.assets, name => {
     const asset = release.assets.find(asset => asset.name === name);
     const bytes = client.downloadAsset(asset);
     if (synchronize && (bytes.length !== asset.size
         || `sha256:${createHash('sha256').update(bytes).digest('hex')}` !== asset.digest)) {
       throw new Error('Downloaded signed asset differs from GitHub digest');
+    }
+    if (dual && nativeOnly(tag) && name.endsWith('.AppImage')) {
+      const delta = release.assets.find(item => item.name === name + '.zsync');
+      if (!delta || delta.size > 1024 * 1024) throw Error('Missing or oversized AppImage control file');
+      const bytesDelta = client.downloadAsset(delta);
+      if (bytesDelta.length !== delta.size || 'sha256:' + digest(bytesDelta) !== delta.digest) {
+        throw Error('Downloaded AppImage control file differs from seal');
+      }
+      verifyImageUpdate(name, tag, bytes, bytesDelta);
+      if (parsed.pre.length) images.push([imageUpdateInfo(name, tag).alias, bytesDelta]);
     }
     signedAssets.push({ name, id: asset.id, size: asset.size, updated_at: asset.updated_at,
       sha256: createHash('sha256').update(bytes).digest('hex') });
@@ -1863,11 +1889,16 @@ function publication(mode, version, config, log, transport, bundle) {
     }
   }
   let channels = mode !== 'publish-only' ? client.releaseByTag(channelTag, true) : null;
-  const channelUpdate = dual ? dualChannelUpdate({ channel, manifest, sameManifest,
-    identity: { releaseId: release.id, source: commit, runId: run.run_id, attempt: run.run_attempt, assets: releaseAssets } }) : null;
+  const identity = dual && { releaseId: release.id, source: commit, runId: run.run_id, attempt: run.run_attempt, assets: releaseAssets };
+  const channelUpdate = dual ? dualChannelUpdate({ channel, manifest, sameManifest, identity }) : null;
+  const aliases = images.map(([name, bytes]) => previewImageChannel(name, bytes, identity));
   let old, currentBytes, current;
   if (channelUpdate) {
-    channelUpdate.inspect(client, channels);
+    if (nativeOnly(tag) && (!channels || channels.draft)) throw Error('The compatibility release must provision the public Native channel first');
+    const active = channelUpdate.inspect(client, channels);
+    if (!(active.order > 0) && aliases.some(alias => alias.inspect(client, channels).order > 0)) {
+      throw Error('A newer preview AppImage transition needs to finish first');
+    }
   } else {
     if (channels?.draft) throw new Error('Existing channel release is still a draft; inspect it before retrying');
     if (synchronize && channels && channels.assets.filter(asset => asset.name === `${channel}.json`).length > 1) {
@@ -1937,7 +1968,15 @@ function publication(mode, version, config, log, transport, bundle) {
     if (JSON.stringify(channelWriteIdentity(observed)) !== JSON.stringify(channelWriteIdentity(channels))) {
       throw new Error('Updater channel changed before activation');
     }
-    const outcome = channelUpdate.synchronize({ client, tag: channelTag, repository, release: observed,
+    let latestChannels = observed;
+    if (!(channelUpdate.inspect(client, observed).order > 0)) {
+      for (const alias of aliases) {
+        const result = alias.synchronize({ client, tag: channelTag, repository, release: latestChannels, transport, log });
+        if (result.channel_version !== parsed.value) throw Error('Preview AppImage channel advanced during publication');
+        latestChannels = client.releaseByTag(channelTag);
+      }
+    }
+    const outcome = channelUpdate.synchronize({ client, tag: channelTag, repository, release: latestChannels,
       transport, log, trace: bundle.trace });
     return { ...syncReceipt, ...outcome, channel };
   }
@@ -2079,10 +2118,10 @@ function publishDualCommand(mode, tag, config, runId, runAttempt, identity, seal
   }
 }
 
-export function readSealReadbacks(directory, releaseId) {
+export function readSealReadbacks(directory, releaseId, tag) {
   const read = name => readEvidenceJson(join(directory, name + '.json')).value;
   return { releaseId, source: read('source-acceptance'), desktop: read('desktop-readback'),
-    standalone: read('standalone-readback'), windows: windowsVariants.map(variant => read('windows-candidate-' + variant)),
+    standalone: read('standalone-readback'), windows: installerVariants(nativeOnly(tag)).map(variant => read('windows-candidate-' + variant)),
     linux: linuxTargets.map(target => read('linux-runtime-' + target)) };
 }
 
@@ -2145,8 +2184,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const names = producer ? (target, attempt) => `release-desktop-${target}-${attempt}`
       : (variant, attempt) => `windows-candidate-${variant}-${attempt}`;
     const candidate = { source: acceptancePath, runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT };
-    const targets = producer ? [windowsX64] : windowsVariants;
-    const attempts = producerAttempts(candidate, targets, producer ? desktopProducer : windowsCandidateJob, gh);
+    const targets = producer ? [windowsX64] : installerVariants(nativeOnly(version));
+    const attempts = producerAttempts(candidate, targets, producer ? target => desktopProducer(target, nativeOnly(version)) : windowsCandidateJob, gh);
     console.log(candidateArtifactIds({ ...candidate, attempts }, names, gh, targets).join(','));
   } else if (mode === 'stage-windows-candidate' && remaining.length === 2) {
     stageWindowsCandidate({ tag: version, source: acceptancePath, variant: runAttempt, directory: upgradePath,
@@ -2169,7 +2208,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const reporting = mode === 'linux-runtime-report-ids';
     const candidate = { source: acceptancePath, runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT };
     const targets = reporting ? linuxTargets : [runAttempt];
-    const attempts = producerAttempts(candidate, targets, reporting ? linuxRuntimeJob : desktopProducer, gh);
+    const attempts = producerAttempts(candidate, targets, reporting ? linuxRuntimeJob : target => desktopProducer(target, nativeOnly(version)), gh);
     console.log(candidateArtifactIds({ ...candidate, attempts }, reporting ? linuxRuntimeArtifact : desktopProducerArtifact,
       gh, targets).join(','));
   } else if (mode === 'stage-linux-runtime' && remaining.length === 2) {
@@ -2179,21 +2218,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   } else if (mode === 'source-attempt-jobs' && process.env.GITHUB_EVENT_NAME === 'push'
       && process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REPOSITORY === repository) {
     const jobs = releaseJobsThrough(gh, process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT,
-      process.env.GITHUB_SHA, candidateSourceJobs);
+      process.env.GITHUB_SHA, sourceJobs(nativeOnly(process.env.GITHUB_REF_NAME)));
     console.log(JSON.stringify(jobs.filter(job => job.name.startsWith('Source acceptance / '))));
   } else if (mode === 'branch-dmg-ids' && process.env.GITHUB_REF_TYPE === 'branch') {
     console.log(branchDmgArtifactIds({ source: process.env.GITHUB_SHA, runId: process.env.GITHUB_RUN_ID,
       attempt: process.env.GITHUB_RUN_ATTEMPT }).join(','));
   } else if (mode === 'desktop-artifact-ids' || mode === 'standalone-artifact-ids') {
     const resolveIds = mode === 'desktop-artifact-ids' ? desktopArtifactIds : standaloneArtifactIds;
-    console.log(resolveIds({ mac: 'dmg', source: acceptancePath, runId: process.env.GITHUB_RUN_ID,
+    console.log(resolveIds({ tag: version, mac: 'dmg', source: acceptancePath, runId: process.env.GITHUB_RUN_ID,
       attempt: process.env.GITHUB_RUN_ATTEMPT }).join(','));
   } else if (mode === 'seal-input-ids' && process.env.GITHUB_EVENT_NAME === 'push') {
     console.log(releaseSealInputIds(version, acceptancePath, process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT).join(','));
   } else if (mode === 'seal-input-plan' && publishing) {
     console.log(JSON.stringify(releaseSealInputPlan(version, acceptancePath, process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT)));
   } else if (mode === 'seal-dual' && publishing && remaining.length === 2) {
-    const readbacks = readSealReadbacks(upgradePath, remaining[0]);
+    const readbacks = readSealReadbacks(upgradePath, remaining[0], version);
     console.log(JSON.stringify(sealReleaseCandidate(version, acceptancePath, runAttempt, readbacks, remaining[1])));
   } else if (mode === 'publish-sealed-dual' && publishing && remaining.length === 2) {
     const sealIdentity = { id: Number(remaining[0]), sha256: remaining[1], releaseId: Number(upgradePath) };
@@ -2201,11 +2240,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   } else if (mode === 'seal-recovery-plan' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && remaining.length === 0) {
     console.log(JSON.stringify(releaseSealRecoveryPlan(version, acceptancePath, runAttempt, gh, upgradePath)));
   } else if (mode === 'review-interrupted-seal' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && remaining.length === 2) {
-    const readbacks = readSealReadbacks(upgradePath, remaining[0]);
+    const readbacks = readSealReadbacks(upgradePath, remaining[0], version);
     const review = { runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT, source: process.env.GITHUB_SHA };
     console.log(JSON.stringify(reviewInterruptedReleaseSeal(version, acceptancePath, runAttempt, readbacks, remaining[1], gh, review)));
   } else if (mode === 'verify-published-seal' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && remaining.length === 2) {
-    const readbacks = readSealReadbacks(upgradePath, remaining[0]);
+    const readbacks = readSealReadbacks(upgradePath, remaining[0], version);
     const receipt = readEvidenceJson(join(upgradePath, 'release-seal.json')).value;
     console.log(JSON.stringify(verifyPublishedReleaseSeal(version, acceptancePath, runAttempt, readbacks, remaining[1], receipt)));
   } else if (mode === 'publish-only') publishOnly(version, config);

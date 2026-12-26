@@ -215,7 +215,7 @@ function loadContext(tag, runId, attempt, receiptPath, reports, reportIds) {
 
 function rehearse(context, directory) {
   const { tag, runId, attempt, reports, expected, reportIds, channel, index, candidate } = context;
-  const readbacks = readSealReadbacks(reports, String(context.product.id));
+  const readbacks = readSealReadbacks(reports, String(context.product.id), tag);
   const recover = draftTransport(context, directory, false);
   assert.throws(() => reviewInterruptedReleaseSeal(tag, runId, attempt, readbacks, reportIds, recover),
     /missing frozen candidate attachment/);
@@ -268,7 +268,7 @@ if (mode === 'rehearse') {
   const context = json(join(directory, 'context.json'));
   if (mode === 'interrupt-seal') {
     const { tag, runId, attempt, reports, reportIds, product } = context;
-    sealReleaseCandidate(tag, runId, attempt, readSealReadbacks(reports, String(product.id)), reportIds,
+    sealReleaseCandidate(tag, runId, attempt, readSealReadbacks(reports, String(product.id), tag), reportIds,
       draftTransport(context, directory, true));
   } else if (mode === 'interrupt-channel') {
     channelSession(context, directory, true);

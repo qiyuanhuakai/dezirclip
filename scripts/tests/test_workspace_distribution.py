@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION_TOOL = ["scripts/set-release-version.mjs", "scripts/release-semver.mjs"]
-VERSION_MANIFESTS = ["Cargo.toml", "package.json", "src-tauri/tauri.conf.json"]
+VERSION_MANIFESTS = ["Cargo.toml", "package.json", "packaging/desktop.json"]
 
 
 class WorkspaceDistributionTests(unittest.TestCase):
@@ -62,7 +62,7 @@ class WorkspaceDistributionTests(unittest.TestCase):
             local = {package["name"]: package["version"] for package in locked
                      if "source" not in package}
             self.assertEqual(local, dict.fromkeys(names, version))
-            self.assertEqual(json.loads((directory / "src-tauri/tauri.conf.json").read_text())["version"], version)
+            self.assertEqual(json.loads((directory / "packaging/desktop.json").read_text())["version"], version)
             self.assertEqual(json.loads((directory / "package.json").read_text())["version"], version)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for version tooling")

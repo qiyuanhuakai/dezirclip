@@ -35,13 +35,13 @@ class NativeWaylandGuards(unittest.TestCase):
                 with mock.patch.object(MODULE.time, "monotonic", side_effect=range(12)):
                     result = MODULE.verify_desktop_startup(root, run, command, {}, layer_shell)
                 expected = [[*command, "--startup", app, case]
-                            for app in ("dezirclip", "dzc-desktop") for case in cases]
+                            for app in ("dzc-desktop",) for case in cases]
                 if layer_shell:
                     expected.append([*command, "--startup", "dzc-desktop", "sequence"])
                     self.assertEqual(result["dzc-desktop"]["sequence"], "dzc-desktop")
                 self.assertEqual(sessions, expected)
                 self.assertEqual(json.loads((root / "desktop-startup.json").read_text()), result)
-                for app in ("dezirclip", "dzc-desktop"):
+                for app in ("dzc-desktop",):
                     self.assertEqual(result[app]["history"], app)
                     self.assertEqual(result[app]["system_search_launcher"], {"search": app})
                     if layer_shell:
@@ -50,7 +50,7 @@ class NativeWaylandGuards(unittest.TestCase):
     def test_profile_migrations_have_separate_sessions_and_both_are_required(self):
         command = ["/usr/bin/dbus-run-session", "--", "desktop-startup.py"]
         good = {"backup_picker_cancel": True, "profile_restart": True}
-        editions = ("dezirclip", "dzc-desktop")
+        editions = ("dzc-desktop",)
         for failed in (None, *editions):
             with self.subTest(failed=failed), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -314,7 +314,7 @@ class NativeWaylandGuards(unittest.TestCase):
             startup.click_native_control(node, None, None)
 
     def test_focused_editor_proof_requires_both_actions_from_each_desktop(self):
-        editions = ("dezirclip", "dzc-desktop")
+        editions = ("dzc-desktop",)
         cases = ("sequential_paste_into_focused_editor", "history_paste_into_focused_editor")
         MODULE.require_focused_editor_results({edition: dict.fromkeys(cases, "passed") for edition in editions})
         for edition in editions:

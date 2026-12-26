@@ -2571,7 +2571,7 @@ def screenshot_launcher_results(pointer):
                       + chunk(b"IDAT", zlib.compress(row * 720)) + chunk(b"IEND", b""))
     portal = start_portal(lambda: ScreenshotPortal(frame))
     return {edition: check_screenshot_launchers(edition, portal, pointer)
-            for edition in ("dezirclip", "dzc-desktop")}
+            for edition in ("dzc-desktop",)}
 
 
 def desktop_startup_result(pointer, edition, case):
@@ -2601,7 +2601,7 @@ if __name__ == "__main__":
         raise SystemExit(0)
     if sys.argv[1:] not in (["--startup", "dzc-desktop", "ring"], ["--startup", "dzc-desktop", "history"]):
         connect_accessibility()
-    if len(sys.argv) == 3 and sys.argv[1] == "--profile-migration" and sys.argv[2] in ("dezirclip", "dzc-desktop"):
+    if len(sys.argv) == 3 and sys.argv[1] == "--profile-migration" and sys.argv[2] in ("dzc-desktop",):
         edition = sys.argv[2]
         scenario = "profile-migration-" + edition
         pointer_log = scenario + "-pointer.stderr.log"
@@ -2610,7 +2610,7 @@ if __name__ == "__main__":
             return check_profile_migration(edition, pointer)
     elif sys.argv[1:] == ["--screenshot-launchers"]:
         scenario, exercise, pointer_log = "screenshot-launchers", screenshot_launcher_results, "screenshot-pointer.stderr.log"
-    elif (len(sys.argv) == 4 and sys.argv[1] == "--startup" and sys.argv[2] in ("dezirclip", "dzc-desktop")
+    elif (len(sys.argv) == 4 and sys.argv[1] == "--startup" and sys.argv[2] in ("dzc-desktop",)
           and sys.argv[3] in ("history", "search", "privacy", "settings", "ring", "sequence")):
         edition, case = sys.argv[2:]
         scenario = f"desktop-startup-{edition}-{case}"

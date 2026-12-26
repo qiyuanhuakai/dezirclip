@@ -155,7 +155,7 @@ def main():
         and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted', 'Only disposable Windows CI may execute this adapter')
     checkout = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     context = ci_context(args.source, os.environ, checkout)
-    configuration = json.loads((ROOT / 'src-tauri/tauri.conf.json').read_text(encoding='utf-8'))
+    configuration = json.loads((ROOT / 'packaging/desktop.json').read_text(encoding='utf-8'))
     policy.require(configuration['identifier'] == policy.NAMES[1], 'Only the fixed DezirClip policy names are permitted')
     session = Session(os.environ['RUNNER_TEMP'], args.fixture_root, args.policy_root,
         args.scenario, args.label, args.port, context)

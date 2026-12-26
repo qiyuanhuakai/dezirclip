@@ -173,8 +173,20 @@ def arch_image():
     return image
 
 
+def variants(tag):
+    return {False, True} if tag.startswith(('v0.2.', 'v0.3.')) else {True}
+
+
+def exact_variants(items, expected):
+    return len(items) == len(expected) and {is_mygo(item['name']) for item in items} == expected
+
+
 def run_container(manager, fixture, results, namespaces):
     image, install_deps = CONTAINER_RECIPES[manager]
+    inputs = json_output((fixture / 'linux-package-transactions-inputs.json').read_text(encoding='utf-8'))
+    if all(is_mygo(pair['current']['name']) for pair in inputs['packages']):
+        install_deps = ' '.join(part for part in install_deps.split() if not part.startswith(
+            ('libwebkit', 'libgtk-3', 'libgtk-layer-shell', 'libayatana', 'gtk3', 'gtk-layer-shell', 'webkit2gtk')))
     if manager == 'pacman':
         image = arch_image()
     # Only distribution dependencies enter the image. Authenticated release
@@ -213,8 +225,8 @@ def run_container(manager, fixture, results, namespaces):
 
 
 def repack_debian(fixture, output, debs, tag, step):
-    require(len(debs) == 2 and {is_mygo(deb['name']) for deb in debs} == {False, True}
-            and all(deb['tag'] == tag for deb in debs), 'Expected both signed Debian archives for Arch repackaging')
+    require(exact_variants(debs, {True} if len(debs) == 1 else {False, True})
+            and all(deb['tag'] == tag for deb in debs), 'Expected signed Debian archives for Arch repackaging')
     output.mkdir()
     mount = [
         '--mount', f'type=bind,src={fixture},dst=/debs,readonly',
@@ -252,8 +264,8 @@ def run_arch_transactions(fixture, results, runtime, deb_pairs, namespaces):
     else:
         current_dir = fixture
         inputs = [item for item in runtime['packages'] if item['name'].endswith(SUFFIXES['pacman'])]
-        require(len(inputs) == 2 and {is_mygo(item['name']) for item in inputs} == {False, True},
-                'Expected both exact Arch candidate archives')
+        require(exact_variants(inputs, variants(runtime['tag'])),
+                'Expected the exact Arch candidate archives')
         current = {is_mygo(item['name']): {**item, 'tag': runtime['tag'], 'source_revision': runtime['source_revision']}
                    for item in inputs}
 
@@ -263,7 +275,7 @@ def run_arch_transactions(fixture, results, runtime, deb_pairs, namespaces):
             with source.open('rb') as stream, (archives / source.name).open('xb') as staged:
                 shutil.copyfileobj(stream, staged, length=1024 * 1024)
     manifest = {'target': runtime['target'], 'packages': [
-        {'current': current[mygo], 'previous': previous[mygo]} for mygo in (False, True)
+        {'current': current[mygo], 'previous': previous[mygo]} for mygo in sorted(variants(runtime['tag']))
     ]}
     (archives / 'linux-package-transactions-inputs.json').write_text(json.dumps(manifest), encoding='utf-8')
     return run_container('pacman', archives, results, namespaces)
@@ -279,8 +291,8 @@ def package_transactions(fixture, results, runtime):
         if target == 'linux-x86_64':
             inputs = json_output((fixture / 'linux-package-transactions-inputs.json').read_text(encoding='utf-8'))
             deb_pairs = [item for item in inputs['packages'] if item['current']['name'].endswith(SUFFIXES['dpkg'])]
-            require(len(deb_pairs) == 2 and {is_mygo(item['current']['name']) for item in deb_pairs} == {False, True},
-                    'Expected the two authenticated Debian transaction inputs')
+            require(exact_variants([item['current'] for item in deb_pairs], variants(runtime['tag'])),
+                    'Expected authenticated Debian transaction inputs')
             jobs.append(pool.submit(run_arch_transactions, fixture, results, runtime, deb_pairs, namespaces))
         reports = [job.result() for job in jobs]
     require(all(report['target'] == target for report in reports), 'Package manager runner target differs')
@@ -310,8 +322,8 @@ def main():
     native_target(target)
     suffix = SUFFIXES[args.manager]
     groups = [item for item in inputs['packages'] if item['current']['name'].endswith(suffix)]
-    require(len(groups) == 2 and {is_mygo(item['current']['name']) for item in groups} == {True, False},
-            'Expected the Tauri and MyGo packages for this manager')
+    require(groups and exact_variants([item['current'] for item in groups], variants(groups[0]['current']['tag'])),
+            'Unexpected desktop packages for this manager')
     destination = args.output / args.manager
     destination.mkdir()
     results = [

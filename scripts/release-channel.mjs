@@ -7,11 +7,32 @@ import { compareVersions, parseVersion } from './release-semver.mjs';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const noPrevious = '0'.repeat(64);
 
-export function dualChannelUpdate({ channel, manifest, identity, sameManifest }) {
-  const contents = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
+// Apply the same ownership, interruption recovery and monotonicity rules to
+// the two binary zsync aliases. Each is independently repairable by an exact
+// seal replay. The signed JSON is switched last, after both alias readbacks.
+export function previewImageChannel(alias, control, identity) {
+  const parse = bytes => {
+    const boundary = bytes.indexOf('\n\n');
+    if (boundary <= 0 || boundary > 8192) throw Error('Invalid preview zsync header');
+    const header = bytes.toString('ascii', 0, boundary).split('\n');
+    const names = header.filter(line => line.startsWith('Filename: '));
+    const match = /^Filename: DezirClip-MyGo_([^_]+)_(amd64|aarch64)\.AppImage$/.exec(names[0]);
+    if (names.length !== 1 || !match || !parseVersion(match[1]).pre.length ||
+        alias !== 'DezirClip-MyGo-preview-' + match[2] + '.AppImage.zsync' ||
+        !header.includes('URL: https://github.com/qiyuanhuakai/dezirclip/releases/download/v' + match[1] + '/' + names[0].slice(10))) {
+      throw Error('Mismatched preview zsync target');
+    }
+    return { version: match[1], digest: sha256(bytes) };
+  };
+  return dualChannelUpdate({ channel: alias, manifest: parse(control), identity, contents: control,
+    activeName: alias, parse, sameManifest: (a, b) => a.digest === b.digest });
+}
+
+export function dualChannelUpdate({ channel, manifest, identity, sameManifest,
+  contents = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`), activeName = `${channel}.json`,
+  parse = bytes => JSON.parse(bytes.toString('utf8')) }) {
   const contentHash = sha256(contents);
   const operation = sha256(JSON.stringify([channel, identity, contentHash]));
-  const activeName = `${channel}.json`;
   const pending = `${channel}-pending-`;
   const previous = `${channel}-previous-`;
   const prefix = `${pending}${operation}-`;
@@ -39,9 +60,9 @@ export function dualChannelUpdate({ channel, manifest, identity, sameManifest })
 
   function readIndex(client, value, expectedHash) {
     const observed = read(client, value, expectedHash);
-    const index = JSON.parse(observed.bytes.toString('utf8'));
+    const index = parse(observed.bytes);
     const version = parseVersion(index.version);
-    if (channel === 'stable' && version.pre.length) throw new Error('Stable channel contains a prerelease');
+    if ((channel === 'stable' || channel === 'native-stable') && version.pre.length) throw new Error('Stable channel contains a prerelease');
     return { ...observed, index };
   }
 

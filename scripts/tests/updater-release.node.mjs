@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { imageUpdateInfo } from '../appimage-update.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync, mkdirSync, renameSync, symlinkSync } from 'node:fs';
@@ -47,7 +48,7 @@ test('new Linux releases require signatures for both desktop RPMs on each archit
     assert.equal(expectedDesktopCandidateFiles('v0.3.0-alpha.3', target)
       .some(name => name.endsWith('.rpm.sig')), false);
     assert.equal(expectedDesktopCandidateFiles('v0.4.0', target)
-      .filter(name => name.endsWith('.rpm.sig')).length, 2);
+      .filter(name => name.endsWith('.rpm.sig')).length, 1);
   }
 });
 const gateReport = (receipt, kind) => ({ schema_version: 1, kind, status: 'passed',
@@ -129,6 +130,30 @@ test('channel progression follows SemVer and refuses equal versions and downgrad
 
 // All publisher calls use the injected in-memory transport. Test signing keys
 // exist only in memory; no GitHub process, production key or remote write runs.
+function signedImageFixture(name, tag) {
+  const { machine, info, url } = imageUpdateInfo(name, tag);
+  const data = Buffer.alloc(4096);
+  data.writeUInt32BE(0x7f454c46);
+  data[4] = 2;
+  data[5] = 1;
+  data.writeUIntBE(0x414902, 8, 3);
+  data.writeUInt16LE(machine, 18);
+  data.writeBigUInt64LE(2048n, 40);
+  data.writeUInt16LE(64, 58);
+  data.writeUInt16LE(2, 60);
+  data.writeBigUInt64LE(3000n, 2048 + 24);
+  data.writeUInt32LE(1, 2112);
+  data.writeUInt32LE(1, 2116);
+  data.writeBigUInt64LE(128n, 2112 + 24);
+  data.writeBigUInt64LE(1024n, 2112 + 32);
+  data.write('.upd_info\0', 3001);
+  data.write(info, 128);
+  const header = ['zsync: 0.6.2', 'Filename: ' + name, 'MTime: Thu, 01 Jan 1970 00:00:01 +0000',
+    'Blocksize: 2048', 'Length: 4096', 'Hash-Lengths: 1,2,4', 'URL: ' + url,
+    'SHA-1: ' + createHash('sha1').update(data).digest('hex'), '', ''].join('\n');
+  return { data, delta: Buffer.concat([Buffer.from(header), Buffer.alloc(12)]) };
+}
+
 function publisherFixture(options = {}) {
   const version = options.version ?? '0.2.0-alpha.1';
   const tag = `v${version}`;
@@ -151,13 +176,16 @@ function publisherFixture(options = {}) {
     return value;
   };
   const suffixes = ['x64-setup.exe', 'arm64-setup.exe', 'amd64.AppImage', 'aarch64.AppImage'];
-  const signedNames = suffixes.map(suffix => `DezirClip_${version}_${suffix}`);
+  const only = options.dual && compareVersions(tag, '0.4.0-0') >= 0;
+  const signedNames = only ? [] : suffixes.map(suffix => `DezirClip_${version}_${suffix}`);
   if (options.dual) signedNames.push(
     ...['x64', 'arm64'].map(arch => `DezirClip-v${version}-windows-${arch}-MyGo-setup.exe`),
     ...['amd64', 'aarch64'].map(arch => `DezirClip-MyGo_${version}_${arch}.AppImage`));
   if (options.dmg) signedNames.push(...['aarch64', 'x86_64'].map(arch => `DezirClip-MyGo_${version}_${arch}.dmg`));
   for (const name of signedNames) {
-    const payload = Buffer.from('Synthetic ' + name);
+    const image = only && name.endsWith('.AppImage') && signedImageFixture(name, tag);
+    const payload = image ? image.data : Buffer.from('Synthetic ' + name);
+    if (image) state.product.assets.push(asset(name + '.zsync', image.delta));
     const signed = sign(null, createHash('blake2b512').update(payload).digest(), keyPair.privateKey);
     const comment = `timestamp:1\tfile:${name}\tversion:${version}`;
     const global = sign(null, Buffer.concat([signed, Buffer.from(comment)]), keyPair.privateKey);
@@ -177,17 +205,17 @@ function publisherFixture(options = {}) {
     if (hasMyGo && !options.dual) state.product.assets.push(asset(`DezirClip-v${version}-windows-x64-MyGo${version === '0.2.0-alpha.9' ? '.zip' : '-setup.exe'}`, Buffer.from('standalone MyGo package')));
     for (const arch of ['amd64', 'arm64']) {
       const name = `DezirClip_${version}_${arch}.deb`;
-      state.product.assets.push(asset(name, Buffer.from('deb')), asset(`${name}.sig`, Buffer.from('signature')));
+      if (!only) state.product.assets.push(asset(name, Buffer.from('deb')), asset(`${name}.sig`, Buffer.from('signature')));
       if (options.dual) state.product.assets.push(asset(`DezirClip-MyGo_${version}_${arch}.deb`, Buffer.from('deb')),
         asset(`DezirClip-MyGo_${version}_${arch}.deb.sig`, Buffer.from('signature')));
     }
     const parsed = parseVersion(version);
     for (const arch of ['x86_64', 'aarch64']) {
       const suffix = `${parsed.numbers.join('.')}-${parsed.pre.length ? `0.${parsed.pre.join('.')}` : '1'}.${arch}.rpm`;
-      state.product.assets.push(asset(`DezirClip-${suffix}`, Buffer.from('rpm')));
+      if (!only) state.product.assets.push(asset(`DezirClip-${suffix}`, Buffer.from('rpm')));
       if (options.dual) {
         state.product.assets.push(asset(`DezirClip-MyGo-${suffix}`, Buffer.from('rpm')));
-        for (const name of expectedDesktopCandidateFiles(tag, `linux-${arch}`).filter(name => name.endsWith('.rpm.sig') || name.endsWith('.zsync'))) {
+        for (const name of expectedDesktopCandidateFiles(tag, `linux-${arch}`).filter(name => name.endsWith('.rpm.sig') || (!only && name.endsWith('.zsync')))) {
           state.product.assets.push(asset(name, Buffer.from('signature')));
         }
       }
@@ -256,6 +284,11 @@ function publisherFixture(options = {}) {
     state.jobs.push({ ...state.jobs[0], id: 8_000 + state.jobs.length, name: 'Upload verified desktop assets' });
     const archFiles = expectedDesktopCandidateFiles(tag, 'linux-x86_64').filter(name => name.startsWith('dezirclip-'));
     for (const name of archFiles) state.product.assets.push(asset(name, Buffer.from('arch package')));
+  }
+  if (only) {
+    for (const job of state.jobs) job.name = job.name.replace('Dual desktop release', 'Native desktop release')
+      .replace('Source acceptance / Frontend', 'Source acceptance / Native contracts')
+      .replace('Source acceptance / Tauri backend', 'Source acceptance / Native desktop');
   }
   if (options.channel) {
     state.channel = { id: 20, tag_name: 'updater-channels', draft: options.channel === 'draft',
@@ -583,7 +616,7 @@ function currentDualFixture(version, native = false, linux = false, options = {}
       { variant: 'mygo', current: `DezirClip-v${version}-windows-x64-MyGo-setup.exe`,
         previous: 'DezirClip-v0.2.0-windows-x64-MyGo-setup.exe', sha256: 'f7d408f94eec8118767457db90c43ef5e232ae0b6cce63d8c80c0704c33fca92' },
     ];
-    readbacks.windows = variants.map(({ variant, current, previous, sha256 }) => {
+    readbacks.windows = variants.filter(item => item.variant === 'mygo' || compareVersions(tag, '0.4.0-0') < 0).map(({ variant, current, previous, sha256 }) => {
       const jobs = fixture.state.jobs;
       jobs.push({ ...jobs[0], id: 8_000 + jobs.length, name: `Verify final Windows installer (${variant})` });
       const archive = readbacks.desktop.archives.find(item => item.name === current);
@@ -744,10 +777,12 @@ function sealFixture(options, version = '0.2.1-beta.1') {
     id: 9001 + index, status: 'completed', conclusion: 'skipped' })));
   readbacks.source = { schema_version: 1, source_revision: source, run_id: 7001, run_attempt: 1,
     mode: 'source-acceptance', desktop_targets: ['linux-x86_64', 'windows-x86_64'],
-    jobs: Object.fromEntries(['frontend', 'rust-development', 'go-development', 'ci-desktop-plan', 'tauri']
+    jobs: Object.fromEntries((compareVersions(tag, '0.4.0-0') >= 0
+      ? ['contracts', 'rust-development', 'go-development', 'ci-desktop-plan', 'desktop']
+      : ['frontend', 'rust-development', 'go-development', 'ci-desktop-plan', 'tauri'])
       .map(job => [job, 'success'])) };
   const reports = ['source-acceptance-1', 'verified-desktop-assets-1', 'verified-standalone-assets-1',
-    'windows-candidate-tauri-1', 'windows-candidate-mygo-1', 'linux-runtime-linux-x86_64-1', 'linux-runtime-linux-aarch64-1'];
+    ...(compareVersions(tag, '0.4.0-0') < 0 ? ['windows-candidate-tauri-1'] : []), 'windows-candidate-mygo-1', 'linux-runtime-linux-x86_64-1', 'linux-runtime-linux-aarch64-1'];
   const others = [
     'release-desktop-windows-x86_64-1', 'release-desktop-windows-aarch64-1',
     ...(options?.dmg ? ['release-desktop-darwin-x86_64-1', 'release-desktop-darwin-aarch64-1'] : []),
@@ -1214,7 +1249,7 @@ test('published seal verification reconstructs the original bytes and requires t
 });
 
 test('explicit Windows ARM64 replay reads both signed installers from the verified original seal', () => {
-  const fixture = sealFixture(undefined, '0.4.0-beta.2');
+  const fixture = sealFixture(undefined, '0.3.3-beta.2');
   const original = fixture.attach();
   fixture.sealSucceeded();
   fixture.publish('publish-dual', original);
@@ -1227,8 +1262,8 @@ test('explicit Windows ARM64 replay reads both signed installers from the verifi
   const mutations = [...fixture.state.mutations];
 
   for (const [variant, name] of [
-    ['tauri', 'DezirClip_0.4.0-beta.2_arm64-setup.exe'],
-    ['mygo', 'DezirClip-v0.4.0-beta.2-windows-arm64-MyGo-setup.exe'],
+    ['tauri', 'DezirClip_0.3.3-beta.2_arm64-setup.exe'],
+    ['mygo', 'DezirClip-v0.3.3-beta.2-windows-arm64-MyGo-setup.exe'],
   ]) {
     const { current, publishedSeal } = read(variant);
     const product = fixture.state.product.assets.find(asset => asset.name === name);
@@ -1246,13 +1281,52 @@ test('explicit Windows ARM64 replay reads both signed installers from the verifi
   assert.throws(() => read('tauri', { originalAttempt: '2', receipt: { ...receipt, run_attempt: 2 } }),
     /seal identity differs from the original attempt/);
   assert.throws(() => read('tauri', { receipt: { ...receipt, sha256: '0'.repeat(64) } }), /asset differs from the verified seal/);
-  const signature = fixture.state.product.assets.find(asset => asset.name === 'DezirClip_0.4.0-beta.2_arm64-setup.exe.sig');
+  const signature = fixture.state.product.assets.find(asset => asset.name === 'DezirClip_0.3.3-beta.2_arm64-setup.exe.sig');
   const tampered = (args, binary) => binary && args[1].endsWith('/releases/assets/' + signature.id)
     ? Buffer.alloc(signature.size) : fixture.transport(args, binary);
   assert.throws(() => read('tauri', {}, tampered), /asset bytes differ from the verified seal/);
   fixture.state.product.draft = true;
   assert.throws(() => read('tauri'), /release identity changed/);
   assert.deepEqual(fixture.state.mutations, mutations);
+});
+
+test('Native publisher resumes a single interrupted zsync move before activating the separate manifest', () => {
+  const stop = 'rename:DezirClip-MyGo-preview-amd64.AppImage.zsync';
+  const f = sealFixture({ dmg: true, channel: 'published', stopAfter: stop }, '0.4.0-rc.1');
+  const original = structuredClone(f.state.channel.assets);
+  assert.equal(f.state.product.assets.length, 32);
+  const seal = f.attach();
+  f.sealSucceeded();
+  assert.throws(() => f.publish('publish-dual', seal), /Synthetic publisher interruption/);
+  f.state.interrupted = false;
+  assert.equal(f.active('native-preview.json'), null);
+  Object.assign(f.publisher, { status: 'completed', conclusion: 'failure' });
+  Object.assign(f.state.run, { status: 'completed', conclusion: 'failure' });
+  assert.equal(f.publish('sync-dual-channel', seal).channel, 'native-preview');
+  const current = f.active('native-preview.json');
+  assert.deepEqual(current.platforms, {});
+  assert.equal(Object.keys(current.mygo_platforms).length, 6);
+  assert.equal(current.version, '0.4.0-rc.1');
+  assert.deepEqual(f.state.channel.assets.slice(0, 2), original);
+  for (const arch of ['amd64', 'aarch64']) {
+    const alias = 'DezirClip-MyGo-preview-' + arch + '.AppImage.zsync';
+    assert.equal(f.state.channel.assets.find(a => a.name === alias).digest,
+      f.state.product.assets.find(a => a.name === alias.replace('-preview-', '_0.4.0-rc.1_')).digest);
+  }
+  const ops = f.state.mutations.length;
+  assert.equal(f.publish('sync-dual-channel', seal).status, 'already_synchronized');
+  assert.equal(f.state.mutations.length, ops);
+});
+
+test('Native inventory rejects missing formats and any retired desktop assets', () => {
+  for (const missing of ['amd64.AppImage.zsync', 'aarch64.dmg', 'x64-MyGo-setup.exe', 'arm64.deb', 'x86_64.rpm', 'x86_64.pkg.tar.zst']) {
+    const f = sealFixture({ dmg: true, channel: 'published' }, '0.4.0-rc.1');
+    f.state.product.assets = f.state.product.assets.filter(a => !a.name.endsWith(missing));
+    assert.throws(() => f.attach());
+  }
+  const f = sealFixture({ dmg: true, channel: 'published' }, '0.4.0-rc.1');
+  f.state.product.assets.push({ ...f.state.product.assets[0], id: 10000, name: 'DezirClip_0.4.0-rc.1_x64-setup.exe' });
+  assert.throws(() => f.attach());
 });
 
 test('a successful seal permits publisher-only cancellation recovery', () => {

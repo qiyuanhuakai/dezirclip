@@ -102,13 +102,6 @@ class ModeTests(unittest.TestCase):
         for mode in ci_policy.NAMED_MODES - {"windows-crash"}:
             with self.subTest(mode=mode):
                 self.assertEqual(ci_policy.resolve_mode("workflow_dispatch", {"mode": mode}), (mode, "release"))
-        for target in ("service-startup", "surface"):
-            self.assertEqual(ci_policy.resolve_mode("workflow_dispatch", {
-                "mode": "windows-crash", "windows_crash_target": target,
-            }), (f"windows-{target}" if target == "service-startup" else "windows-surface-crash", "release"))
-        self.assertEqual(ci_policy.resolve_mode("workflow_dispatch", {
-            "mode": "windows-crash", "windows_crash_target": "surface", "windows_crash_build_profile": "debug",
-        }), ("windows-surface-crash", "debug"))
 
     def test_conflicts_are_rejected_before_selecting_jobs(self):
         for invalid in (
@@ -129,30 +122,23 @@ class ModeTests(unittest.TestCase):
             "full": ["linux-x86_64", "linux-aarch64", "windows-x86_64", "windows-aarch64"],
             "source-acceptance": ["linux-x86_64", "windows-x86_64"],
             "mygo-package": ["windows-x86_64"],
-            "linux-release-inputs": ["linux-x86_64"],
         }
         for mode in ci_policy.ALL_MODES:
             self.assertEqual([row["name"] for row in ci_policy.desktop_targets(mode)], targets.get(mode, []))
         self.assertFalse(ci_policy.desktop_targets("full")[-1]["can_test"])
 
-    def test_web_build_is_required_for_embedded_frontend_consumers(self):
-        for mode, expected in {
-            "full": ["linux-x86_64", "windows-x86_64"],
-            "source-acceptance": ["linux-x86_64", "windows-x86_64"],
-            "mygo-package": ["windows-x86_64"],
-            "linux-release-inputs": ["linux-x86_64"],
-        }.items():
-            with self.subTest(mode=mode):
-                rows = ci_policy.desktop_targets(mode)
-                self.assertEqual([row["name"] for row in rows if row["build_web"]], expected)
+    def test_native_build_has_no_web_targets(self):
+        for mode in ci_policy.ALL_MODES:
+            for row in ci_policy.desktop_targets(mode):
+                self.assertNotIn("build_web", row)
                 jobs = ci_policy.job_requirements(mode, False)
-                self.assertEqual([row["name"] for row in rows if "Prepare actual frontend for native Surface acceptance"
-                                  in jobs[f"Tauri backend ({row['name']})"]], expected)
+                self.assertIn("Build MyGo Native with matching source identity",
+                              jobs[f"Native desktop ({row['name']})"])
 
     def test_desktop_focused_requests_keep_the_portable_tooling_contract_only(self):
-        for mode in ("mygo-package", "linux-release-inputs"):
+        for mode in ("mygo-package",):
             jobs = ci_policy.job_requirements(mode, False)
-            self.assertEqual(jobs["Frontend"], ("Test portable tooling and release contracts",))
+            self.assertEqual(jobs["Native contracts"], ("Test portable tooling and release contracts",))
             self.assertFalse(any(name.startswith(("Go development", "Rust development")) for name in jobs))
 
     def test_legacy_installer_is_conservative_with_no_reliable_diff(self):
@@ -183,7 +169,7 @@ class AcceptanceTests(unittest.TestCase):
         workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
         declared = {
             name
-            for filename in ("ci.yml", "standalone-cli.yml", "flatpak.yml")
+            for filename in ("ci.yml", "standalone-cli.yml")
             for name in re.findall(r"^      - name: (.+)$", (workflows / filename).read_text(encoding="utf-8"), re.MULTILINE)
         }
         for mode in ci_policy.ALL_MODES:
@@ -210,15 +196,15 @@ class AcceptanceTests(unittest.TestCase):
                 report = ci_policy.evaluate(mode, legacy, jobs, SHA, RUN, ATTEMPT)
                 self.assertTrue(all(row[-1] for row in report), report)
 
-    def test_full_requires_each_nsis_scenario_and_current_mygo_package(self):
+    def test_full_requires_native_installer_and_current_mygo_package(self):
         jobs = finished("full", legacy_installer=True)
-        jobs = [row for row in jobs if row["name"] != "Native NSIS (DeniedGuiUpgrade)"]
-        windows = next(row for row in jobs if row["name"] == "Tauri backend (windows-x86_64)")
+        jobs = [row for row in jobs if row["name"] != "MyGo installer acceptance"]
+        windows = next(row for row in jobs if row["name"] == "Native desktop (windows-x86_64)")
         windows["steps"][-1]["conclusion"] = "skipped"
         report = ci_policy.evaluate("full", True, jobs, SHA, RUN, ATTEMPT)
-        self.assertIn(("Native NSIS (DeniedGuiUpgrade)", "required", "missing", False), report)
+        self.assertIn(("MyGo installer acceptance", "required", "missing", False), report)
         self.assertIn("MyGo installer acceptance", ci_policy.job_requirements("full", False))
-        self.assertIn(("Tauri backend (windows-x86_64) / Upload Windows x64 MyGo test installer",
+        self.assertIn(("Native desktop (windows-x86_64) / Upload Windows x64 MyGo test installer",
                        "required", "skipped", False), report)
 
     def test_actual_failure_skip_and_cancellation_fail_the_requested_job(self):
@@ -234,8 +220,8 @@ class AcceptanceTests(unittest.TestCase):
         jobs[-1]["run_attempt"] -= 1
         jobs.pop(-2)
         report = ci_policy.evaluate("source-acceptance", False, jobs, SHA, RUN, ATTEMPT, prefix)
-        self.assertIn(("Tauri backend (linux-x86_64)", "required", "missing", False), report)
-        self.assertIn(("Tauri backend (windows-x86_64)", "required", "wrong run, attempt or source", False), report)
+        self.assertIn(("Native desktop (linux-x86_64)", "required", "missing", False), report)
+        self.assertIn(("Native desktop (windows-x86_64)", "required", "wrong run, attempt or source", False), report)
 
     def test_release_retry_uses_latest_jobs_and_binds_their_original_ids(self):
         mode, prefix = "source-acceptance", "Source acceptance / "
@@ -272,7 +258,7 @@ class AcceptanceTests(unittest.TestCase):
         step = "Verify the built CLI identity and Schema 24 writes"
         jobs = finished("source-acceptance")
         for platform, conclusion in (("linux-x86_64", "missing"), ("windows-x86_64", "skipped")):
-            name = f"Tauri backend ({platform})"
+            name = f"Native desktop ({platform})"
             job = next(row for row in jobs if row["name"] == name)
             cli_step = next(row for row in job["steps"] if row["name"] == step)
             if conclusion == "missing":
@@ -281,7 +267,7 @@ class AcceptanceTests(unittest.TestCase):
                 cli_step["conclusion"] = conclusion
             report = ci_policy.evaluate("source-acceptance", False, jobs, SHA, RUN, ATTEMPT)
             self.assertIn((f"{name} / {step}", "required", conclusion, False), report)
-        self.assertNotIn(step, ci_policy.job_requirements("full", True)["Tauri backend (windows-aarch64)"])
+        self.assertNotIn(step, ci_policy.job_requirements("full", True)["Native desktop (windows-aarch64)"])
 
     def test_wayland_compositor_is_required_on_linux_for_release_source_and_full_ci(self):
         name = "Rust development (ubuntu-24.04, core-tests)"
@@ -302,9 +288,9 @@ class AcceptanceTests(unittest.TestCase):
         self.assertNotIn(step, ci_policy.job_requirements("development", False)[name])
 
     def test_linux_desktop_ci_requires_native_wayland_interaction_and_evidence(self):
-        name = "Tauri backend (linux-x86_64)"
+        name = "Native desktop (linux-x86_64)"
         steps = ("Build the private Wayland virtual pointer fixture",
-                 "Verify Tauri and MyGo Native on an isolated Wayland desktop",
+                 "Verify MyGo Native on an isolated Wayland desktop",
                  "Preserve Wayland desktop acceptance evidence")
         for mode in ci_policy.ALL_MODES:
             required = mode in ("full", "source-acceptance")
@@ -345,7 +331,7 @@ class AcceptanceTests(unittest.TestCase):
                            GITHUB_OUTPUT=str(path / "output"),
                            GITHUB_WORKFLOW_REF=f"owner/repo/.github/workflows/{file}@refs/heads/candidate")
                 pending = finished(mode, prefix=prefix)
-                linux = next(job for job in pending if job["name"] == prefix + "Tauri backend (linux-x86_64)")
+                linux = next(job for job in pending if job["name"] == prefix + "Native desktop (linux-x86_64)")
                 for step in linux["steps"]:
                     if step["name"] in ("Build standalone CLI and Service for desktop acceptance",
                                         "Verify MyGo Native history and clipboard on X11"):
@@ -364,11 +350,10 @@ class AcceptanceTests(unittest.TestCase):
                                  (SHA, RUN, ATTEMPT))
                 self.assertEqual(receipt["desktop_targets"], ["linux-x86_64", "windows-x86_64"])
 
-    def test_surface_crash_debug_mode_requires_the_debug_artifact(self):
-        mode = "windows-surface-crash"
-        report = ci_policy.evaluate(mode, False, finished(mode), SHA, RUN, ATTEMPT, crash_profile="debug")
-        self.assertIn(("Windows Surface comparison or crash diagnostics / Build the exact debug Desktop and retain its symbol receipt",
-                       "required", "missing", False), report)
+    def test_retired_web_jobs_are_not_scheduled(self):
+        for mode in ("windows-surface-crash", "windows-performance", "linux-release-inputs"):
+            with self.assertRaises(ValueError):
+                ci_policy.resolve_mode("workflow_dispatch", {"mode": mode})
 
     def test_development_accepts_an_unchanged_job_reused_by_github(self):
         jobs = finished("development")
@@ -380,11 +365,11 @@ class AcceptanceTests(unittest.TestCase):
         self.assertIn(("Rust development (windows-latest, desktop-check)", "required", "wrong run, attempt or source", False), report)
 
     def test_focused_modes_reject_accidentally_scheduled_full_jobs(self):
-        jobs = finished("windows-performance") + [finished("full")[-1]]
-        report = ci_policy.evaluate("windows-performance", False, jobs, SHA, RUN, ATTEMPT)
-        self.assertIn(("Tauri backend (windows-aarch64)", "not_applicable", "success", False), report)
+        jobs = finished("windows-service-startup") + [finished("full")[-1]]
+        report = ci_policy.evaluate("windows-service-startup", False, jobs, SHA, RUN, ATTEMPT)
+        self.assertIn(("Native desktop (windows-aarch64)", "not_applicable", "success", False), report)
         jobs[-1]["conclusion"] = "skipped"
-        self.assertTrue(all(row[-1] for row in ci_policy.evaluate("windows-performance", False, jobs, SHA, RUN, ATTEMPT)))
+        self.assertTrue(all(row[-1] for row in ci_policy.evaluate("windows-service-startup", False, jobs, SHA, RUN, ATTEMPT)))
 
 
 if __name__ == "__main__":

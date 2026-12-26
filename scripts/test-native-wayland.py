@@ -148,7 +148,7 @@ def run_disconnect(root, runtime, command, compositor, env, cases, timeout=15, r
                 save(root / "disconnect.result.json", record)
                 cases.append(record)
 def require_focused_editor_results(desktops):
-    for edition in ("dezirclip", "dzc-desktop"):
+    for edition in ("dzc-desktop",):
         result = desktops.get(edition, {})
         for case in ("sequential_paste_into_focused_editor", "history_paste_into_focused_editor"):
             if result.get(case) != "passed":
@@ -175,7 +175,7 @@ def verify_desktop_startup(root, run, desktop_command, env, require_layer_shell)
         return json.loads((root / (label + ".json")).read_text())
 
     results = {}
-    for edition in ("dezirclip", "dzc-desktop"):
+    for edition in ("dzc-desktop",):
         desktop = launch(edition, "history")
         for case, key in launchers.items():
             desktop[key] = launch(edition, case)
@@ -190,7 +190,7 @@ def verify_profile_migrations(root, run, desktop_command, env):
     # A renderer restart may leave defunct objects in the AT-SPI registry.
     # Both editions must exercise their own full restart on a fresh bus.
     results = {}
-    for edition in ("dezirclip", "dzc-desktop"):
+    for edition in ("dzc-desktop",):
         label = "profile-migration-" + edition
         run(label, [*desktop_command, "--profile-migration", edition], env, timeout=55)
         results[edition] = json.loads((root / (label + ".json")).read_text())
@@ -262,7 +262,7 @@ def inside():
                 root, run, desktop_command, env, config["require_layer_shell"])
             if config["require_layer_shell"]:
                 require_focused_editor_results(report["desktop_startup"])
-                for edition in ("dezirclip", "dzc-desktop"):
+                for edition in ("dzc-desktop",):
                     desktop = report["desktop_startup"][edition]
                     if desktop.get("tag_copy_without_target") != "passed":
                         raise RuntimeError(f"{edition} must open the first tag and copy the selected tagged row")
@@ -289,8 +289,8 @@ def inside():
                 screenshots = json.loads((root / "screenshot-launchers.json").read_text())
                 expected = {"cold_full": [1280, 720], "resident_region": [280, 165],
                             "disabled_without_portal_request": True}
-                if screenshots != {"dezirclip": {**expected, "cold_region": [240, 150]}, "dzc-desktop": expected}:
-                    raise RuntimeError("Screenshot launchers must cover cold full, resident region and disabled capture in both editions, plus cold region in Tauri")
+                if screenshots != {"dzc-desktop": expected}:
+                    raise RuntimeError("Screenshot launchers must cover cold full, resident region and disabled capture in MyGo Native")
                 report["screenshot_launchers"] = screenshots
                 report["profile_migration"] = verify_profile_migrations(root, run, desktop_command, env)
         if config["desktop_only"]:
@@ -374,7 +374,7 @@ def main():
     parser.add_argument("--protocol-fixture", type=checked_file)
     parser.add_argument("--library-prefix", type=Path)
     parser.add_argument("--desktop-dir", type=Path,
-                        help="Also verify native desktop launch and interaction using dezirclip, dzc-desktop and dzc-service from this directory")
+                        help="Also verify native desktop launch and interaction using dzc-desktop and dzc-service from this directory")
     parser.add_argument("--desktop-only", action="store_true",
                         help="Verify the two desktops and the active Wayland protocol")
     parser.add_argument("--require-layer-shell", action="store_true",
@@ -402,7 +402,7 @@ def main():
     desktop_inputs = {}
     if args.desktop_dir:
         desktop_inputs = {name: checked_file(args.desktop_dir / name)
-                          for name in ("dezirclip", "dzc-desktop", "dzc-service")}
+                          for name in ("dzc-desktop", "dzc-service")}
         desktop_inputs["desktop-startup.py"] = checked_file(
             Path(__file__).parent / "native-wayland-fixture" / "desktop-startup.py")
         if args.keyboard_fixture:
