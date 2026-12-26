@@ -479,8 +479,19 @@ def check_privacy_session(resident, executable, database, trace, pointer, portal
         return transitioned(1, before)
 
     started = wait(resident, started_epoch, f"{executable} did not start a privacy session")
-    press("Close" if executable == "dezirclip" else "Back")
-    press("End privacy session")
+    if executable == "dzc-desktop":
+        # The database commits the new privacy epoch before the renderer
+        # retires its old controls. Wait for the new switch and toolbar.
+        def private_view_ready():
+            current = privacy_switch()
+            return current is not None and current.get_state_set().contains(Atspi.StateType.CHECKED)
+
+        wait(resident, private_view_ready, "Privacy did not show the committed session")
+        activate_mapped_native(resident, "Back", trace, pointer)
+        activate_mapped_native(resident, "End privacy session", trace, pointer)
+    else:
+        press("Close")
+        press("End privacy session")
     ended = wait(resident, lambda: transitioned(0, started), f"{executable} did not end the session from the main window")
     wait(resident, lambda: visible_control(MARKER) and not visible_control("End privacy session", exact=True),
          f"{executable} did not return to ordinary history after ending privacy")
@@ -2296,7 +2307,7 @@ class ProfileTree:
                     and self.state(node, Atspi.StateType.FOCUSED)
                     and "org.a11y.atspi.Text" in self.read(node, "GetInterfaces")):
                 return self.read(node, "GetText", GLib.Variant("(ii)", (0, -1)), "org.a11y.atspi.Text")
-        return ""
+        return None
 
 
 def check_profile_migration(executable):
@@ -2377,22 +2388,29 @@ def check_profile_migration(executable):
             keyboard_env = {**env, "WAYLAND_DEBUG": ""}
 
             def entered_destination():
-                return Path(tree.location(chooser)) == destination
+                text = tree.location(chooser)
+                return text and Path(text) == destination
 
-            # GTK3 needs a browsed folder before Select will accept a path.
-            # Navigate with one virtual keyboard so focus stays in the chooser.
-            keys = ["/fixture/wtype", "-s", "120"]
+            # Keep one keyboard and keymap throughout text entry. Replacing
+            # it between Ctrl+L and typing can move GTK focus back to Files.
+            # Hold it open until the path is confirmed. Never post Return
+            # on a timer or while a different dialog owns keyboard input.
+            keys = ["/fixture/wtype", "-s", "180"]
             if tree.read(chooser, "GetRole") == Atspi.Role.FILE_CHOOSER:
-                keys += ["-M", "alt", "-k", "Home", "-m", "alt", "-s", "350"]
-            keys += ["-M", "ctrl", "-k", "l", "-m", "ctrl", "-s", "120",
-                     "-M", "ctrl", "-k", "a", "-m", "ctrl", str(destination),
-                     "-s", "1400", "-k", "End", "-k", "Return", "-s", "300"]
-            if not focused():
-                raise RuntimeError("The private directory selector lost focus")
-            with subprocess.Popen(keys, env=keyboard_env) as keyboard:
+                keys += ["-M", "alt", "-k", "Home", "-m", "alt", "-s", "600"]
+            keys += ["-M", "ctrl", "-k", "l", "-m", "ctrl", "-s", "350",
+                     "-M", "ctrl", "-k", "a", "-m", "ctrl", "-d", "15",
+                     str(destination), "-s", "25000"]
+            keyboard = subprocess.Popen(keys, env=keyboard_env)
+            try:
                 observe(resident, entered_destination, f"{executable} did not enter the destination directory")
-                if keyboard.wait(timeout=5):
-                    raise RuntimeError("The private virtual keyboard failed")
+                if keyboard.poll() is not None or not focused() or not entered_destination():
+                    raise RuntimeError("Directory chooser changed before accepting the selected path")
+                subprocess.run(["/fixture/wtype", "-s", "120", "-k", "End", "-k", "Return", "-s", "400"],
+                               env=keyboard_env, check=True, timeout=5)
+            finally:
+                keyboard.terminate()
+                keyboard.wait(timeout=5)
 
             def path_committed():
                 if tree.find(confirmation) or compositor_window(title) is None:
