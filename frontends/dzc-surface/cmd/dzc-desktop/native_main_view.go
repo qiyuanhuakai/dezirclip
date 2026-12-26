@@ -218,9 +218,19 @@ func (n *nativeMain) drawNativeContent(c *ui.Context, hasSurfaceOpacity bool) {
 		w := size.Get().Width
 		return n.activeLayout().At(w).SettingsMode(w, nativeSplitWidth) == "rail"
 	}, func(wide, _ bool) {
+		if n.settingsWide == wide {
+			return
+		}
 		n.settingsWide = wide
-		n.syncSettingsView()
-		n.syncBackgroundUpdate()
+		// Reflow unmounts and rebinds settings. Only notify the new
+		// subscribers after MyGo has finished the current render.
+		c.Post(func() {
+			if presentation != n.presentation || n.settingsWide != wide {
+				return
+			}
+			n.syncSettingsView()
+			n.syncBackgroundUpdate()
+		})
 	})
 	n.drawBackgroundUpdate(c, presentation.backgroundUpdate.Get)
 	toolbar.WindowContent(c, func() {

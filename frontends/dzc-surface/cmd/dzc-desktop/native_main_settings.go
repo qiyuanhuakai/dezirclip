@@ -224,7 +224,9 @@ func (n *nativeMain) settingsView(c *ui.Context, surfaceOpacity *int) {
 			slices.SortStableFunc(ordered, func(a, b nativeSettingsPane) int { return slices.Index(order, a.ID) - slices.Index(order, b.ID) })
 		}
 		if state.mode == "rail" {
-			view.section.Set(n.settingsSection)
+			// A rail mounted after the narrow accordion starts on its latest
+			// section. Initializing a fresh signal avoids writing in a view.
+			view.section = ui.NewSignal(n.settingsSection)
 			n.settingsSplit(c, ordered, view.section, func() float32 { return viewport.Get().Width })
 		} else {
 			n.settingsAccordion(c, ordered, state.mode == "columns")
@@ -326,13 +328,18 @@ func (n *nativeMain) settingsAccordion(c *ui.Context, panes []nativeSettingsPane
 				})
 			}
 			if columns {
-				for start := 0; start < len(panes); start += 2 {
-					ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start)).Children(func() {
-						for _, pane := range panes[start:min(start+2, len(panes))] {
-							ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0)).Children(func() { section(pane) })
-						}
-					})
-				}
+				// Each column flows independently. Expanding a long section
+				// must not push the entire neighboring column below the fold.
+				mid := (len(panes) + 1) / 2
+				ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start)).Children(func() {
+					for _, group := range [][]nativeSettingsPane{panes[:mid], panes[mid:]} {
+						ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(12)).Children(func() {
+							for _, pane := range group {
+								section(pane)
+							}
+						})
+					}
+				})
 				n.settingsFooter(c, false)
 			} else {
 				patterns.FormStack(c, func() {

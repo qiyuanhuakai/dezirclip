@@ -54,3 +54,46 @@ func TestResidentPipePreservesReplyDecodedJustBeforeEOF(t *testing.T) {
 		t.Fatalf("last complete frame before EOF was lost: %q, %v", reply, err)
 	}
 }
+
+func TestNativePanelRequestsWaitBeforeWritingAndNeverRetry(t *testing.T) {
+	var r ResidentRequests[string]
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	first, err := r.begin(ctx, "native-panel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, e := r.begin(ctx, "capture"); e == nil || e.Error() != "ScreenshotBusy" {
+		t.Fatalf("capture should not queue: %v", e)
+	}
+	_, err = r.Exchange(ctx, "native-panel", 5*time.Millisecond, func(uint64) error {
+		t.Fatal("expired request reached the pipe")
+		return nil
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("waiting request: %v", err)
+	}
+	done := make(chan error, 1)
+	writes := 0
+	go func() {
+		result, err := r.Exchange(ctx, "native-panel", 0, func(id uint64) error {
+			writes++
+			if id <= first.id {
+				return errors.New("reused an admitted request")
+			}
+			r.Accept(first.id, "stale")
+			r.Accept(id, "second")
+			return nil
+		})
+		if err == nil && result != "second" {
+			err = errors.New("stale acknowledgement")
+		}
+		done <- err
+	}()
+	r.mu.Lock()
+	r.retirePending()
+	r.mu.Unlock()
+	if err := <-done; err != nil || writes != 1 {
+		t.Fatalf("writes=%d result=%v", writes, err)
+	}
+}

@@ -92,7 +92,11 @@ func (r *ResidentRequests[Reply]) begin(ctx context.Context, operation string) (
 			r.mu.Unlock()
 			return call, nil
 		}
-		if !background && !r.pending.background {
+		// Each panel switch has its own optimistic setting. Two distinct
+		// switches can be changed before the first acknowledgement arrives.
+		// Serialize admission (within the original deadline), never resend
+		// anything after a write, and leave capture's busy semantics intact.
+		if operation != "native-panel" && !background && !r.pending.background {
 			r.mu.Unlock()
 			if operation == "capture" {
 				return nil, errors.New("ScreenshotBusy")
