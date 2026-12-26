@@ -2347,6 +2347,11 @@ def check_profile_migration(executable, pointer):
             return len(changes) >= 2 and changes[0] == b"1" and changes[-1] == b"3"
 
         try:
+            # The initial full-screen sizing layer is unmounted before the
+            # history surface. Subscribing to its registry makes libatspi
+            # discard the renderer along with that temporary layer.
+            wait_for_native_frame(resident, trace, f"{executable} did not map the source profile")
+            connect_accessibility(live_tree=True)
             wait(resident, lambda: visible_control(source_marker), f"{executable} did not open the source profile")
             click("Settings")
             heading = wait(resident, lambda: visible_control("Data Management", exact=True, include_offscreen=True),
@@ -2606,7 +2611,8 @@ if __name__ == "__main__":
             cold = observe_and_hide_native(SimpleNamespace(stdin=commands, stdout=replies))
         print(json.dumps(cold))
         raise SystemExit(0)
-    if sys.argv[1:] not in (["--startup", "dzc-desktop", "ring"], ["--startup", "dzc-desktop", "history"]):
+    if sys.argv[1:] not in (["--startup", "dzc-desktop", "ring"], ["--startup", "dzc-desktop", "history"],
+                            ["--profile-migration", "dzc-desktop"]):
         connect_accessibility()
     if len(sys.argv) == 3 and sys.argv[1] == "--profile-migration" and sys.argv[2] in ("dzc-desktop",):
         edition = sys.argv[2]

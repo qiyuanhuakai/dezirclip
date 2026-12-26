@@ -998,6 +998,11 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             $null = [MyGoInput]::GetWindowThreadProcessId($handle, [ref]$ownerId)
             if ($ownerId -eq $Main.Id) { return $handle }
         } 'OCR tray activation did not bring the owned main window to foreground'
+        # Focusing Search can place its tag suggestions above the OCR row.
+        # Close that layer before hit testing, as a user would. The actual
+        # disclosure still has to own the pointer and accept a physical click.
+        if ([MyGoInput]::GetForegroundWindow() -ne $window) { throw 'Main window lost focus at OCR search' }
+        [Windows.Forms.SendKeys]::SendWait('{ESC}')
         $point = Wait-Until {
             if ([MyGoInput]::GetForegroundWindow() -ne $window) { return }
             try {
