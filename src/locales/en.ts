@@ -242,6 +242,7 @@ export const en = {
         paste_target_missing: "Choose a paste destination",
         paste_target_copy_prompt: "There is no confirmed destination window. Copy this entry to paste it manually?",
         copy_only: "Copy only",
+        updater_migration_notice: "This is the last Tauri release. Before moving to 0.4, back up your data and quit the old app from the tray. Install MyGo Native for your architecture. Check your history, tags and shortcuts before uninstalling Tauri.",
         updater_title: "Software updates",
         updater_auto_check: "Check for updates automatically",
         updater_auto_hint: "Check automatically at most once a day. Installation still needs confirmation.",

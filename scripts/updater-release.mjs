@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { rpmBundleConfig } from './bundle-rpm.mjs';
 import { compareVersions, parseVersion } from './release-semver.mjs';
+import { verifyImageUpdate } from './appimage-update.mjs';
 import { dualChannelUpdate } from './release-channel.mjs';
 import { effectiveJobs, jobOrigin, partitionReports, reportMatches } from './release-attempts.mjs';
 import { attachCandidate, candidateBytes, candidateFilename, candidateSealJob, requireCandidateAsset } from './release-candidate.mjs';
@@ -531,6 +532,7 @@ export function expectedDesktopCandidateFiles(version, target, archPackages = tr
   const signed = [`DezirClip_${value}_${expectedPlatforms[target]}`, mygoAsset(value, target)];
   const names = [];
   if (target.startsWith('linux-')) {
+    if (compareVersions(value, '0.3.3') >= 0) names.push(...signed.map(name => name + '.zsync'));
     const amd64 = target === 'linux-x86_64';
     const debArch = amd64 ? 'amd64' : 'arm64';
     const rpmArch = amd64 ? 'x86_64' : 'aarch64';
@@ -976,7 +978,7 @@ const linuxRuntimeArtifact = (target, attempt) => `linux-runtime-${target}-${att
 const desktopProducerArtifact = (target, attempt) => `release-desktop-${target}-${attempt}`;
 const desktopRehearsalArtifact = (target, attempt) => `desktop-rehearsal-${target}-${attempt}`;
 const linuxRuntimeFiles = (tag, target, archPackages) => expectedDesktopCandidateFiles(tag, target, archPackages)
-  .filter(name => !name.endsWith('.sig') && !name.endsWith('.src.tar.gz'));
+  .filter(name => !name.endsWith('.sig') && !name.endsWith('.zsync') && !name.endsWith('.src.tar.gz'));
 const linuxReplayTag = 'v0.2.0';
 // The RPMs have no detached updater signatures. Pin the actual released bytes
 // for the read-only exercise alongside the signed Debian and AppImage files.
@@ -1003,7 +1005,11 @@ function verifyDesktopSignatures(tag, assets, publicKey) {
   const byName = new Map(assets.map(asset => [asset.name, asset]));
   for (const { name, path } of assets.filter(asset => asset.name.endsWith('.sig'))) {
     const signedName = name.slice(0, -4);
-    verifyTauriSignature(readFileSync(byName.get(signedName).path), readFileSync(path, 'utf8'), publicKey, tag, signedName);
+    const data = readFileSync(byName.get(signedName).path);
+    verifyTauriSignature(data, readFileSync(path, 'utf8'), publicKey, tag, signedName);
+    if (signedName.endsWith('.AppImage') && compareVersions(parseVersion(tag).value, '0.3.3') >= 0) {
+      verifyImageUpdate(signedName, tag, data, readFileSync(byName.get(signedName + '.zsync').path));
+    }
   }
 }
 
@@ -1077,7 +1083,7 @@ export function stageLinuxRuntime({ tag, source, runId, attempt, target, directo
     });
   }
   if (!replay) verifyDesktopSignatures(tag, assets, rehearsal ? rehearsal.assets[0].rehearsalPublicKey : publicKey);
-  const packages = assets.filter(({ name }) => !name.endsWith('.sig') && !name.endsWith('.src.tar.gz'))
+  const packages = assets.filter(({ name }) => !name.endsWith('.sig') && !name.endsWith('.zsync') && !name.endsWith('.src.tar.gz'))
     .map(({ path, ...identity }) => identity);
   const receipt = {
     schema_version: 1, origin: rehearsal ? 'rehearsal-producer' : replay ? 'published-replay' : 'release-producer',
@@ -1219,7 +1225,7 @@ function examineDesktopArchives(tag, source, assets, publicKey) {
 function inspectDesktopArchives(tag, source, assets) {
   const { value } = parseVersion(tag);
   const byName = new Map(assets.map(asset => [asset.name, asset]));
-  const archives = assets.filter(asset => !asset.name.endsWith('.sig'));
+  const archives = assets.filter(asset => !asset.name.endsWith('.sig') && !asset.name.endsWith('.zsync'));
   const inspection = JSON.parse(execFileSync('python3',
     ['scripts/release_identity_packages.py', '--candidate-version', value, '--candidate-revision', source],
     { input: JSON.stringify(archives), encoding: 'utf8', timeout: 120_000 }));
@@ -1279,7 +1285,7 @@ function stageRehearsedRuntime({ producerRun, producerAttempt, target, variant, 
       throw new Error(`Native rehearsal package differs from its accepted archive: ${asset.name}`);
     }
   }
-  const targets = new Map(assets.filter(asset => !asset.name.endsWith('.sig')).map(asset => [asset.name, target]));
+  const targets = new Map(assets.filter(asset => !asset.name.endsWith('.sig') && !asset.name.endsWith('.zsync')).map(asset => [asset.name, target]));
   requireArchiveReadback(receipt.archives.filter(archive => archive.target === target), targets, byName);
   if (readPublicKey(assets[0].rehearsalPublicKey).equals(readPublicKey(publicKey))) {
     throw new Error('Native rehearsal requires a disposable signing key');
@@ -1598,7 +1604,7 @@ function verifyUploadReadbacks(release, tag, source, run, readbacks, transport, 
     throw new Error('Upload readbacks identify a different draft release');
   }
   const archives = new Map(packageTargets(run.mac).flatMap(target =>
-    expectedDesktopCandidateFiles(tag, target, run.arch_packages).filter(name => !name.endsWith('.sig')).map(name => [name, target])));
+    expectedDesktopCandidateFiles(tag, target, run.arch_packages).filter(name => !name.endsWith('.sig') && !name.endsWith('.zsync')).map(name => [name, target])));
   const remote = new Map(release.assets.map(asset => [asset.name, asset]));
   for (const [kind, names] of Object.entries(expected)) {
     const report = readbacks[kind];

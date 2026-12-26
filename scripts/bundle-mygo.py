@@ -174,6 +174,8 @@ def main():
         stage(stage_dir, args.target, args.sidecars, args.native, version, args.revision)
         if args.target.startswith('linux-'):
             linux_bundle(work, stage_dir, output, version, pnpm, args.target)
+            image, = output.glob('*.AppImage')
+            run(['node', ROOT / 'scripts/appimage-update.mjs', args.tag, image], cwd=ROOT)
             if args.smoke:
                 verify_linux(work, stage_dir, output, version, args.revision)
         else:

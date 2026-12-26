@@ -242,6 +242,7 @@ export const tw = {
         paste_target_missing: "請選擇貼上目標",
         paste_target_copy_prompt: "目前沒有已確認的目標視窗。要先複製這筆記錄，再到目標視窗手動貼上嗎？",
         copy_only: "僅複製",
+        updater_migration_notice: "這是最後一個 Tauri 桌面版。升級至 0.4 前，請備份資料並從系統匣完全結束舊版，再安裝對應架構的 MyGo Native。首次啟動請核對歷史、標籤和快速鍵，確認無誤後再解除安裝舊版。",
         updater_title: "軟體更新",
         updater_auto_check: "自動檢查更新",
         updater_auto_hint: "每天最多自動檢查一次，安裝前仍需確認。",

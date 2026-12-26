@@ -2,6 +2,8 @@
 
 # DezirClip
 
+**Switching desktops** · v0.3.3 is the last Tauri release. MyGo Native users should install v0.3.3 first to keep receiving in-app updates. Tauri users can [migrate at their own pace](./docs/releases/v0.3.3.md).
+
 <a id="english"></a>
 
 **English** · [简体中文](./README.zh-CN.md)

@@ -2,6 +2,8 @@
 
 # DezirClip
 
+**桌面版迁移** · v0.3.3 是最后一个 Tauri 版本。MyGo Native 用户请先升级到 v0.3.3，以继续接收应用内更新。Tauri 用户可按[迁移说明](./docs/releases/v0.3.3.md)自行决定是否切换。
+
 [English](./README.md) · **简体中文**
 
 DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Native** 和 **Tauri** 两个桌面版本，macOS 提供 **MyGo Native**。复制过的文字、图片、链接和文件可以从历史中搜索、置顶、加标签，再粘贴回正在使用的应用。

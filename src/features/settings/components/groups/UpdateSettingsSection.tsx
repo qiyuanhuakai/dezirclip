@@ -57,6 +57,7 @@ const UpdateSettingsSection = ({ t }: { t: (key: string) => string }) => {
                     {state.phase === "idle" && <><br />{t("updater_not_checked")}</>}
                 </SettingHelp>
             </h4>
+            <p className="update-status" role="note">{t("updater_migration_notice")}</p>
             <SettingsToggleField label={t(updateAutoCheckSetting.labelKey)} helpLabel={t("settings_help")}
                 description={t("updater_auto_hint")} checked={state.autoCheck} disabled={disabled}
                 onChange={event => void updater.savePreference({ key: "autoCheck", value: event.target.checked })} />

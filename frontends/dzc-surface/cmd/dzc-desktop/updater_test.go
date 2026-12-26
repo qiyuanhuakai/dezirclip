@@ -278,7 +278,7 @@ func TestBundledUpdateChannels(t *testing.T) {
 	if err := json.Unmarshal(raw, &result); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(requests, []string{updateIndexBase + "stable.json", updateIndexBase + "preview.json"}) ||
+	if !slices.Equal(requests, []string{release + "/download/updater-channels/native-stable.json", release + "/download/updater-channels/native-preview.json"}) ||
 		result.CurrentVersion != current || result.ChannelVersion != version || result.Status != "available" ||
 		result.Support.CanInstall || result.Support.Installation != "portable" || result.Available.ReleaseURL != release+"/tag/v"+version ||
 		!slices.Equal(result.UnpublishedChannels, []string{"stable"}) {

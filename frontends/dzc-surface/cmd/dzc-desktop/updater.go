@@ -14,7 +14,8 @@ import (
 
 const desktopProjectURL = "https://github.com/qiyuanhuakai/dezirclip"
 const desktopReleasesURL = desktopProjectURL + "/releases"
-const updateIndexBase = desktopReleasesURL + "/download/updater-channels/"
+// From the 0.3.3 bridge onward Native owns its channel. Never feed a Native release to the legacy desktop.
+const updateIndexBase = desktopReleasesURL + "/download/updater-channels/native-"
 
 func updateRedirect(req *http.Request, previous []*http.Request) error {
 	u := req.URL

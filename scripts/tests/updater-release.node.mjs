@@ -187,7 +187,7 @@ function publisherFixture(options = {}) {
       state.product.assets.push(asset(`DezirClip-${suffix}`, Buffer.from('rpm')));
       if (options.dual) {
         state.product.assets.push(asset(`DezirClip-MyGo-${suffix}`, Buffer.from('rpm')));
-        for (const name of expectedDesktopCandidateFiles(tag, `linux-${arch}`).filter(name => name.endsWith('.rpm.sig'))) {
+        for (const name of expectedDesktopCandidateFiles(tag, `linux-${arch}`).filter(name => name.endsWith('.rpm.sig') || name.endsWith('.zsync'))) {
           state.product.assets.push(asset(name, Buffer.from('signature')));
         }
       }
@@ -570,7 +570,7 @@ function currentDualFixture(version, native = false, linux = false, options = {}
   }
   const packages = options.dmg ? [...desktopReleaseTargets, 'darwin-x86_64', 'darwin-aarch64'] : options.mac ? [...desktopReleaseTargets, 'darwin-universal'] : desktopReleaseTargets;
   readbacks.desktop.archives = packages.flatMap(target =>
-    expectedDesktopCandidateFiles(tag, target).filter(name => !name.endsWith('.sig')).map(name => ({
+    expectedDesktopCandidateFiles(tag, target).filter(name => !name.endsWith('.sig') && !name.endsWith('.zsync')).map(name => ({
       name, target, sha256: readbacks.desktop.assets.find(asset => asset.name === name).sha256,
       members: name.endsWith('.src.tar.gz') ? {} : Object.fromEntries(
         (target.startsWith('darwin-') ? ['desktop', 'helper'] : ['desktop', 'cli', 'service']).map(role =>

@@ -82,7 +82,7 @@ jobs:
         run: node scripts/set-release-version.mjs --check "$GITHUB_REF_NAME"
 
       - name: Verify updater release logic
-        run: node --test scripts/tests/set-release-version.node.mjs scripts/tests/updater-release.node.mjs scripts/tests/release-windows-desktop.node.mjs
+        run: node --test scripts/tests/appimage-update.node.mjs scripts/tests/set-release-version.node.mjs scripts/tests/updater-release.node.mjs scripts/tests/release-windows-desktop.node.mjs
 
       - name: Create or reuse release
         id: release
@@ -281,6 +281,10 @@ jobs:
           workspaces: . -> target
           shared-key: release-thin-lto-${{ runner.os == 'Linux' && 'jammy-' || '' }}${{ matrix.name }}
 
+      - name: Install zsync for standard AppImage updates
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zsync
+
       - name: Cache Linux packaging tools
         if: runner.os == 'Linux'
         uses: actions/cache@v4
@@ -357,6 +361,10 @@ jobs:
               $folder = Join-Path $env:BUNDLE_ROOT ("bundle/" + $format.ToLowerInvariant())
               $packages = @(Get-ChildItem -LiteralPath $folder -Filter "*.$format" -File)
               if ($packages.Count -ne 1) { throw "Expected one Tauri $format" }
+              if ($format -eq 'AppImage') {
+                node scripts/appimage-update.mjs $env:DZC_CANDIDATE_TAG ($packages[0].FullName)
+                if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              }
               pnpm exec tauri signer sign --app-version ($env:DZC_CANDIDATE_TAG.Substring(1)) ($packages[0].FullName)
               if ($LASTEXITCODE) { exit $LASTEXITCODE }
             }
@@ -432,7 +440,7 @@ jobs:
           $formats = if ($IsWindows) { @('nsis') } else { @('deb', 'appimage') }
           $files = @(foreach ($format in $formats) {
             Get-ChildItem -LiteralPath (Join-Path $env:BUNDLE_ROOT "bundle/$format") -File |
-              Where-Object Extension -In '.exe', '.deb', '.AppImage', '.sig' |
+              Where-Object Extension -In '.exe', '.deb', '.AppImage', '.sig', '.zsync' |
               Select-Object -ExpandProperty FullName
           })
           if ($env:TAURI_RPM) { $files += @($env:TAURI_RPM, "$env:TAURI_RPM.sig") }

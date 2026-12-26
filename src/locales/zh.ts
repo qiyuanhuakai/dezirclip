@@ -246,6 +246,7 @@ export const zh = {
         paste_target_missing: "请选择粘贴目标",
         paste_target_copy_prompt: "当前没有已确认的目标窗口。要先复制这条记录，再到目标窗口手动粘贴吗？",
         copy_only: "仅复制",
+        updater_migration_notice: "这是最后一个 Tauri 桌面版。升级到 0.4 前，请备份数据并从托盘完全退出旧版，再安装对应架构的 MyGo Native。首次启动请核对历史、标签和快捷键，确认无误后再卸载旧版。",
         updater_title: "软件更新",
         updater_auto_check: "自动检查更新",
         updater_auto_hint: "每天最多自动检查一次，安装前仍需确认。",
