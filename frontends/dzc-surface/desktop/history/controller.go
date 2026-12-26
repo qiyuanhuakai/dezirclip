@@ -120,9 +120,12 @@ func (h *Controller) ChangeFilter(filter Filter, queryText string, composing, ta
 func (h *Controller) DebounceSearch(dispatch func(func()), load func()) {
 	h.cancelSearch()
 	sequence := h.searchSequence
-	h.searchTimer = time.AfterFunc(300*time.Millisecond, func() {
+	// Coalesce keystrokes, but avoid adding a third of a second to every
+	// local search. IME preedit never reaches this timer.
+	h.searchTimer = time.AfterFunc(130*time.Millisecond, func() {
 		dispatch(func() {
 			if h.searchTimer != nil && h.searchSequence == sequence {
+				h.searchTimer = nil
 				load()
 			}
 		})
