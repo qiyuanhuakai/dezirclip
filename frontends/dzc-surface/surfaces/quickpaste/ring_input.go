@@ -1,9 +1,11 @@
 package quickpaste
 
 import (
+	"math"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"math"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 // Derive the host input region once per changed silhouette. An element
@@ -32,13 +34,14 @@ func (p *Panel) bindRingInput(layer ui.Element) {
 		if p.lastInput != in {
 			p.lastInput = in
 			w.SetInputRegion(in.region())
+			platform.SetFallbackShape(w, in.visibleRegion)
 		}
 	})
 }
 
-func (a ringInput) region() []mygo.Rectangle {
+func (a ringInput) geometry() (float64, float64, float64, []mygo.Rectangle) {
 	if a.width < 1 || a.height < 1 || a.width > 1024 || a.height > 1024 || a.tucked || a.slots <= 0 {
-		return nil
+		return 0, 0, 0, nil
 	}
 	w, h := float64(a.width), float64(a.height)
 	cx, cy := w/2, h/2
@@ -60,6 +63,11 @@ func (a ringInput) region() []mygo.Rectangle {
 		radius = min(cy-4, w-8)
 		result = append(result, mygo.Rectangle{X: x, Y: (a.height - 22) / 2, Width: 30, Height: 22})
 	}
+	return cx, cy, radius, result
+}
+
+func (a ringInput) region() []mygo.Rectangle {
+	cx, cy, radius, result := a.geometry()
 	if radius < 1 {
 		return nil
 	}

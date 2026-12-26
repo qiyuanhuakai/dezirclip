@@ -152,7 +152,7 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 	presentation := n.presentation
 	backgroundScope := ui.NewMemo(func() historyScope { return presentation.surface.Get().scope })
 	surface := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(radius), style.Overflow(style.Clip))
-	windowappearance.BindOutline(n.window, surface, n.layoutShape())
+	windowappearance.BindOutline(n.window, surface, n.layoutShape(), radius)
 	surface.Children(func() {
 		ui.Dynamic(func() {
 			backgroundScope.Get()

@@ -1,6 +1,7 @@
 package quickpaste
 
 import (
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
@@ -161,6 +162,7 @@ func (p *Panel) drawScene(scene panelScene) {
 	if !scene.ring && p.window != nil && p.lastInput != (ringInput{}) {
 		p.lastInput = ringInput{}
 		p.window.SetInputRegion(nil)
+		platform.SetFallbackShape(p.window, func() []mygo.Rectangle { return nil })
 	}
 	tokens := theme.Select(p.mode)
 	picker := p.picker
@@ -219,7 +221,13 @@ func (p *Panel) drawScene(scene panelScene) {
 			p.drawRing(patterns.PickerTint(background), scene.display)
 		default:
 			surface := panel(12, 8)
-			windowappearance.BindOutline(p.window, surface, p.outline)
+			radius := t.Radius
+			if frame.Kind == windowappearance.Blur && !solid {
+				radius = frame.Radius
+			} else if p.squarePicker {
+				radius = 0
+			}
+			windowappearance.BindOutline(p.window, surface, p.outline, radius)
 			windowappearance.PadContent(surface, p.outline, 12)
 			p.drawLinear(picker, tokens, surface, scene.display)
 		}

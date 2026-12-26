@@ -49,6 +49,7 @@ type Panel struct {
 	appearance      *theme.Appearance
 	frame           windowappearance.Frame
 	picker          patterns.PickerSurface
+	squarePicker    bool
 	ringLayout      bool
 	singleRing      bool
 	lastInput       ringInput

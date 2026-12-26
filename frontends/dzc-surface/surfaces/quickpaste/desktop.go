@@ -122,6 +122,7 @@ func (p *Panel) SetAppearance(appearance theme.Appearance, look theme.PickerAppe
 	materialChanged := !p.frame.SameGeometry(frame) || p.mode != appearance.Mode
 	p.frame = frame
 	p.appearance = &appearance
+	p.squarePicker = look.Frame.Square && recipe == nil
 	p.picker = patterns.NewPickerSurface(look, appearance.Tokens, font, recipe)
 	p.mode, p.locale, p.opacity = appearance.Mode, appearance.Locale, appearance.Opacity
 	if p.local != nil && runtime.GOOS == "darwin" && p.window != nil && !p.window.IsDestroyed() && p.window.Title() != p.desktopTitle() {

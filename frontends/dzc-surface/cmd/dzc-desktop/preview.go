@@ -197,11 +197,31 @@ func (a previewAppearance) panel(c *ui.Context, liveOpacity ...func() int) ui.El
 func (a previewAppearance) windowPanel(c *ui.Context, control *previewOpacityControl) ui.Element {
 	a.Frame.Observe(c, control.window, a.viewerMode(), "preview", nil)
 	if !windowappearance.SystemGlass(a.Frame.Kind) {
-		return a.Frame.Panel(a.renderPanel(c, control.displayed, nil), control.window, a.viewerMode(), control.displayed)
+		panel := a.Frame.Panel(a.renderPanel(c, control.displayed, nil), control.window, a.viewerMode(), control.displayed)
+		// renderPanel sets the context theme. Subscribing its parent to
+		// that signal would remount the toolbar on every recipe change.
+		radius := ui.Untrack(c.Theme).Radius
+		if a.Frame.Kind == windowappearance.Blur {
+			radius = a.Frame.Radius
+		} else if a.panelFrame().Square {
+			radius = 0
+		}
+		windowappearance.BindPanelCorners(control.window, panel, radius)
+		return panel
 	}
 	return a.renderPanel(c, control.displayed, func(background style.Color, percent int) {
 		windowappearance.TintGlass(control.window, background, percent)
 	})
+}
+
+func (a previewAppearance) panelFrame() surfaceTheme.FloatingPanelAppearance {
+	if a.viewer != nil {
+		return a.viewer.Frame
+	}
+	if a.Frame.Kind != "" && a.Frame.Kind != windowappearance.Blur {
+		return nativerecipes.FloatingPanel(a.Frame.Kind, a.viewerMode())
+	}
+	return surfaceTheme.FloatingPanelAppearance{}
 }
 
 func (a previewAppearance) renderPanel(c *ui.Context, opacity func() int, tint func(style.Color, int)) ui.Element {
@@ -219,12 +239,7 @@ func (a previewAppearance) renderPanel(c *ui.Context, opacity func() int, tint f
 	if tint != nil {
 		ui.Effect(func() { tint(background, opacity()) })
 	}
-	var frame surfaceTheme.FloatingPanelAppearance
-	if a.viewer != nil {
-		frame = a.viewer.Frame
-	} else if a.Frame.Kind != "" && a.Frame.Kind != windowappearance.Blur {
-		frame = nativerecipes.FloatingPanel(a.Frame.Kind, a.viewerMode())
-	}
+	frame := a.panelFrame()
 	waylandTint := platform.NativeWayland() && !a.custom
 	return controls.FloatingPanelShade(c, frame, func() style.Color {
 		if prefs := c.Preferences(); prefs.ReduceTransparency || prefs.HighContrast {

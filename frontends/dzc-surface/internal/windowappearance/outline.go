@@ -2,12 +2,14 @@ package windowappearance
 
 import (
 	"math"
+	"runtime"
 	"slices"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/skinlayout"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 // A window silhouette is compiled once for both the compositor input region
@@ -160,10 +162,24 @@ func PadContent(content ui.Element, shape *skinlayout.Shape, minimum float32) {
 	content.Style(style.PaddingX(func() float32 { return max(minimum, size.Get().Width*.03) }), style.PaddingY(func() float32 { return max(minimum, size.Get().Height*.03) }))
 }
 
-func BindOutline(w *mygo.Window, root ui.Element, shape *skinlayout.Shape) {
+// BindPanelCorners clips the host window only when alpha is unavailable.
+// Watching geometry separately keeps live colors out of the shape path.
+func BindPanelCorners(w *mygo.Window, root ui.Element, radius float32) {
+	if runtime.GOOS != "linux" || w == nil || platform.NativeWayland() {
+		return
+	}
+	ui.Watch(root.Size().Get, func(size, _ ui.Size) {
+		if size.Width > 0 && size.Height > 0 {
+			platform.SetFallbackShape(w, func() []mygo.Rectangle { return outlineRegion(nil, size, radius) })
+		}
+	})
+}
+
+func BindOutline(w *mygo.Window, root ui.Element, shape *skinlayout.Shape, panelRadius float32) {
 	if shape == nil {
 		if w != nil && !w.IsDestroyed() {
 			w.SetInputRegion(nil)
+			BindPanelCorners(w, root, panelRadius)
 		}
 		return
 	}
@@ -176,7 +192,9 @@ func BindOutline(w *mygo.Window, root ui.Element, shape *skinlayout.Shape) {
 	if w != nil {
 		ui.Watch(root.Size().Get, func(size, _ ui.Size) {
 			if !w.IsDestroyed() {
-				w.SetInputRegion(outlineRegion(poly, size, radius))
+				runs := outlineRegion(poly, size, radius)
+				w.SetInputRegion(runs)
+				platform.SetFallbackShape(w, func() []mygo.Rectangle { return runs })
 			}
 		})
 	}

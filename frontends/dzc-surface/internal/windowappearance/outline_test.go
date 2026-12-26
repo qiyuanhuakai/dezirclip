@@ -54,7 +54,7 @@ func TestOutlineInputAndPaint(t *testing.T) {
 		palette.Background = style.Transparent
 		c.SetTheme(&palette)
 		root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
-		BindOutline(nil, root, &shape)
+		BindOutline(nil, root, &shape, 0)
 		root.Children(func() {
 			elem := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(8, 117, 140)))
 			PadContent(elem, &shape, 0)
