@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -103,7 +104,7 @@ func TestNativeThemeSnapshotsMatchPresets(t *testing.T) {
 			t.Fatalf("%s has a different Native skin in the app and the pinned presets", id)
 		}
 		if raw == "" {
-			continue
+			t.Fatalf("%s missing native package", choice.ID)
 		}
 		source, err := recipes.Read(id)
 		if err != nil {
@@ -209,14 +210,40 @@ func TestNativeSkinPackages(t *testing.T) {
 			continue
 		}
 		entry := resolveThemePackage(nil, choice.ID)
-		if entry == nil {
+		if entry == nil || entry.Recipe == nil {
 			t.Fatalf("%s missing", choice.ID)
 		}
 		active, err := compileDesktopTheme(entry)
 		if err != nil || active.skin == nil {
 			t.Fatalf("%s: %v", choice.ID, err)
 		}
-		body, _ := json.Marshal([]protocol.DesktopThemePackage{*entry})
+		body, err := json.Marshal([]protocol.DesktopThemePackage{*entry})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A theme's public identifier must not select a private widget path.
+		// Give the copy a new identity at all three levels of its recipe.
+		alias := *entry
+		alias.Id = "alias-" + choice.ID
+		var recipe map[string]any
+		if err := json.Unmarshal(*entry.Recipe, &recipe); err != nil {
+			t.Fatal(err)
+		}
+		recipe["id"], recipe["name"] = alias.Id, "Independent"
+		alias.Name = "Independent"
+		for _, variant := range recipe["modes"].(map[string]any) {
+			variant.(map[string]any)["id"] = alias.Id
+		}
+		encoded, err := json.Marshal(recipe)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rawRecipe := json.RawMessage(encoded)
+		alias.Recipe = &rawRecipe
+		renamed, err := json.Marshal([]protocol.DesktopThemePackage{alias})
+		if err != nil {
+			t.Fatal(err)
+		}
 		for _, mode := range []string{"light", "dark"} {
 			a := resolveNativeSurfaceAppearance(map[string]string{"app.theme": choice.ID, "app.color_mode": mode}, false)
 			b := resolveNativeSurfaceAppearance(map[string]string{"app.theme": "custom:" + choice.ID, "app.color_mode": mode, "app.native_themes": string(body)}, false)
@@ -229,6 +256,12 @@ func TestNativeSkinPackages(t *testing.T) {
 				view.Advance(350 * time.Millisecond)
 				if view.Image().RGBAAt(200, 100).A == 0 {
 					t.Fatalf("empty %s/%s/%s", choice.ID, mode, pane)
+				}
+				imported := sampleSkinWindow(t, "custom:"+alias.Id, mode, pane, string(renamed))
+				other := ui.NewTester(imported.windowContent(), 420, 610)
+				other.Advance(350 * time.Millisecond)
+				if !bytes.Equal(view.Image().Pix, other.Image().Pix) {
+					t.Errorf("renamed import changed %s/%s/%s", choice.ID, mode, pane)
 				}
 				if pane == "history" && !skinHeader(n, view) {
 					t.Fatalf("no header for %s/%s", choice.ID, mode)

@@ -19,21 +19,20 @@ func verifyMenuBar(ctx context.Context, desktop *darwinDesktop, state protocol.R
 		return err
 	}
 	defer mygo.RunOnMain(menu.stop)
-	// AppKit can publish a rebuilt status button before menu bar layout
-	// gives it any bounds. Check geometry and enqueue exactly one click
-	// in the same main-thread turn, never retry a dispatched action.
+	// AppKit can publish a nonempty status window while its replacement
+	// button is still being laid out. Require a stable, hit-tested target
+	// across two main-loop turns. Never retry a dispatched action.
 	click := func(down, flags uint) error {
 		var clickErr error
-		if err := wait("menu button has clickable bounds", func() bool {
-			button := visibleMenuButton()
-			if button == 0 || desktop.tray == nil {
+		var previous statusClickTarget
+		if err := wait("menu button accepts clicks", func() bool {
+			target := menuClickTarget()
+			stable := target == previous
+			previous = target
+			if !stable || target.window == 0 || desktop.tray == nil {
 				return false
 			}
-			bounds := desktop.tray.Bounds()
-			if bounds.Width < 1 || bounds.Height < 1 {
-				return false
-			}
-			clickErr = appKitClick(button.Send(objc.RegisterName("window")), appKitPoint{float64(bounds.Width) / 2, float64(bounds.Height) / 2}, down, flags, true)
+			clickErr = appKitClick(target.window, target.point, down, flags, true)
 			return true
 		}); err != nil {
 			return err
@@ -117,6 +116,37 @@ func verifyMenuBar(ctx context.Context, desktop *darwinDesktop, state protocol.R
 
 // AppKit retains retired status windows during menu bar animations. A
 // removed button may still respond to performClick but has no live tray.
+type statusClickTarget struct {
+	button, window objc.ID
+	number         int
+	point          appKitPoint
+}
+
+func menuClickTarget() statusClickTarget {
+	button := visibleMenuButton()
+	if button == 0 || !objc.Send[bool](button, objc.RegisterName("isEnabled")) {
+		return statusClickTarget{}
+	}
+	win := button.Send(objc.RegisterName("window"))
+	number := int(win.Send(objc.RegisterName("windowNumber")))
+	app := objc.ID(objc.GetClass("NSApplication")).Send(objc.RegisterName("sharedApplication"))
+	if number <= 0 || app.Send(objc.RegisterName("windowWithWindowNumber:"), number) != win {
+		return statusClickTarget{}
+	}
+	rect := objc.Send[appKitRect](button, objc.RegisterName("visibleRect"))
+	if rect.W < 1 || rect.H < 1 {
+		return statusClickTarget{}
+	}
+	center := appKitPoint{rect.X + rect.W/2, rect.Y + rect.H/2}
+	convert := objc.RegisterName("convertPoint:toView:")
+	inParent := objc.Send[appKitPoint](button, convert, center, button.Send(objc.RegisterName("superview")))
+	hit := objc.Send[objc.ID](button, objc.RegisterName("hitTest:"), inParent)
+	if hit == 0 || (hit != button && !objc.Send[bool](hit, objc.RegisterName("isDescendantOf:"), button)) {
+		return statusClickTarget{}
+	}
+	return statusClickTarget{button, win, number, objc.Send[appKitPoint](button, convert, center, objc.ID(0))}
+}
+
 func visibleMenuButton() objc.ID {
 	windows := objc.ID(objc.GetClass("NSApplication")).Send(objc.RegisterName("sharedApplication")).Send(objc.RegisterName("windows"))
 	for i, count := uintptr(0), uintptr(windows.Send(objc.RegisterName("count"))); i < count; i++ {
