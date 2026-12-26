@@ -22,7 +22,9 @@ mod shortcut_tests {
         let repository = SqliteClipboardRepository::new(connection.clone());
         let mut values = repository.reserved_shortcuts().unwrap();
         values.sort();
-        assert_eq!(values, ["Alt+C", "Ctrl+Shift+A", "Ctrl+Shift+F"]);
+        let mut defaults = ["Alt+C", "Ctrl+Shift+A", "Ctrl+Shift+F", crate::api::DEFAULT_MAIN_HOTKEY];
+        defaults.sort();
+        assert_eq!(values, defaults);
         connection.lock().unwrap().execute_batch("INSERT INTO settings VALUES
             ('app.quick_paste_hotkey',''), ('app.screenshot_hotkey','Ctrl+Alt+A'),
             ('app.hotkey','Alt+C\nCtrl+Alt+C')").unwrap();
@@ -234,7 +236,8 @@ impl SqliteClipboardRepository {
             .map_err(|error| CoreError::from(error.to_string()))?
             .collect::<Result<HashMap<_, _>, _>>().map_err(|error| CoreError::from(error.to_string()))?;
         // These defaults are active even before a standalone profile saves any settings.
-        for (key, fallback) in [("app.quick_paste_hotkey", crate::api::DEFAULT_QUICK_PASTE_HOTKEY),
+        for (key, fallback) in [("app.hotkey", crate::api::DEFAULT_MAIN_HOTKEY),
+            ("app.quick_paste_hotkey", crate::api::DEFAULT_QUICK_PASTE_HOTKEY),
             ("app.screenshot_hotkey", "Ctrl+Shift+A"), ("app.screenshot_full_hotkey", "Ctrl+Shift+F")] {
             values.entry(key.into()).or_insert_with(|| fallback.into());
         }

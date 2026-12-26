@@ -135,7 +135,11 @@ impl HistoryService {
         self.repository.feedback_volume(paste)
     }
     pub fn desktop_preferences(&self) -> CoreResult<std::collections::HashMap<String, String>> {
-        self.repository.desktop_preferences()
+        let mut values = self.repository.desktop_preferences()?;
+        // A Service-created profile has no seeded GUI rows. A missing shortcut
+        // uses the desktop default, while an explicitly empty one stays unbound.
+        values.entry("app.hotkey".into()).or_insert_with(|| super::DEFAULT_MAIN_HOTKEY.into());
+        Ok(values)
     }
     pub fn selected_background(&self) -> CoreResult<String> { self.repository.selected_background() }
     pub fn screen_preferences(&self) -> CoreResult<(bool, String, String)> {

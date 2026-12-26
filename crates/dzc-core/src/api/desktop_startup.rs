@@ -62,6 +62,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn service_first_launch_exposes_the_main_shortcut_without_overwriting_user_choices() {
+        let history = HistoryService::open(std::path::Path::new(":memory:")).unwrap();
+        let check = |expected: &str| {
+            assert_eq!(history.desktop_preferences().unwrap()["app.hotkey"], expected);
+            assert_eq!(history.desktop_startup_preferences().main_hotkey, expected);
+            let reserved = history.reserved_shortcuts().unwrap();
+            assert_eq!(
+                reserved.iter().any(|key| key == DEFAULT_MAIN_HOTKEY),
+                expected == DEFAULT_MAIN_HOTKEY
+            );
+        };
+        check(DEFAULT_MAIN_HOTKEY);
+        assert_eq!(history.desktop_setting("app.hotkey").unwrap(), None);
+        let epoch = history.runtime_snapshot(0).unwrap().privacy_epoch;
+        history.set_main_hotkeys(&["Ctrl+Shift+F8".into()], epoch).unwrap();
+        check("Ctrl+Shift+F8");
+        history.set_main_hotkeys(&[], epoch).unwrap();
+        check("");
+    }
+
+    #[test]
     fn desktop_startup_keeps_gui_initialization_and_saved_preferences() {
         let path =
             std::env::temp_dir().join(format!("dezirclip-startup-{}.db", uuid::Uuid::new_v4()));

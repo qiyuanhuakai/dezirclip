@@ -7,20 +7,13 @@ if [[ ${1:-} == session ]]; then
     image=$2
     export GDK_BACKEND=x11 APPIMAGE_EXTRACT_AND_RUN=1
     openbox --sm-disable >openbox.log 2>&1 &
-    args=()
     gtk=3
-    if [[ $image == *-MyGo_* ]]; then args=(--show); gtk=4; fi
-    "$image" "${args[@]}" >desktop.log 2>&1 &
+    if [[ $image == *-MyGo_* ]]; then gtk=4; fi
+    "$image" >desktop.log 2>&1 &
     app=$!
     trap 'kill "$app" 2>/dev/null || :; cat desktop.log' EXIT
     for attempt in {1..100}; do
         kill -0 "$app" || exit 1
-        # Tauri normally starts minimized on X11. Exercise the real shortcut
-        # rather than accepting a live tray process or a 10x10 WebKit helper.
-        if (( gtk == 3 )) && [[ ! -f shown ]] && grep -Fq 'Registered: Alt+C' desktop.log; then
-            xdotool key --clearmodifiers ctrl+alt+v
-            touch shown
-        fi
         if window=$(xdotool search --onlyvisible --name '^DezirClip$' | head -1) && [[ -n $window ]]; then
             pid=$(xdotool getwindowpid "$window")
             grep -m1 -F "/usr/lib/libgtk-$gtk.so." "/proc/$pid/maps"
@@ -29,6 +22,11 @@ if [[ ${1:-} == session ]]; then
             kill -0 "$app"
             xwininfo -id "$window" | grep -F 'Map State: IsViewable'
             exit 0
+        fi
+        # Both editions start silently on X11. Exercise a fresh profile's
+        # default binding, allowing for extraction and shortcut registration.
+        if (( attempt % 12 == 0 )); then
+            xdotool key --clearmodifiers ctrl+alt+v
         fi
         sleep 0.25
     done
