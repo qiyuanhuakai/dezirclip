@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-func layoutWindow(t *testing.T, pane string) *nativeMain {
+func sampleIris(t *testing.T) protocol.DesktopThemePackage {
 	t.Helper()
 	design := filepath.Join("..", "..", "..", "..", "design")
 	theme, err := os.ReadFile(filepath.Join(design, "themes", "iris.theme.json"))
@@ -31,6 +31,12 @@ func layoutWindow(t *testing.T, pane string) *nativeMain {
 	}
 	raw := json.RawMessage(layout)
 	entry.Layout = &raw
+	return entry
+}
+
+func layoutWindow(t *testing.T, pane string) *nativeMain {
+	t.Helper()
+	entry := sampleIris(t)
 	data, err := json.Marshal([]protocol.DesktopThemePackage{entry})
 	if err != nil {
 		t.Fatal(err)
@@ -45,6 +51,7 @@ func layoutWindow(t *testing.T, pane string) *nativeMain {
 	}
 	return n
 }
+
 func TestNativeLayoutReflowsHistory(t *testing.T) {
 	n := layoutWindow(t, "history")
 	var rows []protocol.DesktopEntry

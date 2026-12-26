@@ -238,6 +238,10 @@ function linuxPatches(source) {
 		w.dragPending = false
 	}
 	if !w.undecorated() || direct {`);
+  // GTK may constrain the initial position-only request before the first
+  // setBounds. There is no earlier size to compare in an empty/singleton history.
+  window = replacePatch(window, 'case slices.Contains(w.asked[:len(w.asked)-1],',
+    'case len(w.asked) > 1 && slices.Contains(w.asked[:len(w.asked)-1],');
   window = replacePatch(window, `func (w *window) TitleBarDoubleClicked() {
 	if w.IsMaximized() {
 		w.Unmaximize()

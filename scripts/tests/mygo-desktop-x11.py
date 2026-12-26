@@ -1,4 +1,4 @@
-"""Inspect the packaged MyGo WebView and copy a synthetic row in a private Xvfb session."""
+"""Inspect the packaged MyGo desktop and copy a synthetic row in a private Xvfb session."""
 import array
 import contextlib
 import json
@@ -1911,6 +1911,44 @@ def check_packaged_cli_tools(desktop, atspi, wait, action):
     print('Verified the fixed Quick Paste renderer in Tools', flush=True)
 
 
+def check_theme_preview(desktop, home):
+    """A constrained initial size must survive GTK's first configure event."""
+    import gi
+    gi.require_version('Atspi', '2.0')
+    from gi.repository import Atspi
+
+    cli = desktop.with_name('dzc')
+    source, package = home/'studio', home/'sample.dzctheme'
+    for args in (['init', '--template', 'iris', '--directory', '-o', source],
+                 ['pack', source, '-o', package], ['init', '--template', 'minimal', '-o', home/'other.json']):
+        subprocess.run([cli, 'theme', *args], check=True, timeout=10)
+    proc = subprocess.Popen([cli, 'theme', 'preview', package, '--watch', '--time-ms', '2400'], start_new_session=True)
+
+    def observe(label):
+        end = time.monotonic() + 15
+        seen = []
+        while time.monotonic() < end:
+            assert proc.poll() is None, 'Preview closed unexpectedly'
+            seen = [value for _, name, _, text in mygo_nodes(Atspi, desktop) for value in (name, text) if value]
+            if any(label in item for item in seen):
+                return
+            time.sleep(.08)
+        raise AssertionError((label, seen[:15]))
+
+    try:
+        observe('image-blur')
+        package.write_bytes(b'{broken')
+        observe('保留上一次预览')
+        observe('image-blur')
+        package.write_bytes((home/'other.json').read_bytes())
+        observe('minimal')
+        assert not Path(os.environ['DEZIRCLIP_DB_PATH']).exists(), 'Preview touched the clipboard profile'
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=5)
+
+
 def check_cli_tools(desktop):
     import gi
     gi.require_version('Atspi', '2.0')
@@ -2809,7 +2847,7 @@ with open(sys.argv[1], 'r+') as document:
                 recorder.write_text('#!/bin/sh\nprintf "%s\\n" "$1" > "$HOME/opened-guide"\n')
                 recorder.chmod(0o700)
                 env['PATH'] = str(recorder.parent) + os.pathsep + env['PATH']
-            display_options = ['-s','-screen 0 800x600x24'] if '--pin-preview' in flags else []
+            display_options = ['-s','-screen 0 800x600x24'] if {'--pin-preview', '--theme-preview'}.intersection(flags) else []
             command = ['xvfb-run', '-a', *display_options, 'dbus-run-session', '--', sys.executable, __file__, desktop, path, *flags]
             with subprocess.Popen(command, env=env, start_new_session=True) as session:
                 try:
@@ -2845,6 +2883,8 @@ with open(sys.argv[1], 'r+') as document:
                 check_reset_settings(desktop, native_main=native_main)
             elif '--quick-paste-picker' in sys.argv[3:]:
                 check_quick_paste_picker(desktop)
+            elif '--theme-preview' in sys.argv[3:]:
+                check_theme_preview(desktop, home)
             elif '--cli-tools' in sys.argv[3:]:
                 check_cli_tools(desktop)
             elif '--paste-hotkeys' in sys.argv[3:] or '--middle-paste-hotkeys' in sys.argv[3:]:
