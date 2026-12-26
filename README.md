@@ -52,7 +52,7 @@ ZIP and TAR.GZ downloads starting with `dzc-` contain the standalone command-lin
 - **Linux Tauri** requires GTK 3 and WebKitGTK 4.1.
 - **Linux MyGo Native** builds using MyGo `v1.0.0-beta.2` require **GTK 4.14 or later**. The default GTK versions in Ubuntu 22.04 and Debian 12 are too old. Check the release notes for older builds.
 - **Linux desktop packages** are built on Ubuntu 24.04. See [standalone CLI compatibility](./docs/dzc-standalone.md) for the separate `dzc` requirements.
-- **macOS** targets macOS 13 and later. macOS 13 still needs testing on hardware. The preview is ad hoc signed and has not been notarized by Apple. Gatekeeper may block it.
+- **macOS** targets macOS 13 and later. macOS 13 still needs testing on hardware. The app is ad hoc signed and has not been notarized by Apple. Gatekeeper may block it.
 - **Other platforms** have no mobile or 32-bit packages.
 
 ### Using DezirClip on macOS
@@ -141,7 +141,9 @@ On macOS, enable **Settings → General Settings → Release renderer on idle** 
 
 ### Updates
 
-Choose **Stable** or **Preview** under **Settings → About**. Windows NSIS installations and writable Linux AppImages support in-app installation. DEB and RPM updates use the system package manager. Supported builds can start that process in the app and ask for system authorization. For Arch and other manual installations, download a matching package from Releases.
+Choose **Stable** or **Preview** under **Settings → About**. Stable offers official releases only. Preview selects the newer version across both channels.
+
+Windows NSIS installations, writable Linux AppImages and macOS apps copied from the DMG to a writable Applications folder support in-app updates. DEB and RPM updates use the system package manager. Supported builds can start that process in the app and ask for system authorization. For Arch and other manual installations, download a matching package from Releases.
 
 ## Command line
 

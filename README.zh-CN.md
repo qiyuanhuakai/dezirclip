@@ -4,7 +4,7 @@
 
 [English](./README.md) · **简体中文**
 
-DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Native** 和 **Tauri** 两个桌面版本，macOS 提供 **MyGo Native** 预览版。复制过的文字、图片、链接和文件可以从历史中搜索、置顶、加标签，再粘贴回正在使用的应用。
+DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Native** 和 **Tauri** 两个桌面版本，macOS 提供 **MyGo Native**。复制过的文字、图片、链接和文件可以从历史中搜索、置顶、加标签，再粘贴回正在使用的应用。
 
 [下载正式版](https://github.com/qiyuanhuakai/dezirclip/releases/latest) · [查看所有版本和预览版](https://github.com/qiyuanhuakai/dezirclip/releases) · [Linux 安装指南](./docs/LINUX_INSTALL.md)
 
@@ -50,7 +50,7 @@ DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Na
 - **Linux Tauri** 需要 GTK 3 和 WebKitGTK 4.1。
 - **Linux MyGo Native** 在采用 MyGO `v1.0.0-beta.2` 的版本中需要 **GTK 4.14 或更高版本**。Ubuntu 22.04、Debian 12 的默认 GTK 低于这个要求。安装旧版时请查看对应版本的发布说明。
 - **发行版基线** Linux 桌面包基于 Ubuntu 24.04 构建。独立 `dzc` 的 Linux 兼容范围单独列在 CLI 安装指南中。 [独立 CLI 兼容性](./docs/dzc-standalone.md)
-- **macOS** 编译目标为 macOS 13 及以上。macOS 13 仍待实机验证。预览包使用临时签名，未经 Apple 公证，系统可能阻止打开。
+- **macOS** 编译目标为 macOS 13 及以上。macOS 13 仍待实机验证。应用使用临时签名，未经 Apple 公证，系统可能阻止打开。
 - **其他平台** 暂无移动端和 32 位系统安装包。
 
 ### macOS 使用说明
@@ -139,7 +139,9 @@ macOS 用户可在 **设置 → 常规设置 → 闲置释放渲染线程** 中�
 
 ### 更新
 
-在设置的「关于」中可选择 Stable（正式版）或 Preview（预览版）。Windows NSIS 和可写的 Linux AppImage 支持应用内安装更新。DEB 和 RPM 通过系统包管理器安装。在支持的版本中，可以从应用内发起更新，再由系统请求授权。Arch 和其他手动安装场景可以从发布页下载对应版本的同类安装包更新。
+在「设置 → 关于」中可选择 Stable（正式版）或 Preview（预览版）。Stable 只接收正式版，Preview 会在两条通道中选择较新的版本。
+
+Windows NSIS、可写的 Linux AppImage 和从 DMG 安装到可写「应用程序」目录的 macOS 版支持应用内安装更新。DEB 和 RPM 通过系统包管理器安装。在支持的版本中，可以从应用内发起更新，再由系统请求授权。Arch 和其他手动安装场景可以从发布页下载对应版本的同类安装包更新。
 
 ## 命令行
 
