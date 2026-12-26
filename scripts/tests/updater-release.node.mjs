@@ -609,12 +609,16 @@ function currentDualFixture(version, native = false, linux = false, options = {}
         (target.startsWith('darwin-') ? ['desktop', 'helper'] : ['desktop', 'cli', 'service']).map(role =>
         [role, { path: role, sha256: 'c'.repeat(64) }])),
     })));
+  const bridge = compareVersions(tag, '0.4.0-0') >= 0;
+  const predecessor = bridge ? { tag: 'v0.3.3', source_revision: '522da9db643d618a04cc9f2bb061d81eed27aae6' }
+    : { tag: 'v0.2.0', source_revision: 'ba0ad71f7b9d8caddac45d0bc5588254a8273482' };
   if (native) {
     const variants = [
       { variant: 'tauri', current: `DezirClip_${version}_x64-setup.exe`,
         previous: 'DezirClip_0.2.0_x64-setup.exe', sha256: 'e9406e6da0ad5cbe64d1f45209ac82e34d8161d5d6ce2da50737f835c83e25dd' },
       { variant: 'mygo', current: `DezirClip-v${version}-windows-x64-MyGo-setup.exe`,
-        previous: 'DezirClip-v0.2.0-windows-x64-MyGo-setup.exe', sha256: 'f7d408f94eec8118767457db90c43ef5e232ae0b6cce63d8c80c0704c33fca92' },
+        previous: 'DezirClip-' + predecessor.tag + '-windows-x64-MyGo-setup.exe',
+        sha256: bridge ? 'd05542d401ce26cc8ae3f597c4479d44e1e0b957fcd8c9b221773c121a3d2407' : 'f7d408f94eec8118767457db90c43ef5e232ae0b6cce63d8c80c0704c33fca92' },
     ];
     readbacks.windows = variants.filter(item => item.variant === 'mygo' || compareVersions(tag, '0.4.0-0') < 0).map(({ variant, current, previous, sha256 }) => {
       const jobs = fixture.state.jobs;
@@ -623,13 +627,17 @@ function currentDualFixture(version, native = false, linux = false, options = {}
       return { schema_version: 1, origin: 'release-producer', status: 'passed', variant, tag, target: 'windows-x86_64',
         source_revision: 'a'.repeat(40), run_id: 7001, run_attempt: 1, producer_artifact_id: '925',
         current: { name: current, tag, source_revision: 'a'.repeat(40), sha256: archive.sha256 },
-        previous: { name: previous, tag: 'v0.2.0', source_revision: 'ba0ad71f7b9d8caddac45d0bc5588254a8273482', sha256 },
+        previous: { name: previous, ...predecessor, sha256 },
         members: structuredClone(archive.members) };
     });
   }
   if (linux) {
     const targets = ['linux-x86_64', 'linux-aarch64'];
     const baselineHashes = {
+      'DezirClip-MyGo-0.3.3-1.aarch64.rpm': '3c72445ec71ab86d53ef5a5f3e2379c6a2190f34d156f268e9702a4905250a6a',
+      'DezirClip-MyGo-0.3.3-1.x86_64.rpm': 'e4dc90aa3b1239082ce969e284e04b795da024f3f328bf691ae882e4642121d1',
+      'DezirClip-MyGo_0.3.3_amd64.deb': '17673febf30f1649417164fd74e7c589f1a4f45ff57b0ca073910cdee9093cd6',
+      'DezirClip-MyGo_0.3.3_arm64.deb': '72564740fabe7a44447faa0d1c717b73fd4aeecd5d0a7498a2ddd378dd6f9f1a',
       'DezirClip-0.2.0-1.x86_64.rpm': 'd55291474b2cbba4e14a3fd2450b8983adba5209de7848b8fffba47f5c58f03d',
       'DezirClip-MyGo-0.2.0-1.x86_64.rpm': '8eff2b7525e80ab001cf740ce5f9248774542734994f6522356b3d1c74f772d5',
       'DezirClip-0.2.0-1.aarch64.rpm': '82af26d4faf6aeb3cd1034ce3c5397e9b7f0350d58599e2d13d6fd8b241fb3f0',
@@ -655,8 +663,8 @@ function currentDualFixture(version, native = false, linux = false, options = {}
           size: readbacks.desktop.assets.find(asset => asset.name === name).size,
           runtime: name.endsWith('.AppImage') ? 'appimage' : 'extracted-native-launcher',
           history_rendered: true, service_verified: true }));
-      const baseline = expectedDesktopCandidateFiles('v0.2.0', target).filter(managed);
-      const previousIdentity = name => ({ name, tag: 'v0.2.0', source_revision: 'ba0ad71f7b9d8caddac45d0bc5588254a8273482',
+      const baseline = expectedDesktopCandidateFiles(predecessor.tag, target).filter(managed);
+      const previousIdentity = name => ({ name, ...predecessor,
         sha256: baselineHashes[name] ?? '0'.repeat(64), size: 2000 + baseline.indexOf(name),
         asset_id: 3000 + baseline.indexOf(name) });
       const transactions = packages.filter(item => managed(item.name)).map(({ name, sha256, size, members }) => {
@@ -1316,6 +1324,19 @@ test('Native publisher resumes a single interrupted zsync move before activating
   const ops = f.state.mutations.length;
   assert.equal(f.publish('sync-dual-channel', seal).status, 'already_synchronized');
   assert.equal(f.state.mutations.length, ops);
+});
+
+test('Native releases require the last shared release as the installed upgrade baseline', () => {
+  for (const change of [
+    f => { f.readbacks.windows[0].previous.tag = 'v0.2.0'; },
+    f => { f.readbacks.linux[0].package_transactions[0].previous.source_revision = 'a'.repeat(40); },
+    f => { f.readbacks.linux[1].package_transactions[0].previous.tag = 'v0.3.2'; },
+  ]) {
+    const f = sealFixture({ dmg: true, channel: 'published' }, '0.4.0-rc.1');
+    change(f);
+    assert.throws(() => f.attach(), /Windows|Linux/);
+    assert.deepEqual(f.state.mutations, []);
+  }
 });
 
 test('Native inventory rejects missing formats and any retired desktop assets', () => {

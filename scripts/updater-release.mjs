@@ -802,7 +802,10 @@ const windowsX64 = 'windows-x86_64';
 const windowsArm64 = 'windows-aarch64';
 const installerVariants = native => native ? ['mygo'] : ['tauri', 'mygo'];
 const windowsCandidateJob = variant => `Verify final Windows installer (${variant})`;
+const nativeUpgradeTag = 'v0.3.3';
 const publishedDesktopBaselines = {
+  'v0.3.3': { source: '522da9db643d618a04cc9f2bb061d81eed27aae6', releaseId: 498288254,
+    mygo: [945885325, 945885340, 'd05542d401ce26cc8ae3f597c4479d44e1e0b957fcd8c9b221773c121a3d2407'] },
   'v0.2.0': { source: 'ba0ad71f7b9d8caddac45d0bc5588254a8273482', releaseId: 460242002,
     tauri: [799308519, 799308514, 'e9406e6da0ad5cbe64d1f45209ac82e34d8161d5d6ce2da50737f835c83e25dd'],
     mygo: [799308522, 799308518, 'f7d408f94eec8118767457db90c43ef5e232ae0b6cce63d8c80c0704c33fca92'] },
@@ -812,6 +815,8 @@ const publishedDesktopBaselines = {
 };
 
 const publishedArmWindowsBaselines = {
+  'v0.3.3': { source: '522da9db643d618a04cc9f2bb061d81eed27aae6', releaseId: 498288254,
+    mygo: [945885427, 945885469, '7846392f2110cf448fe74dc08f5a0c0862b95a1f589cb82bbf53538fedb70fbe'] },
   'v0.2.0': { source: 'ba0ad71f7b9d8caddac45d0bc5588254a8273482', releaseId: 460242002,
     tauri: [799325380, 799325384, '917c968e72e2186e932830bcf0304236728777f18a4adc51e2a4d88e7f607ca1'],
     mygo: [799325386, 799325381, 'cbb8bf75ee83679e7dfc20b92517af912f0633c52155b9798a252c2ff0b4a2f5'] },
@@ -943,7 +948,7 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
       rehearsal ? installer.rehearsalPublicKey : publicKey, tag, name);
     current = { name, tag, source_revision: source, sha256: installer.sha256, bytes };
   }
-  const previousTag = target === windowsX64 && (replay || rehearsal) ? 'v0.2.0-rc5' : 'v0.2.0';
+  const previousTag = !replay && nativeOnly(tag) ? nativeUpgradeTag : target === windowsX64 && (replay || rehearsal) ? 'v0.2.0-rc5' : 'v0.2.0';
   const previous = publishedWindowsInstaller(previousTag, variant, publicKey, transport, target);
   mkdirSync(destination);
   const write = ({ bytes, ...identity }) => {
@@ -963,7 +968,8 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
 function verifyWindowsCandidateReports(reports, desktop, tag, source, run) {
   if (!Array.isArray(reports)) throw new Error('Missing Windows candidate reports');
   requireExactNames(reports.map(report => report?.variant), installerVariants(nativeOnly(tag)), 'Windows candidate reports');
-  const baselines = publishedDesktopBaselines['v0.2.0'];
+  const previousTag = nativeOnly(tag) ? nativeUpgradeTag : 'v0.2.0';
+  const baselines = publishedDesktopBaselines[previousTag];
   const producerIds = new Set();
   for (const { schema_version, status, origin, target, variant, source_revision, tag: testedTag, run_id, run_attempt,
     producer_artifact_id, current, previous, members } of reports) {
@@ -973,7 +979,7 @@ function verifyWindowsCandidateReports(reports, desktop, tag, source, run) {
         testedTag !== tag || source_revision !== source || !reportMatches(run, windowsCandidateJob(variant), { run_id, run_attempt }) ||
         !/^[1-9][0-9]*$/.test(producer_artifact_id ?? '') || current?.name !== name || current.tag !== tag ||
         current.source_revision !== source || current.sha256 !== archive?.sha256 ||
-        previous?.tag !== 'v0.2.0' || previous.source_revision !== baselines.source ||
+        previous?.tag !== previousTag || previous.source_revision !== baselines.source ||
         previous.name !== windowsInstaller(previous.tag, variant) || previous.sha256 !== baselines[variant][2] ||
         !members || Object.keys(members).length !== 3 ||
         ['desktop', 'cli', 'service'].some(role => members[role]?.path !== archive?.members[role]?.path ||
@@ -993,9 +999,13 @@ const desktopRehearsalArtifact = (target, attempt) => `desktop-rehearsal-${targe
 const linuxRuntimeFiles = (tag, target, archPackages) => expectedDesktopCandidateFiles(tag, target, archPackages)
   .filter(name => !name.endsWith('.sig') && !name.endsWith('.zsync') && !name.endsWith('.src.tar.gz'));
 const linuxReplayTag = 'v0.2.0';
-// The RPMs have no detached updater signatures. Pin the actual released bytes
-// for the read-only exercise alongside the signed Debian and AppImage files.
+// Pin installation baselines independently of signature verification. Early
+// RPMs predate detached signatures, newer releases require both.
 const linuxInstallerHashes = {
+  'DezirClip-MyGo-0.3.3-1.aarch64.rpm': '3c72445ec71ab86d53ef5a5f3e2379c6a2190f34d156f268e9702a4905250a6a',
+  'DezirClip-MyGo-0.3.3-1.x86_64.rpm': 'e4dc90aa3b1239082ce969e284e04b795da024f3f328bf691ae882e4642121d1',
+  'DezirClip-MyGo_0.3.3_amd64.deb': '17673febf30f1649417164fd74e7c589f1a4f45ff57b0ca073910cdee9093cd6',
+  'DezirClip-MyGo_0.3.3_arm64.deb': '72564740fabe7a44447faa0d1c717b73fd4aeecd5d0a7498a2ddd378dd6f9f1a',
   'DezirClip-0.2.0-1.x86_64.rpm': 'd55291474b2cbba4e14a3fd2450b8983adba5209de7848b8fffba47f5c58f03d',
   'DezirClip-MyGo-0.2.0-1.x86_64.rpm': '8eff2b7525e80ab001cf740ce5f9248774542734994f6522356b3d1c74f772d5',
   'DezirClip-0.2.0-1.aarch64.rpm': '82af26d4faf6aeb3cd1034ce3c5397e9b7f0350d58599e2d13d6fd8b241fb3f0',
@@ -1104,9 +1114,10 @@ export function stageLinuxRuntime({ tag, source, runId, attempt, target, directo
     run_id: Number(runId), run_attempt: Number(attempt), producer_artifact_id: artifactId, target, packages,
     ...(rehearsal ? { rehearsal: rehearsal.provenance } : {}),
   };
-  const baselineTag = replay || rehearsal ? 'v0.2.0-rc5' : linuxReplayTag;
+  const baselineTag = nativeOnly(tag) ? nativeUpgradeTag : replay || rehearsal ? 'v0.2.0-rc5' : linuxReplayTag;
   const baselineNames = expectedDesktopCandidateFiles(baselineTag, target, false)
-    .filter(name => linuxManagedPackage(name) || name.endsWith('.deb.sig'));
+    .filter(name => linuxManagedPackage(name) || name.endsWith('.deb.sig') || name.endsWith('.rpm.sig'))
+    .filter(name => !nativeOnly(tag) || linuxDesktopVariant(name) === 'mygo');
   const previous = new Map(stagePublishedLinuxAssets(baselineTag, baselineNames, destination, publicKey, cache, transport)
     .filter(asset => linuxManagedPackage(asset.name))
     .map(({ path, ...asset }) => [linuxInstallerKind(asset.name),
@@ -1166,7 +1177,8 @@ function verifyLinuxRuntimeReports(reports, desktop, tag, source, run, transport
     requireExactNames(transactions.map(item => item?.current?.name), names.filter(linuxInstalledPackage), 'Linux package transactions');
     const transactionsByName = new Map(transactions.map(item => [item.current.name, item]));
     const currentByKind = new Map(names.filter(linuxInstalledPackage).map(name => [linuxInstallerKind(name), name]));
-    const baselineByKind = new Map(linuxRuntimeFiles(linuxReplayTag, target, run.arch_packages).filter(linuxInstalledPackage)
+    const baselineTag = nativeOnly(tag) ? nativeUpgradeTag : linuxReplayTag;
+    const baselineByKind = new Map(linuxRuntimeFiles(baselineTag, target, run.arch_packages).filter(linuxInstalledPackage)
       .map(name => [linuxInstallerKind(name), name]));
     for (const item of packages) {
       const archive = archives.get(item.name);
@@ -1186,8 +1198,8 @@ function verifyLinuxRuntimeReports(reports, desktop, tag, source, run, transport
       const arch = linuxArchPackage(item.name);
       if (package_manager !== linuxManager(item.name) || current.tag !== tag || current.source_revision !== source ||
           current.sha256 !== item.sha256 || current.size !== item.size || Object.hasOwn(current, 'debian_source') ||
-          previous?.name !== baseline || previous.tag !== linuxReplayTag ||
-          previous.source_revision !== publishedDesktopBaselines[linuxReplayTag].source ||
+          previous?.name !== baseline || previous.tag !== baselineTag ||
+          previous.source_revision !== publishedDesktopBaselines[baselineTag].source ||
           (!arch && previous.sha256 !== linuxInstallerHashes[baseline]) ||
           ![installed, upgraded, reinstalled, uninstalled, profile_retained].every(value => value === true) ||
           !sameLinuxMembers(members, item.members)) {

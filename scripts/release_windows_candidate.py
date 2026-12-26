@@ -141,7 +141,8 @@ def verify(directory, output, target='windows-x86_64'):
                 and os.environ.get('GITHUB_SHA') == receipt['source_revision'], 'Invalid release candidate source')
     elif receipt.get('origin') == 'rehearsal-producer':
         require_rehearsal_runtime(receipt, os.environ)
-        previous = 'v0.2.0' if target == 'windows-aarch64' else 'v0.2.0-rc5'
+        previous = ('v0.3.3' if not receipt['tag'].startswith(('v0.2.', 'v0.3.')) else
+                    'v0.2.0' if target == 'windows-aarch64' else 'v0.2.0-rc5')
         require(receipt['previous'].get('tag') == previous and receipt['current'].get('tag') == receipt['tag']
                 and receipt['current'].get('source_revision') == receipt['source_revision'],
                 'Windows native rehearsal package identities differ')
