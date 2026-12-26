@@ -523,6 +523,7 @@ const (
     MethodDesktopQuickPaste Method = "desktop.quick.paste"
     MethodDesktopQuickOffer Method = "desktop.quick.offer"
     MethodDesktopThemesList Method = "desktop.themes.list"
+    MethodDesktopThemesResetLayout Method = "desktop.themes.reset_layout"
     MethodDesktopThemesGet Method = "desktop.themes.get"
     MethodDesktopThemesChunk Method = "desktop.themes.chunk"
     MethodDesktopThemesInspect Method = "desktop.themes.inspect"
@@ -973,6 +974,7 @@ type QuickPreferences struct {
     Layout *string `json:"layout,omitempty"`
     FullSectors *int64 `json:"full_sectors,omitempty"`
     HalfSectors *int64 `json:"half_sectors,omitempty"`
+    Window *json.RawMessage `json:"window,omitempty"`
 }
 
 type ScreenPoint struct {

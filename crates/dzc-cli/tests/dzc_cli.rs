@@ -455,3 +455,58 @@ fn dzc_list_minus_one_returns_every_row() {
 
     let _ = std::fs::remove_file(db);
 }
+
+#[test]
+fn theme_project_portability_and_migration_are_offline_create_only() {
+    let dir=tempfile::tempdir().unwrap();
+    let root=dir.path();
+    let db=root.join("never.db");
+    let call=|args:&[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_dzc")).current_dir(root).arg("theme").args(args)
+            .env("DEZIRCLIP_DB_PATH",&db).output().unwrap()
+    };
+    let ok=|args:&[&str]|{
+        let out=call(args);
+        assert!(out.status.success(),"{args:?}: {}",String::from_utf8_lossy(&out.stderr));
+        out.stdout
+    };
+    ok(&["init","--directory","--template","iris","-o","src"]);
+    let pack=["pack","src","-o","iris.dezirotheme"];
+    assert!(!call(&pack).status.success());
+    assert!(!root.join("iris.dezirotheme").exists());
+    ok(&["pack","src","-o","iris.dezirotheme","--strip-layout"]);
+    ok(&["pack","src","-o","iris.dzctheme"]);
+    for file in ["iris.dzctheme","iris.dezirotheme"] {
+        let report:serde_json::Value=serde_json::from_slice(&ok(&["validate",file,"--json"])).unwrap();
+        assert_eq!(report["valid"],true);
+        assert_eq!(report["layout"].is_object(),file=="iris.dzctheme");
+        assert_eq!(report["bundle"]["resources"].as_array().unwrap().len(),2);
+    }
+    for id in dzc_core::domain::theme::BUILTIN_THEMES.iter().copied().chain(["minimal","iris"]) {
+        let name=format!("{id}.theme.json");
+        ok(&["init","--template",id,"-o",&name]);
+        ok(&["validate",&name]);
+    }
+    let bad=root.join("invalid.theme.json");
+    std::fs::write(&bad,br#"{"version": 3, "layout": {"invalid": true}}"#).unwrap();
+    let report=call(&["validate","invalid.theme.json","--json"]);
+    assert!(!report.status.success());
+    let body:serde_json::Value=serde_json::from_slice(&report.stdout).unwrap();
+    assert_eq!(body["valid"],false);
+    assert!(body["diagnostics"][0]["field"].is_string());
+    let legacy=Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/dezirclip-theme/assets/forest.theme.json");
+    let input=legacy.to_str().unwrap();
+    let dry=ok(&["migrate",input,"--json"]);
+    let dry:serde_json::Value=serde_json::from_slice(&dry).unwrap();
+    assert!(dry["mapped"].as_array().unwrap().len()>3);
+    assert!(!dry["losses"].as_array().unwrap().is_empty());
+    assert!(!call(&["migrate",input,"-o","copy.json"]).status.success());
+    assert!(!root.join("copy.json").exists());
+    let write=["migrate",input,"--material","mica","--id","copy","-o","copy.json"];
+    ok(&write);
+    let bytes=std::fs::read(root.join("copy.json")).unwrap();
+    assert!(!call(&write).status.success());
+    assert_eq!(std::fs::read(root.join("copy.json")).unwrap(),bytes);
+    ok(&["validate","copy.json"]);
+    assert!(!db.exists());
+}

@@ -236,6 +236,7 @@ func DesktopSettingMethod(key string) Method {
 		"app.surface_opacity",
 		"app.tag_manager_enabled",
 		"app.theme",
+		"app.theme_layout",
 		"app.update_auto_check",
 		"app.update_channel",
 		"app.use_win_v_shortcut":

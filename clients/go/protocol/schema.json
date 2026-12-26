@@ -1869,6 +1869,7 @@
         "desktop.quick.paste",
         "desktop.quick.offer",
         "desktop.themes.list",
+        "desktop.themes.reset_layout",
         "desktop.themes.get",
         "desktop.themes.chunk",
         "desktop.themes.inspect",
@@ -3865,6 +3866,25 @@
             "properties": {
               "method": {
                 "const": "desktop.themes.list"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/LibraryStateParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "desktop.themes.reset_layout"
               }
             },
             "required": [
@@ -6101,7 +6121,8 @@
           "type": "string",
           "enum": [
             "list",
-            "ring"
+            "ring",
+            "single-ring"
           ]
         },
         "full_sectors": {
@@ -6115,6 +6136,9 @@
           "minimum": 3,
           "maximum": 8,
           "x-wire-integer": "uint8"
+        },
+        "window": {
+          "type": "object"
         }
       },
       "required": [
@@ -6473,6 +6497,7 @@
           "enum": [
             "app.use_win_v_shortcut",
             "app.theme",
+            "app.theme_layout",
             "app.color_mode",
             "app.language",
             "app.compact_mode",

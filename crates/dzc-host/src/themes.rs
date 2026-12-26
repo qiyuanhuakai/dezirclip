@@ -33,6 +33,7 @@ impl Host {
                 && matches!(
                     method,
                     Method::DesktopThemesList
+                        | Method::DesktopThemesResetLayout
                         | Method::DesktopThemesGet
                         | Method::DesktopThemesInspect
                         | Method::DesktopThemesImport
@@ -59,6 +60,12 @@ impl Host {
                 .ok_or(WireErrorCode::InvalidRequest)
         };
         let value = match method {
+            Method::DesktopThemesResetLayout => {
+                self.history
+                    .update_view_setting("app.theme_layout", "standard", epoch)
+                    .map_err(theme_error)?;
+                json!(OperationResult { performed: true })
+            }
             Method::DesktopThemesList => json!(ThemeIndex {
                 ids: self.history.custom_theme_ids().map_err(theme_error)?
             }),
@@ -128,7 +135,9 @@ impl Host {
         };
         if matches!(
             method,
-            Method::DesktopThemesImport | Method::DesktopThemesRemove
+            Method::DesktopThemesImport
+                | Method::DesktopThemesRemove
+                | Method::DesktopThemesResetLayout
         ) {
             self.publish(
                 EventKind::ServiceStateChanged,

@@ -195,6 +195,7 @@ mod desktop_protocol_tests {
         // Exercise cross-client import, a stale confirmation, unprivileged
         // access, revision-pinned reads and an old request after deletion.
         let mut cli = Client::control(&controller::endpoint(database)?, ClientRole::Cli).await?;
+        assert!(cli.call::<OperationResult>(Method::DesktopThemesResetLayout, &base, "OperationResult").await?.performed);
         let mut data = serde_json::to_vec(&sample)?;
         data.resize((128 << 10) + 7, b' ');
         std::fs::write(&source, &data)?;

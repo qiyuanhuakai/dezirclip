@@ -771,6 +771,8 @@ pub enum Method {
     DesktopQuickOffer,
     #[serde(rename = "desktop.themes.list")]
     DesktopThemesList,
+    #[serde(rename = "desktop.themes.reset_layout")]
+    DesktopThemesResetLayout,
     #[serde(rename = "desktop.themes.get")]
     DesktopThemesGet,
     #[serde(rename = "desktop.themes.chunk")]
@@ -1417,6 +1419,8 @@ pub struct QuickPreferences {
     pub full_sectors: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub half_sectors: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

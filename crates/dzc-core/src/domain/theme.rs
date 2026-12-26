@@ -18,6 +18,8 @@ mod builtin_themes;
 pub mod native;
 #[path = "theme_recipe.rs"]
 mod portable_recipe;
+#[path = "theme_migration.rs"]
+pub mod migration;
 pub use builtin_themes::{
     builtin_windows_backdrop, native_builtin_base, native_builtin_bytes, BUILTIN_THEMES,
     DEFAULT_BUILTIN_THEME,

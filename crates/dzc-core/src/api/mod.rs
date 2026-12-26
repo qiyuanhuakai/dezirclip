@@ -43,7 +43,7 @@ pub use crate::capture::{CaptureEngine, CaptureStore, EventSink};
 
 mod capture_store;
 mod settings;
-pub use settings::{AutomaticUpdatePreference, QuickPastePresentation, SurfaceAppearancePreferences, UpdateAttemptChannel};
+pub use settings::{AutomaticUpdatePreference, QuickPastePresentation, QuickSettings, SurfaceAppearancePreferences, UpdateAttemptChannel};
 mod desktop_startup;
 pub use desktop_startup::{DesktopStartupPreferences, DEFAULT_MAIN_HOTKEY, DEFAULT_QUICK_PASTE_HOTKEY};
 mod startup;

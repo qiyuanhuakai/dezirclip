@@ -256,6 +256,12 @@ fn remove_checked(
         .optional()
         .map_err(|error| error.to_string())?;
     let active = selected.as_deref() == Some(format!("custom:{id}").as_str());
+    transaction
+        .execute(
+            "DELETE FROM settings WHERE key='app.theme_layout' AND value=?1",
+            [format!("custom:{id}")],
+        )
+        .map_err(|e| e.to_string())?;
     if active {
         transaction
             .execute("UPDATE settings SET value='mica' WHERE key='app.theme'", [])
@@ -435,7 +441,9 @@ mod tests {
             [],
         )
         .unwrap();
+        conn.execute("INSERT INTO settings VALUES('app.theme_layout','custom:sample')", []).unwrap();
         let (themes, active) = remove(&mut conn, "sample").unwrap();
+        assert_eq!(conn.query_row("SELECT count(*) FROM settings WHERE key='app.theme_layout'",[],|r|r.get::<_,i64>(0)).unwrap(),0);
         assert!(active && themes.is_empty());
         assert_eq!(load(&conn).unwrap(), themes);
         assert_eq!(

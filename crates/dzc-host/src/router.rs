@@ -407,7 +407,7 @@ impl Host {
             methods.extend(["privacy.hotkey.get", "privacy.hotkey.set"]);
         }
         if session.theme_control() {
-            methods.extend(["desktop.themes.list", "desktop.themes.get", "desktop.themes.inspect", "desktop.themes.import", "desktop.themes.export"]);
+            methods.extend(["desktop.themes.list", "desktop.themes.reset_layout", "desktop.themes.get", "desktop.themes.inspect", "desktop.themes.import", "desktop.themes.export"]);
         }
         if can(Permission::DesktopHistory) && session.role() == ClientRole::Desktop {
             methods.push("desktop.settings.capture.get");
@@ -488,7 +488,7 @@ impl Host {
                 methods.push("desktop.settings.preferences");
                 methods.push("desktop.quick.preferences");
                 methods.push("desktop.screen.preferences");
-                methods.extend(["desktop.themes.list", "desktop.themes.get", "desktop.themes.inspect", "desktop.themes.import", "desktop.themes.export", "desktop.themes.chunk", "desktop.themes.remove"]);
+                methods.extend(["desktop.themes.list", "desktop.themes.reset_layout", "desktop.themes.get", "desktop.themes.inspect", "desktop.themes.import", "desktop.themes.export", "desktop.themes.chunk", "desktop.themes.remove"]);
                 methods.extend(["desktop.queue.get", "desktop.queue.status", "desktop.queue.set", "desktop.queue.configure"]);
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if can(Permission::ClipboardPaste) && (self.actions.can_copy() && self.actions.can_paste()
@@ -765,7 +765,7 @@ impl Host {
             | Method::DesktopTagsRename | Method::DesktopTagsRemove => self.edit_library(session, request.method, request.params),
             Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopBackupInspectSource =>
                 self.backup(session, request.method, request.params),
-            Method::DesktopThemesList | Method::DesktopThemesChunk | Method::DesktopThemesGet | Method::DesktopThemesInspect | Method::DesktopThemesImport |
+            Method::DesktopThemesList | Method::DesktopThemesResetLayout | Method::DesktopThemesChunk | Method::DesktopThemesGet | Method::DesktopThemesInspect | Method::DesktopThemesImport |
             Method::DesktopThemesExport | Method::DesktopThemesRemove => self.theme_request(session, request.method, request.params),
             Method::DesktopSettingsCaptureGet => {
                 let input: LibraryStateParams = params(request.params)?;
@@ -946,8 +946,13 @@ impl Host {
             }
             Method::DesktopQuickPreferences => {
                 self.desktop_permission(session, self.instance_id())?;
-                let (enabled, hotkey, layout, full, half) = self.history.quick_preferences().map_err(unavailable)?;
-                result("QuickPreferences", QuickPreferences { enabled, hotkey, layout: Some(if layout == "ring" { layout } else { "list".into() }), full_sectors: Some(full), half_sectors: Some(half) })
+                let prefs = self.history.quick_preferences().map_err(unavailable)?;
+                let panel = prefs.presentation;
+                result("QuickPreferences", QuickPreferences {
+                    enabled: prefs.enabled, hotkey: prefs.hotkey, layout: Some(panel.layout().into()),
+                    full_sectors: panel.entry_slots(false), half_sectors: panel.entry_slots(true),
+                    window: prefs.window.map(|shape| serde_json::json!(shape)),
+                })
             }
             Method::DesktopQuickBegin | Method::DesktopQuickDismiss | Method::DesktopQuickInsert | Method::DesktopQuickPaste | Method::DesktopQuickOffer => self.quick_request(session, request.method, request.params),
             Method::DesktopPasteTarget | Method::DesktopQueueGet | Method::DesktopQueueStatus | Method::DesktopQueueSet |

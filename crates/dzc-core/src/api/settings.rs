@@ -6,8 +6,16 @@ use dzc_protocol::settings::{
     UPDATE_CHANNEL, VIEW_SETTING_KEYS,
 };
 
+pub struct QuickSettings {
+    pub enabled: bool,
+    pub hotkey: String,
+    pub presentation: QuickPastePresentation,
+    pub window: Option<crate::domain::theme::layout::Shape>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QuickPastePresentation {
+    single: bool,
     pub ring: bool,
     pub locale: &'static str,
     full_sectors: u8,
@@ -17,7 +25,8 @@ pub struct QuickPastePresentation {
 impl QuickPastePresentation {
     pub(crate) fn from_settings(layout: Option<&str>, full: Option<&str>, half: Option<&str>, locale: Option<&str>) -> Self {
         Self {
-            ring: layout == Some("ring"),
+            ring: matches!(layout, Some("ring" | "single-ring")),
+            single: layout == Some("single-ring"),
             locale: match locale {
                 Some("en") => "en",
                 Some("tw") => "tw",
@@ -30,7 +39,7 @@ impl QuickPastePresentation {
     }
 
     pub fn layout(self) -> &'static str {
-        if self.ring { "ring" } else { "list" }
+        if self.single { "single-ring" } else if self.ring { "ring" } else { "list" }
     }
 
     pub fn entry_slots(self, docked: bool) -> Option<u8> {
@@ -145,7 +154,7 @@ impl HistoryService {
     pub fn screen_preferences(&self) -> CoreResult<(bool, String, String)> {
         self.repository.screen_preferences()
     }
-    pub fn quick_preferences(&self) -> CoreResult<(bool, String, String, u8, u8)> {
+    pub fn quick_preferences(&self) -> CoreResult<QuickSettings> {
         self.repository.quick_preferences()
     }
     pub fn surface_appearance_preferences(&self) -> CoreResult<SurfaceAppearancePreferences> {
@@ -212,6 +221,7 @@ impl HistoryService {
     pub fn update_view_setting(&self, key: &str, value: &str, epoch: u64) -> CoreResult<()> {
         use crate::domain::theme::{BUILTIN_THEMES, valid_theme_id};
         let valid = match key {
+            "app.theme_layout" => value == "standard" || value.strip_prefix("custom:").is_some_and(valid_theme_id),
             "app.theme" => BUILTIN_THEMES.contains(&value) || value.strip_prefix("custom:").is_some_and(valid_theme_id),
             FONT_MAIN_KEY | FONT_MONO_KEY => value.chars().count() <= 256 && !value.chars().any(char::is_control),
             "app.color_mode" => matches!(value, "light" | "dark" | "system"),

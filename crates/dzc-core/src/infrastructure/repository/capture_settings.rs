@@ -82,22 +82,38 @@ impl SqliteClipboardRepository {
             |row| Ok((row.get::<_, String>(0)? == "true", row.get(1)?, row.get(2)?)))
             .map_err(|error| CoreError::from(error.to_string()))
     }
-    pub(crate) fn quick_preferences(&self) -> CoreResult<(bool, String, String, u8, u8)> {
+    pub(crate) fn quick_preferences(&self) -> CoreResult<crate::api::QuickSettings> {
         let conn = self.conn.lock().map_err(|_| CoreError::from("SettingsUnavailable".to_owned()))?;
+        // Only a layout opted into for this exact installed theme can contribute
+        // defaults. Explicit user choices win, including the ordinary list.
         conn.query_row("SELECT COALESCE((SELECT value FROM settings WHERE key='app.quick_paste_enabled'),'true'),
             COALESCE((SELECT value FROM settings WHERE key='app.quick_paste_hotkey'),?2),
-            COALESCE((SELECT value FROM settings WHERE key=?1),'list'),
+            (SELECT value FROM settings WHERE key=?1),
             (SELECT value FROM settings WHERE key='app.quick_paste_full_sectors'),
-            (SELECT value FROM settings WHERE key='app.quick_paste_half_sectors')", [QUICK_PASTE_LAYOUT.key, crate::api::DEFAULT_QUICK_PASTE_HOTKEY],
-            |row| {
-                let full: Option<String> = row.get(3)?;
-                let half: Option<String> = row.get(4)?;
-                use crate::api::HistoryService;
-                Ok((row.get::<_, String>(0)? == "true", row.get(1)?, row.get(2)?,
-                    HistoryService::quick_paste_sectors(full.as_deref(), false),
-                    HistoryService::quick_paste_sectors(half.as_deref(), true)))
-            })
-            .map_err(|error| CoreError::from(error.to_string()))
+            (SELECT value FROM settings WHERE key='app.quick_paste_half_sectors'),
+            (SELECT value FROM settings WHERE key='app.language'),
+            (SELECT value FROM settings WHERE key='app.theme_layout'
+                AND value=(SELECT value FROM settings WHERE key='app.theme')),
+            CASE WHEN (SELECT value FROM settings WHERE key='app.theme_layout') LIKE 'custom:%'
+                THEN (SELECT value FROM settings WHERE key='app.native_themes') END",
+            [QUICK_PASTE_LAYOUT.key, crate::api::DEFAULT_QUICK_PASTE_HOTKEY], |row| {
+                let value = |i|row.get::<_,Option<String>>(i);
+                let (layout, full, half, locale)=(value(2)?,value(3)?,value(4)?,value(5)?);
+                let hint=value(6)?.and_then(|id| {
+                    let selected=id.strip_prefix("custom:")?;
+                    let raw=row.get_ref(7).ok()?.as_str().ok()?;
+                    crate::domain::theme::parse_theme_library(Some(raw)).ok()?.into_iter()
+                        .find(|entry|entry.id==selected)?.layout?.quick_paste
+                });
+                let mode=layout.as_deref().or_else(||hint.as_ref().map(|h|h.mode.as_str()));
+                let full=full.or_else(||hint.as_ref()?.full_sectors.map(|v|v.to_string()));
+                let half=half.or_else(||hint.as_ref()?.half_sectors.map(|v|v.to_string()));
+                let presentation=QuickPastePresentation::from_settings(mode,full.as_deref(),half.as_deref(),locale.as_deref());
+                Ok(crate::api::QuickSettings{
+                    enabled:row.get::<_,String>(0)?=="true",hotkey:row.get(1)?,presentation,
+                    window:if presentation.ring {None} else {hint.and_then(|h|h.window)}
+                })
+            }).map_err(|error| CoreError::from(error.to_string()))
     }
     pub(crate) fn surface_appearance_preferences(&self) -> CoreResult<SurfaceAppearancePreferences> {
         use crate::domain::theme::{parse_theme_libraries, BUILTIN_THEMES};
@@ -137,16 +153,7 @@ impl SqliteClipboardRepository {
     }
 
     pub(crate) fn quick_paste_presentation(&self) -> CoreResult<QuickPastePresentation> {
-        let conn = self.conn.lock().map_err(|_| CoreError::validation("SettingsUnavailable"))?;
-        conn.query_row("SELECT (SELECT value FROM settings WHERE key=?1),
-            (SELECT value FROM settings WHERE key='app.quick_paste_full_sectors'),
-            (SELECT value FROM settings WHERE key='app.quick_paste_half_sectors'),
-            (SELECT value FROM settings WHERE key='app.language')", [QUICK_PASTE_LAYOUT.key], |row| {
-            let value = |column| row.get::<_, Option<String>>(column).ok().flatten();
-            Ok(QuickPastePresentation::from_settings(
-                value(0).as_deref(), value(1).as_deref(), value(2).as_deref(), value(3).as_deref(),
-            ))
-        }).map_err(|error| CoreError::from(error.to_string()))
+        self.quick_preferences().map(|v|v.presentation)
     }
     pub(crate) fn uses_external_quick_paste(&self) -> CoreResult<bool> {
         let conn = self.conn.lock().map_err(|_| CoreError::validation("SettingsUnavailable"))?;
@@ -368,6 +375,30 @@ mod tests {
         assert_eq!(saved.entry_slots(false), Some(12));
         assert_eq!(saved.entry_slots(true), Some(5));
         assert!(repository.uses_external_quick_paste().unwrap());
+    }
+
+    #[test]
+    fn proposed_quick_panel_needs_consent_and_cannot_overwrite_user_settings() {
+        use crate::domain::theme::{ThemePackage, archive};
+        let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+        crate::infrastructure::repository::migrations::run_migrations(&mut connection).unwrap();
+        let mut iris = ThemePackage::parse(&archive::pack(archive::iris_project(),archive::APPLICATION,false).unwrap()).unwrap();
+        let hint = iris.layout.as_mut().unwrap().quick_paste.as_mut().unwrap();
+        hint.mode = "single-ring".into();
+        hint.full_sectors = Some(10);
+        let catalog = serde_json::to_string(&[iris]).unwrap();
+        connection.execute("INSERT OR REPLACE INTO settings VALUES
+            ('app.theme','custom:iris'),('app.native_themes',?1),('app.quick_paste_half_sectors','7')",[catalog]).unwrap();
+        let shared = Arc::new(Mutex::new(connection));
+        let repository = SqliteClipboardRepository::new(shared.clone());
+        assert_eq!(repository.quick_preferences().unwrap().presentation.layout(),"list");
+        shared.lock().unwrap().execute("INSERT OR REPLACE INTO settings VALUES ('app.theme_layout','custom:iris')",[]).unwrap();
+        let skin = repository.quick_preferences().unwrap().presentation;
+        assert_eq!((skin.layout(),skin.entry_slots(false),skin.entry_slots(true)),("single-ring",Some(10),Some(7)));
+        shared.lock().unwrap().execute("UPDATE settings SET value='custom:other' WHERE key='app.theme'",[]).unwrap();
+        assert_eq!(repository.quick_preferences().unwrap().presentation.layout(),"list");
+        shared.lock().unwrap().execute("INSERT OR REPLACE INTO settings VALUES ('app.theme','custom:iris'), ('app.quick_paste_layout','list')",[]).unwrap();
+        assert_eq!(repository.quick_preferences().unwrap().presentation.layout(),"list");
     }
 
     #[test]

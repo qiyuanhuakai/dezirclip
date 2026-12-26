@@ -140,6 +140,7 @@
         "desktop.quick.paste",
         "desktop.quick.offer",
         "desktop.themes.list",
+        "desktop.themes.reset_layout",
         "desktop.themes.get",
         "desktop.themes.chunk",
         "desktop.themes.inspect",
@@ -1797,6 +1798,25 @@
             "properties": {
               "method": {
                 "const": "desktop.themes.list"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "https://dezirclip.local/protocol/v1/library.schema.json#/$defs/LibraryStateParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "desktop.themes.reset_layout"
               }
             },
             "required": [

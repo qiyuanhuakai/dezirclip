@@ -115,7 +115,8 @@
           "type": "string",
           "enum": [
             "list",
-            "ring"
+            "ring",
+            "single-ring"
           ]
         },
         "full_sectors": {
@@ -129,6 +130,9 @@
           "minimum": 3,
           "maximum": 8,
           "x-wire-integer": "uint8"
+        },
+        "window": {
+          "type": "object"
         }
       },
       "required": [
