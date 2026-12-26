@@ -172,6 +172,32 @@
         },
         "recipe": {
           "type": "object"
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "license": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "notices": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "maxItems": 32
+        },
+        "layout": {
+          "type": "object"
+        },
+        "bundle": {
+          "type": "object"
+        },
+        "original_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         }
       },
       "required": [
@@ -185,9 +211,25 @@
       "additionalProperties": false,
       "allOf": [
         {
-          "if": { "properties": { "version": { "const": 3 } } },
-          "then": { "required": ["native"] },
-          "else": { "not": { "required": ["native"] } }
+          "if": {
+            "properties": {
+              "version": {
+                "const": 3
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "native"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "native"
+              ]
+            }
+          }
         },
         {
           "if": {
@@ -234,6 +276,67 @@
       "required": [
         "theme",
         "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "ThemeChunkParams": {
+      "type": "object",
+      "properties": {
+        "service_instance_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "expected_epoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "x-wire-integer": "uint64"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8388607,
+          "x-wire-integer": "uint32"
+        }
+      },
+      "required": [
+        "service_instance_id",
+        "expected_epoch",
+        "id",
+        "sha256",
+        "offset"
+      ],
+      "additionalProperties": false
+    },
+    "ThemeChunk": {
+      "type": "object",
+      "properties": {
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8388607,
+          "x-wire-integer": "uint32"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 174764
+        }
+      },
+      "required": [
+        "offset",
+        "data"
       ],
       "additionalProperties": false
     }

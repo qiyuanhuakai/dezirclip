@@ -21,8 +21,9 @@ type SnapshotMeasurement struct {
 
 // LibraryReader keeps desktop snapshots on a separate authenticated stream.
 type LibraryReader struct {
-	owner   *client.Client
-	observe func(SnapshotMeasurement)
+	prepareAppearance PrepareAppearance
+	owner             *client.Client
+	observe           func(SnapshotMeasurement)
 }
 
 func NewLibraryReader(owner *client.Client, observe func(SnapshotMeasurement)) LibraryReader {

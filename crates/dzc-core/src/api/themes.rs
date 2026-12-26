@@ -72,7 +72,7 @@ impl HistoryService {
     }
 
     pub fn import_theme(&self, theme: ThemePackage) -> CoreResult<ThemeImportOutcome> {
-        self.install_theme(theme, None)
+        self.install_theme(theme, None, None)
     }
 
     pub fn import_inspected_theme(
@@ -80,19 +80,29 @@ impl HistoryService {
         inspection: ThemeInspection,
         expected: Option<&str>,
     ) -> CoreResult<ThemeImportOutcome> {
+        self.import_theme_at_epoch(inspection, expected, None)
+    }
+
+    pub fn import_theme_at_epoch(
+        &self,
+        inspection: ThemeInspection,
+        expected: Option<&str>,
+        epoch: Option<u64>,
+    ) -> CoreResult<ThemeImportOutcome> {
         if expected.is_some_and(|sha| sha != inspection.sha256) {
             return Err(CoreError::validation("theme file changed after preview"));
         }
-        self.install_theme(inspection.theme, Some(&inspection.original))
+        self.install_theme(inspection.theme, Some(&inspection.original), epoch)
     }
 
     fn install_theme(
         &self,
         theme: ThemePackage,
         source: Option<&[u8]>,
+        epoch: Option<u64>,
     ) -> CoreResult<ThemeImportOutcome> {
         let id = theme.id.clone();
-        let themes = self.repository.import_theme(theme, source)?;
+        let themes = self.repository.import_theme(theme, source, epoch)?;
         let theme = themes
             .iter()
             .find(|theme| theme.id == id)
@@ -119,7 +129,14 @@ impl HistoryService {
     }
 
     pub fn remove_theme_with_outcome(&self, id: &str) -> CoreResult<ThemeRemovalOutcome> {
-        let (themes, active_reset) = self.repository.remove_theme(id)?;
+        self.remove_theme_at_epoch(id, None)
+    }
+    pub fn remove_theme_at_epoch(
+        &self,
+        id: &str,
+        epoch: Option<u64>,
+    ) -> CoreResult<ThemeRemovalOutcome> {
+        let (themes, active_reset) = self.repository.remove_theme(id, epoch)?;
         Ok(ThemeRemovalOutcome {
             themes,
             active_reset,
@@ -129,6 +146,10 @@ impl HistoryService {
     pub fn remove_theme(&self, id: &str) -> CoreResult<bool> {
         self.remove_theme_with_outcome(id)
             .map(|outcome| outcome.active_reset)
+    }
+
+    pub fn theme_metadata(&self, id: &str) -> CoreResult<(ThemePackage, Option<String>)> {
+        self.repository.theme_metadata(id).map_err(CoreError::from)
     }
 
     pub fn theme_chunk(&self, id: &str, digest: &str, offset: usize) -> CoreResult<Vec<u8>> {
@@ -143,6 +164,15 @@ impl HistoryService {
 
     /// True when the exact source is available. Older catalogs retain only normalized data.
     pub fn export_theme_source(&self, id: &str, path: &Path) -> CoreResult<bool> {
+        self.export_theme_checked(id, path, || Ok(()))
+    }
+
+    pub fn export_theme_checked(
+        &self,
+        id: &str,
+        path: &Path,
+        before_write: impl FnOnce() -> CoreResult<()>,
+    ) -> CoreResult<bool> {
         self.ensure_export_destination(path)?;
         let (theme, source) = self.repository.theme_source(id)?;
         let original = source.is_some();
@@ -150,6 +180,7 @@ impl HistoryService {
             Some(bytes) => bytes,
             None => theme.export_bytes()?,
         };
+        before_write()?;
         crate::filesystem::write_new(path, &bytes)
             .map_err(|error| CoreError::validation(error.to_string()))?;
         Ok(original)

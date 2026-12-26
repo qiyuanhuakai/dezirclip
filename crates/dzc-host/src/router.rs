@@ -406,6 +406,9 @@ impl Host {
             methods.extend(["privacy.set", "privacy.toggle"]);
             methods.extend(["privacy.hotkey.get", "privacy.hotkey.set"]);
         }
+        if session.theme_control() {
+            methods.extend(["desktop.themes.list", "desktop.themes.get", "desktop.themes.inspect", "desktop.themes.import", "desktop.themes.export"]);
+        }
         if can(Permission::DesktopHistory) && session.role() == ClientRole::Desktop {
             methods.push("desktop.settings.capture.get");
             if can(Permission::PrivacyWrite) { methods.push("desktop.settings.capture.set"); }
@@ -485,7 +488,7 @@ impl Host {
                 methods.push("desktop.settings.preferences");
                 methods.push("desktop.quick.preferences");
                 methods.push("desktop.screen.preferences");
-                methods.extend(["desktop.themes.list", "desktop.themes.get", "desktop.themes.inspect", "desktop.themes.import", "desktop.themes.export", "desktop.themes.remove"]);
+                methods.extend(["desktop.themes.list", "desktop.themes.get", "desktop.themes.inspect", "desktop.themes.import", "desktop.themes.export", "desktop.themes.chunk", "desktop.themes.remove"]);
                 methods.extend(["desktop.queue.get", "desktop.queue.status", "desktop.queue.set", "desktop.queue.configure"]);
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if can(Permission::ClipboardPaste) && (self.actions.can_copy() && self.actions.can_paste()
@@ -762,7 +765,7 @@ impl Host {
             | Method::DesktopTagsRename | Method::DesktopTagsRemove => self.edit_library(session, request.method, request.params),
             Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopBackupInspectSource =>
                 self.backup(session, request.method, request.params),
-            Method::DesktopThemesList | Method::DesktopThemesGet | Method::DesktopThemesInspect | Method::DesktopThemesImport |
+            Method::DesktopThemesList | Method::DesktopThemesChunk | Method::DesktopThemesGet | Method::DesktopThemesInspect | Method::DesktopThemesImport |
             Method::DesktopThemesExport | Method::DesktopThemesRemove => self.theme_request(session, request.method, request.params),
             Method::DesktopSettingsCaptureGet => {
                 let input: LibraryStateParams = params(request.params)?;

@@ -94,6 +94,12 @@ impl Session {
     pub(crate) fn id(&self) -> &str { &self.id }
     pub fn role(&self) -> ClientRole { self.role }
     pub fn permissions(&self) -> &[Permission] { &self.permissions }
+    // An unexpired delegated CLI grant (for example, a history reader) must
+    // never acquire file or installation authority by claiming the CLI role.
+    pub(crate) fn theme_control(&self) -> bool {
+        self.role==ClientRole::Cli && self.grant.as_ref().is_some_and(|g|g.expires.is_none())
+            && self.permissions.contains(&Permission::ServiceManage)
+    }
     pub(crate) fn surface_reader(&self) -> bool {
         self.grant.is_some() && self.permissions.contains(&Permission::HistoryRead) &&
             (self.role == ClientRole::Surface ||
@@ -110,6 +116,17 @@ mod tests {
     fn hello(role: ClientRole) -> HelloParams {
         HelloParams { protocol_version: dzc_protocol::wire::VERSION, client_version: "synthetic".into(), client_role: role,
             capabilities: vec!["service_manage".into()], required_capabilities: vec![], grant: None }
+    }
+    #[test]
+    fn only_the_local_cli_control_credential_enters_theme_management() {
+        let authority = GrantAuthority::default();
+        let mut request = hello(ClientRole::Cli);
+        assert!(!authority.accept(&request).unwrap().theme_control());
+        let token = authority.issue(ClientRole::Cli, vec![Permission::ServiceManage], Duration::from_secs(20)).unwrap();
+        request.grant = Some(token.token().into());
+        assert!(!authority.accept(&request).unwrap().theme_control());
+        request.grant = Some(authority.issue_control(ClientRole::Cli).unwrap().token().into());
+        assert!(authority.accept(&request).unwrap().theme_control());
     }
     #[test]
     fn claimed_roles_cannot_grant_authority_and_tokens_are_role_bound_and_revocable() {

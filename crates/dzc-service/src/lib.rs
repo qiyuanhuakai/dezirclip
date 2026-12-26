@@ -189,8 +189,39 @@ mod desktop_protocol_tests {
         assert_eq!(serde_json::from_slice::<serde_json::Value>(&std::fs::read(target)?)?, sample);
         let removed: ThemeRemoved = client.call(Method::DesktopThemesRemove, selected, "ThemeRemoved").await?;
         assert!(!removed.active_reset);
-        let list: ThemeIndex = client.call(Method::DesktopThemesList, base, "ThemeIndex").await?;
+        let list: ThemeIndex = client.call(Method::DesktopThemesList, &base, "ThemeIndex").await?;
         assert!(list.ids.is_empty());
+
+        // Exercise cross-client import, a stale confirmation, unprivileged
+        // access, revision-pinned reads and an old request after deletion.
+        let mut cli = Client::control(&controller::endpoint(database)?, ClientRole::Cli).await?;
+        let mut data = serde_json::to_vec(&sample)?;
+        data.resize((128 << 10) + 7, b' ');
+        std::fs::write(&source, &data)?;
+        let mut import = base.clone();
+        import["path"] = json!(source);
+        let seen: ThemeInspection = cli.call(Method::DesktopThemesInspect, &import, "ThemeInspection").await?;
+        import["expected_sha256"] = json!(seen.sha256);
+        std::fs::write(&source, b"{}")?;
+        assert!(cli.call::<DesktopThemePackage>(Method::DesktopThemesImport, &import, "DesktopThemePackage").await.is_err());
+        std::fs::write(&source, &data)?;
+        cli.call::<DesktopThemePackage>(Method::DesktopThemesImport, &import, "DesktopThemePackage").await?;
+        let mut selected = base.clone();
+        selected["id"] = json!("sample");
+        let mut request = selected.clone();
+        request["sha256"] = json!(seen.sha256);
+        request["offset"] = json!(128 << 10);
+        let part: ThemeChunk = client.call(Method::DesktopThemesChunk, &request, "ThemeChunk").await?;
+        assert_eq!((part.offset, part.data.as_str()), (128 << 10, "ICAgICAgIA=="));
+        assert!(cli.call::<ThemeChunk>(Method::DesktopThemesChunk, &request, "ThemeChunk").await.is_err());
+        assert!(cli.call::<ThemeRemoved>(Method::DesktopThemesRemove, &selected, "ThemeRemoved").await.is_err());
+        for (key, val) in [("sha256", json!("a".repeat(64))), ("expected_epoch", json!(state.privacy_epoch + 1))] {
+            let mut stale = request.clone();
+            stale[key] = val;
+            assert!(client.call::<ThemeChunk>(Method::DesktopThemesChunk, stale, "ThemeChunk").await.is_err());
+        }
+        client.call::<ThemeRemoved>(Method::DesktopThemesRemove, &selected, "ThemeRemoved").await?;
+        assert!(client.call::<ThemeChunk>(Method::DesktopThemesChunk, request, "ThemeChunk").await.is_err());
         Ok(())
     }
 

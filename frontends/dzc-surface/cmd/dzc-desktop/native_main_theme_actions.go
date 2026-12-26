@@ -13,6 +13,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/desktop"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/paint"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
@@ -55,7 +56,8 @@ func (n *nativeMain) themeSettings(c *ui.Context, width func() float32) {
 	full := func() bool { return imported.Get().count >= maxImportedThemes }
 	applyToSelected := func(action themefiles.Action) {
 		if selected := n.findImportedTheme(active.Peek()); selected != nil {
-			n.changeThemeFile(action, themefiles.Target{ID: selected.Id, Name: selected.Name})
+			b, _ := bundleFor(selected)
+			n.changeThemeFile(action, themefiles.Target{ID: selected.Id, Name: selected.Name, Format: b.Format})
 		}
 	}
 	options := patterns.ChoiceLibraryOptions{
@@ -133,7 +135,7 @@ func (n *nativeMain) inspectThemeFile(request *themefiles.Request, path string, 
 		preview := &nativeThemeFilePreview{request: request, path: path, inspection: inspection}
 		if err == nil && inspection.Theme.Version >= 2 {
 			var ready *nativeTheme
-			ready, err = compileDesktopTheme(&inspection.Theme)
+			ready, err = compileLocalTheme(&inspection.Theme, path, paint.Options{})
 			if err == nil {
 				preview.recipe, preview.skin = *ready.recipe, ready.skin
 			}
@@ -170,9 +172,6 @@ func (n *nativeMain) applyThemeFile(request *themefiles.Request, path string, di
 			Import: func(ctx context.Context, path string, scope themefiles.Scope) (string, error) {
 				imported, err := application.ImportInspectedThemeOwned(ctx, library.owner, path, scope, digest)
 				return imported.Id, err
-			},
-			Choose: func(ctx context.Context, value string, scope themefiles.Scope) error {
-				return library.setSettingOwned(ctx, "app.theme", value, scope)
 			},
 			Export: func(ctx context.Context, id, path string, scope themefiles.Scope) error {
 				return application.ExportThemeOwned(ctx, library.owner, id, path, scope)
@@ -253,7 +252,7 @@ func (n *nativeMain) finishThemeFile(request *themefiles.Request, result themefi
 }
 
 func pickThemeFile(window *mygo.Window, language nativeLanguage, action themefiles.Action, selected themefiles.Target) (string, bool, error) {
-	filters := []mygo.FileFilter{{Name: language.text("native_theme_filter"), Extensions: []string{"json"}}}
+	filters := []mygo.FileFilter{{Name: language.text("native_theme_filter"), Extensions: []string{"json", "dzctheme", "dezirotheme"}}}
 	switch action {
 	case themefiles.Import:
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: window, Title: language.text("theme_import"), Filters: filters})
@@ -262,8 +261,15 @@ func pickThemeFile(window *mygo.Window, language nativeLanguage, action themefil
 		}
 		return paths[0], true, nil
 	case themefiles.Export:
+		ext := "theme.json"
+		if selected.Format == "dzctheme" || selected.Format == "dezirotheme" {
+			ext = selected.Format
+			filters[0].Extensions = []string{ext}
+		} else {
+			filters[0].Extensions = []string{"json"}
+		}
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Parent: window, Title: language.text("theme_export"), DefaultPath: selected.ID + ".json", Filters: filters,
+			Parent: window, Title: language.text("theme_export"), DefaultPath: selected.ID + "." + ext, Filters: filters,
 		})
 		return path, path != "", err
 	case themefiles.Remove:

@@ -6,6 +6,7 @@ use std::path::Path;
 
 fn theme_error(error: CoreError) -> WireErrorCode {
     match error.to_string().as_str() {
+        _ if error.code == CoreErrorCode::PrivacyEpochChanged => WireErrorCode::PrivacyEpochChanged,
         "custom theme not found" => WireErrorCode::NotFound,
         _ if error.code == CoreErrorCode::Validation => WireErrorCode::InvalidRequest,
         _ => WireErrorCode::Unavailable,
@@ -20,13 +21,37 @@ impl Host {
         params: Value,
     ) -> Result<Value, WireErrorCode> {
         let string = |key: &str| params[key].as_str().ok_or(WireErrorCode::InvalidRequest);
-        self.check_library_state(
-            session,
-            string("service_instance_id")?,
-            params["expected_epoch"]
-                .as_u64()
-                .ok_or(WireErrorCode::InvalidRequest)?,
-        )?;
+        let instance = string("service_instance_id")?;
+        let epoch = params["expected_epoch"]
+            .as_u64()
+            .ok_or(WireErrorCode::InvalidRequest)?;
+        let check = || {
+            if !self.grants.still_valid(session) {
+                return Err(WireErrorCode::PermissionDenied);
+            }
+            if session.theme_control()
+                && matches!(
+                    method,
+                    Method::DesktopThemesList
+                        | Method::DesktopThemesGet
+                        | Method::DesktopThemesInspect
+                        | Method::DesktopThemesImport
+                        | Method::DesktopThemesExport
+                )
+            {
+                let state = self.snapshot()?;
+                if instance != state.service_instance_id {
+                    return Err(WireErrorCode::PrivacyBlocked);
+                }
+                if epoch != state.privacy_epoch {
+                    return Err(WireErrorCode::PrivacyEpochChanged);
+                }
+                Ok(())
+            } else {
+                self.check_library_state(session, instance, epoch)
+            }
+        };
+        check()?;
         let path = || {
             let path = Path::new(string("path")?);
             path.is_absolute()
@@ -37,26 +62,48 @@ impl Host {
             Method::DesktopThemesList => json!(ThemeIndex {
                 ids: self.history.custom_theme_ids().map_err(theme_error)?
             }),
-            Method::DesktopThemesGet => json!(self
-                .history
-                .custom_theme(string("id")?)
-                .map_err(theme_error)?),
+            Method::DesktopThemesGet => {
+                let (theme, sha) = self
+                    .history
+                    .theme_metadata(string("id")?)
+                    .map_err(theme_error)?;
+                let mut value = json!(theme);
+                if let Some(sha) = sha {
+                    value["original_sha256"] = json!(sha);
+                }
+                check()?;
+                value
+            }
+            Method::DesktopThemesChunk => {
+                use base64::Engine;
+                let offset = params["offset"]
+                    .as_u64()
+                    .and_then(|v| u32::try_from(v).ok())
+                    .ok_or(WireErrorCode::InvalidRequest)?;
+                let bytes = self
+                    .history
+                    .theme_chunk(string("id")?, string("sha256")?, offset as usize)
+                    .map_err(theme_error)?;
+                check()?;
+                json!(ThemeChunk {
+                    offset,
+                    data: base64::engine::general_purpose::STANDARD.encode(bytes)
+                })
+            }
             Method::DesktopThemesInspect | Method::DesktopThemesImport => {
                 let inspection =
                     HistoryService::inspect_theme_file(path()?).map_err(theme_error)?;
-                self.check_library_state(
-                    session,
-                    string("service_instance_id")?,
-                    params["expected_epoch"]
-                        .as_u64()
-                        .ok_or(WireErrorCode::InvalidRequest)?,
-                )?;
+                check()?;
                 if method == Method::DesktopThemesInspect {
                     json!(inspection)
                 } else {
                     json!(
                         self.history
-                            .import_inspected_theme(inspection, params["expected_sha256"].as_str())
+                            .import_theme_at_epoch(
+                                inspection,
+                                params["expected_sha256"].as_str(),
+                                Some(epoch)
+                            )
                             .map_err(theme_error)?
                             .theme
                     )
@@ -65,12 +112,15 @@ impl Host {
             Method::DesktopThemesRemove => json!(ThemeRemoved {
                 active_reset: self
                     .history
-                    .remove_theme(string("id")?)
-                    .map_err(theme_error)?,
+                    .remove_theme_at_epoch(string("id")?, Some(epoch))
+                    .map_err(theme_error)?
+                    .active_reset,
             }),
             Method::DesktopThemesExport => {
                 self.history
-                    .export_theme_file(string("id")?, path()?)
+                    .export_theme_checked(string("id")?, path()?, || {
+                        check().map_err(|_| CoreError::from("PrivacyEpochChanged".to_owned()))
+                    })
                     .map_err(theme_error)?;
                 json!(OperationResult { performed: true })
             }

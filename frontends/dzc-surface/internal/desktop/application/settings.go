@@ -43,11 +43,19 @@ func (r LibraryReader) CurrentPreferencesJSON(ctx context.Context) (json.RawMess
 }
 
 func (r LibraryReader) CurrentPreferenceValues(ctx context.Context) (map[string]string, error) {
-	return decodePreferenceValues(r.CurrentPreferencesJSON(ctx))
+	status, err := PrivacyStatus(ctx, r.owner, nil)
+	if err != nil {
+		return nil, err
+	}
+	return r.PreferenceValues(ctx, status.State)
 }
 
 func (r LibraryReader) PreferenceValues(ctx context.Context, state protocol.RuntimeState) (map[string]string, error) {
-	return decodePreferenceValues(r.readPreferences(ctx, state))
+	prefs, err := decodePreferenceValues(r.readPreferences(ctx, state))
+	if err == nil && r.prepareAppearance != nil {
+		r.prepareAppearance(ctx, r.owner, state, prefs)
+	}
+	return prefs, err
 }
 
 func decodePreferenceValues(values json.RawMessage, err error) (map[string]string, error) {

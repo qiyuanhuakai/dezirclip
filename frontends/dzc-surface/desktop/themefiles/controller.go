@@ -17,7 +17,7 @@ const (
 )
 
 type Target struct {
-	ID, Name string
+	ID, Name, Format string
 }
 
 type Notice uint8
@@ -99,6 +99,9 @@ func (r *Request) Apply(ctx context.Context, path string, effects Effects) Resul
 		id, err := effects.Import(ctx, path, r.scope)
 		if err != nil {
 			return Result{Notice: ImportFailed, Refresh: true}
+		}
+		if effects.Choose == nil {
+			return Result{Notice: Imported, Refresh: true}
 		}
 		if ctx.Err() != nil {
 			return Result{Notice: ApplyFailed, Refresh: true}

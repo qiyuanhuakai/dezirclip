@@ -55,6 +55,14 @@ func resolveThemePackage(catalog []protocol.DesktopThemePackage, selection strin
 }
 
 func compileDesktopTheme(entry *protocol.DesktopThemePackage) (*nativeTheme, error) {
+	opts, err := installedThemeOptions(entry)
+	if err != nil {
+		return nil, err
+	}
+	return compileDesktopThemeWithOptions(entry, opts)
+}
+
+func compileDesktopThemeWithOptions(entry *protocol.DesktopThemePackage, opts paint.Options) (*nativeTheme, error) {
 	if entry == nil {
 		return nil, nil
 	}
@@ -70,7 +78,7 @@ func compileDesktopTheme(entry *protocol.DesktopThemePackage) (*nativeTheme, err
 		if entry.Native == nil {
 			return nil, fmt.Errorf("theme %q has no native skin", entry.Id)
 		}
-		skin, err := nativerecipes.CompileSkin(compiled, *entry.Native, paint.Options{})
+		skin, err := nativerecipes.CompileSkin(compiled, *entry.Native, opts)
 		if err != nil {
 			return nil, err
 		}
@@ -109,7 +117,7 @@ func (n *nativeMain) configureThemes(selection, legacy, portable string, native 
 	}
 	if legacy != n.preferences["app.custom_themes"] || portable != n.preferences["app.portable_themes"] || raw != n.preferences["app.native_themes"] {
 		n.importedThemes = importedThemeCatalog(legacy, portable, raw)
-	} else if selection == n.theme && (n.importedTheme != nil || bundledSkins()[selection] == nil) {
+	} else if selection == n.theme && n.importedTheme != nil {
 		return
 	}
 	entry := resolveThemePackage(n.importedThemes, selection)
@@ -286,6 +294,12 @@ func readPortableTheme(entry protocol.DesktopThemePackage) (controls.CompiledThe
 }
 
 func sameThemePaint(old, next *protocol.DesktopThemePackage) bool {
+	if (old.Layout == nil) != (next.Layout == nil) || old.Layout != nil && !bytes.Equal(*old.Layout, *next.Layout) {
+		return false
+	}
+	if (old.Bundle == nil) != (next.Bundle == nil) || old.Bundle != nil && !bytes.Equal(*old.Bundle, *next.Bundle) {
+		return false
+	}
 	if old.Version != next.Version || old.Css != next.Css || (old.Recipe == nil) != (next.Recipe == nil) {
 		return false
 	}
@@ -295,10 +309,29 @@ func sameThemePaint(old, next *protocol.DesktopThemePackage) bool {
 	return old.Recipe == nil || bytes.Equal(*old.Recipe, *next.Recipe)
 }
 
+// The legacy adapter parses a stylesheet once for both modes, including
+// when a preview or another pane requests it again. Bound retention to
+// one source. No active UI state or asset handles are stored here.
+var legacyPalette struct {
+	sync.Mutex
+	base, css   string
+	light, dark presets.Preset
+}
+
 // Only V1 stores user CSS. V2 and V3 share the validated portable palette.
 func importedPreset(entry *protocol.DesktopThemePackage, mode string) presets.Preset {
 	if entry.Version == 1 {
-		return presets.Imported(entry.Base, mode, entry.Css)
+		legacyPalette.Lock()
+		defer legacyPalette.Unlock()
+		if entry.Base != legacyPalette.base || entry.Css != legacyPalette.css {
+			legacyPalette.light = presets.Imported(entry.Base, "light", entry.Css)
+			legacyPalette.dark = presets.Imported(entry.Base, "dark", entry.Css)
+			legacyPalette.base, legacyPalette.css = entry.Base, entry.Css
+		}
+		if mode == "dark" {
+			return legacyPalette.dark
+		}
+		return legacyPalette.light
 	}
 	if compiled, err := readPortableTheme(*entry); err == nil {
 		if kit, err := compiled.Kit(mode); err == nil {

@@ -37,9 +37,9 @@ func (l *Library) SetPrivacyHotkey(ctx context.Context, hotkey string) (string, 
 
 func (l *Library) reader() application.LibraryReader {
 	if desktopTimingEnabled() {
-		return application.NewLibraryReader(l.owner, desktopSnapshotTiming)
+		return application.NewLibraryReader(l.owner, desktopSnapshotTiming).WithAppearance(prepareNativeAppearance)
 	}
-	return application.NewLibraryReader(l.owner, nil)
+	return application.NewLibraryReader(l.owner, nil).WithAppearance(prepareNativeAppearance)
 }
 
 func (l *Library) bridgeHistory() webbridge.History {

@@ -773,6 +773,8 @@ pub enum Method {
     DesktopThemesList,
     #[serde(rename = "desktop.themes.get")]
     DesktopThemesGet,
+    #[serde(rename = "desktop.themes.chunk")]
+    DesktopThemesChunk,
     #[serde(rename = "desktop.themes.inspect")]
     DesktopThemesInspect,
     #[serde(rename = "desktop.themes.import")]
@@ -1859,6 +1861,18 @@ pub struct DesktopThemePackage {
     pub native: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notices: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundle: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1866,6 +1880,23 @@ pub struct DesktopThemePackage {
 pub struct ThemeInspection {
     pub theme: DesktopThemePackage,
     pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeChunkParams {
+    pub service_instance_id: String,
+    pub expected_epoch: u64,
+    pub id: String,
+    pub sha256: String,
+    pub offset: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeChunk {
+    pub offset: u32,
+    pub data: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

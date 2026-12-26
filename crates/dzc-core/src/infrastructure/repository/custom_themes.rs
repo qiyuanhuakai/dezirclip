@@ -22,9 +22,38 @@ impl super::clipboard_repo::SqliteClipboardRepository {
         &self,
         theme: ThemePackage,
         source: Option<&[u8]>,
+        epoch: Option<u64>,
     ) -> Result<Vec<ThemePackage>, String> {
         let mut conn = self.conn.lock().map_err(|error| error.to_string())?;
-        install(&mut conn, theme, false, source)
+        install(&mut conn, theme, false, source, epoch)
+    }
+
+    pub(crate) fn theme_metadata(
+        &self,
+        id: &str,
+    ) -> Result<(ThemePackage, Option<String>), String> {
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let theme = load(&tx)?
+            .into_iter()
+            .find(|v| v.id == id)
+            .ok_or("custom theme not found")?;
+        let hash: Option<String> = tx
+            .query_row(
+                "SELECT sha256 FROM theme_sources WHERE theme_id=?1",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        if theme
+            .bundle
+            .as_ref()
+            .is_some_and(|b| Some(&b.sha256) != hash.as_ref())
+        {
+            return Err("missing or changed theme archive".into());
+        }
+        Ok((theme, hash))
     }
 
     pub(crate) fn theme_source(&self, id: &str) -> Result<(ThemePackage, Option<Vec<u8>>), String> {
@@ -84,9 +113,13 @@ impl super::clipboard_repo::SqliteClipboardRepository {
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "custom theme not found".into())
     }
-    pub(crate) fn remove_theme(&self, id: &str) -> Result<(Vec<ThemePackage>, bool), String> {
+    pub(crate) fn remove_theme(
+        &self,
+        id: &str,
+        epoch: Option<u64>,
+    ) -> Result<(Vec<ThemePackage>, bool), String> {
         let mut conn = self.conn.lock().map_err(|error| error.to_string())?;
-        remove(&mut conn, id)
+        remove_checked(&mut conn, id, epoch)
     }
 }
 
@@ -122,7 +155,21 @@ fn upsert(
 ) -> Result<Vec<ThemePackage>, String> {
     conn.execute_batch(super::migrations::THEME_SOURCES)
         .map_err(|e| e.to_string())?;
-    install(conn, theme, replace, None)
+    install(conn, theme, replace, None, None)
+}
+
+fn check_epoch(conn: &Connection, epoch: Option<u64>) -> Result<(), String> {
+    if let Some(expected) = epoch {
+        let state = crate::api::privacy_session::snapshot_with_conn(
+            conn,
+            chrono::Utc::now().timestamp_millis(),
+        )
+        .map_err(|e| e.to_string())?;
+        if state.privacy_epoch != expected {
+            return Err("PrivacyEpochChanged".into());
+        }
+    }
+    Ok(())
 }
 
 fn install(
@@ -130,6 +177,7 @@ fn install(
     mut theme: ThemePackage,
     replace: bool,
     source: Option<&[u8]>,
+    epoch: Option<u64>,
 ) -> Result<Vec<ThemePackage>, String> {
     theme.validate()?;
     if source.is_none() && theme.bundle.is_some() {
@@ -139,6 +187,7 @@ fn install(
     let transaction = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| error.to_string())?;
+    check_epoch(&transaction, epoch)?;
     let mut themes = load(&transaction)?;
     let version = theme.version;
     let previous_version = if let Some(index) = themes.iter().position(|item| item.id == theme.id) {
@@ -175,10 +224,20 @@ fn install(
     Ok(themes)
 }
 
-pub fn remove(conn: &mut Connection, id: &str) -> Result<(Vec<ThemePackage>, bool), String> {
+#[cfg(test)]
+fn remove(conn: &mut Connection, id: &str) -> Result<(Vec<ThemePackage>, bool), String> {
+    remove_checked(conn, id, None)
+}
+
+fn remove_checked(
+    conn: &mut Connection,
+    id: &str,
+    epoch: Option<u64>,
+) -> Result<(Vec<ThemePackage>, bool), String> {
     let transaction = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| error.to_string())?;
+    check_epoch(&transaction, epoch)?;
     let mut themes = load(&transaction)?;
     let index = themes
         .iter()

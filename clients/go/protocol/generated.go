@@ -524,6 +524,7 @@ const (
     MethodDesktopQuickOffer Method = "desktop.quick.offer"
     MethodDesktopThemesList Method = "desktop.themes.list"
     MethodDesktopThemesGet Method = "desktop.themes.get"
+    MethodDesktopThemesChunk Method = "desktop.themes.chunk"
     MethodDesktopThemesInspect Method = "desktop.themes.inspect"
     MethodDesktopThemesImport Method = "desktop.themes.import"
     MethodDesktopThemesExport Method = "desktop.themes.export"
@@ -1293,11 +1294,30 @@ type DesktopThemePackage struct {
     Css string `json:"css"`
     Native *json.RawMessage `json:"native,omitempty"`
     Recipe *json.RawMessage `json:"recipe,omitempty"`
+    Source *string `json:"source,omitempty"`
+    License *string `json:"license,omitempty"`
+    Notices *[]string `json:"notices,omitempty"`
+    Layout *json.RawMessage `json:"layout,omitempty"`
+    Bundle *json.RawMessage `json:"bundle,omitempty"`
+    OriginalSha256 *string `json:"original_sha256,omitempty"`
 }
 
 type ThemeInspection struct {
     Theme DesktopThemePackage `json:"theme"`
     Sha256 string `json:"sha256"`
+}
+
+type ThemeChunkParams struct {
+    ServiceInstanceId string `json:"service_instance_id"`
+    ExpectedEpoch uint64 `json:"expected_epoch"`
+    Id string `json:"id"`
+    Sha256 string `json:"sha256"`
+    Offset uint32 `json:"offset"`
+}
+
+type ThemeChunk struct {
+    Offset uint32 `json:"offset"`
+    Data string `json:"data"`
 }
 
 type DesktopFont struct {
