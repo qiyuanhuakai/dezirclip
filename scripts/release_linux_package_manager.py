@@ -14,7 +14,7 @@ import tempfile
 from release_identities import ROOT, inspect_machine, json_output, native_target, require, run, sha, validate_info
 from release_identity_packages import linux_package_paths
 from release_linux_runtime import checked_archive, profile_environment
-from release_version import rpm_parts
+from release_version import deb_version, rpm_parts
 
 
 SUFFIXES = {'dpkg': '.deb', 'rpm': '.rpm', 'pacman': '.pkg.tar.zst'}
@@ -47,7 +47,7 @@ def installed_versions(manager, logs, step):
 def installed_version(manager, archive, package, package_name, logs, step):
     version = package['tag'][1:]
     if manager == 'dpkg':
-        return version
+        return deb_version(version)
     if manager == 'rpm':
         return '-'.join(rpm_parts(version))
     name, expected = run(['pacman', '-Qp', '--', archive], logs, step + '-metadata').split()
@@ -148,20 +148,20 @@ CONTAINER_RECIPES = {
     'dpkg': (
         'ubuntu:24.04',
         '. /run/apt-runtime-repositories.sh && install_runtime_apt_packages '
-        'libwebkit2gtk-4.1-0 libgtk-3-0t64 libgtk-layer-shell0 libgtk-4-1 libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good '
-        'libx11-6 libxi6 libxrandr2 libxtst6 libdbus-1-3 xdg-utils libayatana-appindicator3-1 python3',
+        'libgtk-4-1 libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good '
+        'libx11-6 libxi6 libxrandr2 libxtst6 libdbus-1-3 xdg-utils python3',
     ),
     'pacman': (
         None,
         "printf '%s\\n' "
         "'Server = https://losangeles.mirror.pkgbuild.com/$repo/os/$arch' "
         "'Server = https://london.mirror.pkgbuild.com/$repo/os/$arch' >> /etc/pacman.d/mirrorlist && "
-        'pacman -Syu --noconfirm --needed gtk3 gtk-layer-shell gtk4 webkit2gtk-4.1 libayatana-appindicator xdg-utils libx11 '
+        'pacman -Syu --noconfirm --needed gtk4 xdg-utils libx11 '
         'libxi libxrandr libxtst gst-plugins-base gst-plugins-good dbus python',
     ),
     'rpm': (
         'fedora:44',
-        'dnf -y --setopt=install_weak_deps=False install gtk3 gtk-layer-shell gtk4 webkit2gtk4.1 dbus-libs gstreamer1 '
+        'dnf -y --setopt=install_weak_deps=False install gtk4 dbus-libs gstreamer1 '
         'gstreamer1-plugins-base gstreamer1-plugins-good libX11 libXi libXrandr libXtst xdg-utils python3',
     ),
 }
@@ -181,12 +181,28 @@ def exact_variants(items, expected):
     return len(items) == len(expected) and {is_mygo(item['name']) for item in items} == expected
 
 
+def transaction_dependencies(manager, inputs):
+    install = CONTAINER_RECIPES[manager][1]
+    # The old bundler also injected WebKit/GTK 3 into signed Native DEB and
+    # RPM metadata. Keep these available only when a fixture actually installs
+    # such a predecessor. The native Arch recipe never requested WebKit.
+    for pair in inputs['packages']:
+        for pkg in (pair['previous'], pair['current']):
+            if not is_mygo(pkg['name']):
+                return install + {
+                    'dpkg': ' libwebkit2gtk-4.1-0 libgtk-3-0t64 libgtk-layer-shell0 libayatana-appindicator3-1',
+                    'rpm': ' gtk3 gtk-layer-shell webkit2gtk4.1',
+                    'pacman': ' gtk3 gtk-layer-shell webkit2gtk-4.1 libayatana-appindicator',
+                }[manager]
+    if any(pkg['tag'].startswith(('v0.2.', 'v0.3.')) for pair in inputs['packages'] for pkg in pair.values()):
+        install += {'dpkg': ' libwebkit2gtk-4.1-0 libgtk-3-0t64', 'rpm': ' gtk3 webkit2gtk4.1', 'pacman': ''}[manager]
+    return install
+
+
 def run_container(manager, fixture, results, namespaces):
-    image, install_deps = CONTAINER_RECIPES[manager]
+    image = CONTAINER_RECIPES[manager][0]
     inputs = json_output((fixture / 'linux-package-transactions-inputs.json').read_text(encoding='utf-8'))
-    if all(is_mygo(pair['current']['name']) for pair in inputs['packages']):
-        install_deps = ' '.join(part for part in install_deps.split() if not part.startswith(
-            ('libwebkit', 'libgtk-3', 'libgtk-layer-shell', 'libayatana', 'gtk3', 'gtk-layer-shell', 'webkit2gtk')))
+    install_deps = transaction_dependencies(manager, inputs)
     if manager == 'pacman':
         image = arch_image()
     # Only distribution dependencies enter the image. Authenticated release

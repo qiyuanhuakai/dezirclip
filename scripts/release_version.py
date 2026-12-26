@@ -1,4 +1,4 @@
-"""Read the checkout's release version and derive its Tauri RPM naming."""
+"""Read the checkout's release version and derive distro-specific package identifiers."""
 import json
 from pathlib import Path
 import re
@@ -19,6 +19,15 @@ def rpm_parts(version):
     base, prerelease = match.group(1, 2)
     release = f'0.{prerelease}' if prerelease else '1'
     return base, release
+
+
+def deb_version(version):
+    # dpkg sorts a hyphenated release suffix *after* the final release.
+    # Historical releases must still be identified by their published bytes.
+    rpm_parts(version)
+    if version.startswith(('0.2.', '0.3.')):
+        return version
+    return version.replace('-', '~', 1) if '-' in version.split('+', 1)[0] else version
 
 
 def release_version(root=None):

@@ -14,7 +14,7 @@ import sys
 import tempfile
 from dzc_compat import inspect_machine
 from release_identities import ROLES, TARGETS, find_members, require, run, safe_member, sha
-from release_version import rpm_parts
+from release_version import deb_version, rpm_parts
 
 def require_rehearsal_runtime(receipt, environment):
     provenance = receipt.get('rehearsal', {})
@@ -74,6 +74,13 @@ def unpack(archive, root, logs):
         run(['bsdtar','--no-same-owner','--no-same-permissions','-xf',archive,'-C',root],logs,'extract')
     else:raise ValueError('Unsupported final package')
     check_tree(root)
+
+def check_native_deps(text):
+    dependencies = text.lower()
+    require('gtk4' in dependencies or 'libgtk-4' in dependencies, 'Missing GTK 4 dependency')
+    require(not any(token in dependencies for token in ('webkit', 'gtk3', 'gtk-3', 'webview2')),
+            'Native package includes a retired WebView runtime')
+
 
 def package_fields(text, separator):
     fields = {}
@@ -258,13 +265,17 @@ def verify_candidate_packages(version, revision, assets):
                 if name.endswith('.AppImage'):
                     inspect_machine(archive, target)
                 elif name.endswith('.deb'):
+                    if mygo and not version.startswith(("0.2.", "0.3.")):
+                        check_native_deps(run(["dpkg-deb", "-f", archive, "Depends"], logs, "deb-depends"))
                     fields = package_fields(run(['dpkg-deb', '-f', archive, 'Package', 'Version', 'Architecture'],
                                                 logs, 'package-metadata'), ':')
-                    require(fields == {'Package': deb_name, 'Version': version,
+                    require(fields == {'Package': deb_name, 'Version': deb_version(version),
                                        'Architecture': 'arm64' if target.endswith('aarch64') else 'amd64'},
                             'Debian package metadata differs')
                     debs[(target, mygo)] = {**asset, 'members': members}
                 elif name.endswith('.rpm'):
+                    if mygo and not version.startswith(("0.2.", "0.3.")):
+                        check_native_deps(run(["rpm", "-qpR", archive], logs, "rpm-requires"))
                     metadata = run(['rpm', '-qp', '--qf', '%{NAME} %{VERSION} %{RELEASE} %{ARCH}', archive],
                                    logs, 'package-metadata').split()
                     require(metadata == [deb_name, rpm_version, rpm_release, target.split('-', 1)[1]], 'RPM package metadata differs')

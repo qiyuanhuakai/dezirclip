@@ -275,15 +275,17 @@ def sandbox(fixture, result_dir, driver, bsdtar, index):
                  '--ro-bind', ROOT / 'package.json', '/source/package.json',
                  '--ro-bind', ROOT / 'packaging/desktop.json', '/source/packaging/desktop.json',
                  '--ro-bind', fixture, '/inputs', '--bind', result_dir, '/results',
-                 '--ro-bind', driver, '/tools/WebKitWebDriver',
                  '--ro-bind', bsdtar, '/tools/bsdtar', '--chdir', '/tmp']
     variables = {
         'PATH': '/usr/bin:/bin:/tools', 'HOME': '/tmp', 'XDG_RUNTIME_DIR': '/tmp/runtime', 'GDK_BACKEND': 'x11',
         'GIO_USE_VFS': 'local', 'GTK_A11Y': 'atspi', 'NO_AT_BRIDGE': '0', 'LIBGL_ALWAYS_SOFTWARE': '1',
-        'APPIMAGE_EXTRACT_AND_RUN': '1', 'TAURI_WEBVIEW_AUTOMATION': 'true', 'WEBKIT_DISABLE_DMABUF_RENDERER': '1',
-        'WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS': '1',
+        'APPIMAGE_EXTRACT_AND_RUN': '1',
         'HOST_NAMESPACES': json.dumps({name: os.readlink(f'/proc/self/ns/{name}') for name in NAMESPACES}),
     }
+    if driver is not None:
+        arguments.extend(['--ro-bind', driver, '/tools/WebKitWebDriver'])
+        variables.update(TAURI_WEBVIEW_AUTOMATION='true', WEBKIT_DISABLE_DMABUF_RENDERER='1',
+                         WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS='1')
     for key, value in variables.items():
         arguments.extend(['--setenv', key, value])
     arguments.extend(['/bin/sh', '-c',
@@ -311,14 +313,14 @@ def main():
     if inputs['origin'] == 'rehearsal-producer':
         require_rehearsal_runtime(inputs, os.environ)
     output.mkdir(mode=0o700)
-    driver = arguments.driver.resolve(strict=True)
     bsdtar = arguments.bsdtar.resolve(strict=True)
-    from release_linux_package_manager import package_transactions
+    from release_linux_package_manager import is_mygo, package_transactions
     reports = []
     with ThreadPoolExecutor(max_workers=1) as pool:
         transactions = pool.submit(package_transactions, fixture, output, inputs)
         for index, package in enumerate(inputs['packages']):
             print(f"Verify native Linux runtime for {package['name']}", file=sys.stderr, flush=True)
+            driver = None if is_mygo(package['name']) else arguments.driver.resolve(strict=True)
             reports.append(sandbox(fixture, output, driver, bsdtar, index))
         package_manager = transactions.result()
     inspected = {item['name']: item for item in reports}

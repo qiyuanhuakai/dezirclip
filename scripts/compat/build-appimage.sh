@@ -40,7 +40,7 @@ case "${1:-}" in
         ARCH=$(uname -m)
         export ARCH
         case $ARCH in x86_64) label=amd64 ;; aarch64) label=aarch64 ;; *) exit 1 ;; esac
-        version=$(dpkg-deb -f mygo.deb Version)
+        version=$(dpkg-deb -f mygo.deb Version | tr "~" "-")
         export OUTPUT="/output/DezirClip-MyGo_${version}_${label}.AppImage"
         dpkg-deb -x mygo.deb AppDir
         # Adding an ELF section after linking can corrupt a Go executable.

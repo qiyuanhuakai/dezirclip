@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 from release_identities import inspect_machine
-from release_version import rpm_parts
+from release_version import deb_version, rpm_parts
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
@@ -61,74 +61,97 @@ def stage(stage_dir, target, sidecars, native, version, revision):
         shutil.copy2(source, destination)
 
 
-def linux_bundle(work, stage_dir, out, version, pnpm, target):
-    """Use Tauri's Linux bundle tools on the staged Go binaries without building a Rust GUI."""
-    project = work / 'bundle-project'
-    (project / 'src').mkdir(parents=True)
-    (project / 'src/main.rs').write_text('fn main() {}\n', encoding='utf-8')
-    (project / 'Cargo.toml').write_text(
-        f'[package]\nname = "dezirclip-mygo"\nversion = "{version}"\nedition = "2021"\nlicense = "GPL-3.0"\n',
-        encoding='utf-8')
-    cargo_target = project / 'target'
-    binary_dir = cargo_target / 'release'
-    binary_dir.mkdir(parents=True)
-    launcher = binary_dir / 'dezirclip-mygo'
+def linux_bundle(work, stage_dir, out, version, target):
+    """Build one immutable file tree. Neither distro package uses a WebView bundler."""
+    cpu = target.split('-', 1)[1]
+    arch = {'x86_64': 'amd64', 'aarch64': 'arm64'}[cpu]
+    tree = work / 'package'
+    launcher = tree / 'usr/bin/dezirclip-mygo'
+    launcher.parent.mkdir(parents=True)
     launcher.write_text(
         '#!/bin/sh\n'
         'case "$0" in /*) self="$0" ;; *) self="$(command -v -- "$0")" ;; esac\n'
         'desktop_dir="$(dirname -- "$(readlink -f -- "$self")")/../lib/DezirClip-MyGo"\n'
         'export LD_LIBRARY_PATH="$desktop_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n'
-        'exec "$desktop_dir/dzc-desktop" "$@"\n',
-        encoding='utf-8')
+        'exec "$desktop_dir/dzc-desktop" "$@"\n', encoding='utf-8')
     launcher.chmod(0o755)
-    source_config = json.loads((ROOT / 'packaging/desktop.json').read_text(encoding='utf-8'))
-    icon_paths = [str(ROOT / 'packaging' / filename) for filename in source_config['bundle']['icon']
-                  if filename.endswith('.png')]
-    layer_shell_dir = os.environ.get('DZC_MYGO_GTK4_LAYER_SHELL')
-    if not layer_shell_dir:
+    layer_dir = os.environ.get('DZC_MYGO_GTK4_LAYER_SHELL')
+    if not layer_dir:
         raise ValueError('Set DZC_MYGO_GTK4_LAYER_SHELL to the pinned library build directory')
-    layer_shell = Path(layer_shell_dir) / 'libgtk4-layer-shell.so.0'
-    layer_shell_license = Path(layer_shell_dir) / 'gtk4-layer-shell.LICENSE'
-    inspect_machine(layer_shell, target)
-    shutil.copy2(layer_shell, stage_dir / layer_shell.name)
-    shutil.copy2(layer_shell_license, stage_dir / layer_shell_license.name)
-    configuration = {
-        'productName': PRODUCT, 'version': version, 'identifier': 'io.github.qiyuanhuakai.dezirclip.mygo',
-        'bundle': {
-            'active': True, 'icon': icon_paths, 'category': 'Utility',
-            'shortDescription': 'DezirClip clipboard history with the MyGo native desktop',
-            'resources': {str(path): path.relative_to(stage_dir).as_posix()
-                          for path in stage_dir.rglob('*') if path.is_file()},
-            'linux': {
-                'deb': {'recommends': ['pkexec | policykit-1'], 'depends': ['libgtk-4-1 (>= 4.14)',
-                                    'libgstreamer1.0-0', 'gstreamer1.0-plugins-base',
-                                    'gstreamer1.0-plugins-good',
-                                    'libx11-6', 'libxi6', 'libxrandr2', 'libxtst6', 'libdbus-1-3', 'xdg-utils']},
-                'rpm': {'recommends': ['polkit'], 'depends': ['gtk4', 'gstreamer1', 'gstreamer1-plugins-base', 'gstreamer1-plugins-good',
-                                    'libX11', 'libXi', 'libXrandr',
-                                    'libXtst', 'dbus-libs', 'xdg-utils']},
-            },
-        },
-    }
-    (project / 'tauri.conf.json').write_text(json.dumps(configuration), encoding='utf-8')
-    env = {**os.environ, 'TAURI_APP_PATH': str(project), 'TAURI_FRONTEND_PATH': str(ROOT),
-           'CARGO_TARGET_DIR': str(cargo_target), 'APPIMAGE_EXTRACT_AND_RUN': '1'}
-    command = [pnpm, 'exec', 'tauri', 'bundle', '--ci', '--no-binary-patching', '--bundles']
-    # Tauri's AppImage plugin unconditionally installs GTK 3 and WebKit.
-    # Reuse the same DEB payload, with the Native runtime from the Jammy SDK.
-    run([*command, 'deb'], cwd=ROOT, env=env)
-    deb, = (binary_dir / 'bundle/deb').glob('*.deb')
-    image_dir = binary_dir / 'bundle/appimage'
-    image_dir.mkdir()
-    run(['bash', ROOT / 'scripts/compat/build-appimage.sh', 'mygo', deb, image_dir], cwd=ROOT)
-    base, rpm_release = rpm_parts(version)
-    override = {'version': base, 'bundle': {'linux': {'rpm': {'release': rpm_release}}}}
-    run([*command, 'rpm', '--config', json.dumps(override)], cwd=ROOT, env=env)
-    for directory, suffix in (('deb', '.deb'), ('appimage', '.AppImage'), ('rpm', '.rpm')):
-        files = list((binary_dir / 'bundle' / directory).glob('*' + suffix))
-        if len(files) != 1:
-            raise ValueError(f'Expected exactly one MyGo {suffix} package')
-        shutil.copy2(files[0], out / files[0].name)
+    inspect_machine(Path(layer_dir) / 'libgtk4-layer-shell.so.0', target)
+    for filename in ('libgtk4-layer-shell.so.0', 'gtk4-layer-shell.LICENSE'):
+        shutil.copy2(Path(layer_dir) / filename, stage_dir / filename)
+    shutil.copytree(stage_dir, tree / 'usr/lib' / PRODUCT)
+    desktop = tree / 'usr/share/applications/DezirClip-MyGo.desktop'
+    desktop.parent.mkdir(parents=True)
+    desktop.write_text(
+        '[Desktop Entry]\nType=Application\nCategories=Utility;\nName=DezirClip\n'
+        'Comment=Clipboard history and quick paste\nComment[zh_CN]=剪贴板历史与快速粘贴\n'
+        'Exec=dezirclip-mygo\nStartupWMClass=dezirclip-mygo\nIcon=dezirclip-mygo\nTerminal=false\n',
+        encoding='utf-8')
+    for side, icon in ((32, '32x32'), (128, '128x128'), (256, '128x128@2x')):
+        dest = tree / f'usr/share/icons/hicolor/{side}x{side}/apps/dezirclip-mygo.png'
+        dest.parent.mkdir(parents=True)
+        shutil.copyfile(ROOT / f'packaging/icons/{icon}.png', dest)
+    for entry in tree.rglob('*'):
+        entry.chmod(0o755 if entry.is_dir() or entry.name in ('dezirclip-mygo', 'dzc', 'dzc-desktop', 'dzc-service') else 0o644)
+
+    # RPM's usual brp-strip and build-id relocation would change signed members.
+    # Only package the enumerated Native tree. Do not add dependencies inferred
+    # from unrelated binaries present on the host.
+    base, release = rpm_parts(version)
+    spec = work / 'native.spec'
+    spec.write_text(f"""%global __os_install_post %{{nil}}
+%global _build_id_links none
+%global _binary_payload w3.zstdio
+Name: dezir-clip-my-go
+Version: {base}
+Release: {release}
+Summary: DezirClip clipboard manager
+License: GPL-3.0-only
+URL: https://github.com/qiyuanhuakai/dezirclip
+AutoReqProv: no
+Requires: gtk4 >= 4.14, gstreamer1, gstreamer1-plugins-base, gstreamer1-plugins-good
+Requires: libX11, libXi, libXrandr, libXtst, dbus-libs, xdg-utils
+Recommends: polkit
+
+%description
+Clipboard history and quick paste with the MyGo Native desktop.
+
+%install
+mkdir -p "%{{buildroot}}"
+cp -a "%{{_topdir}}/package/usr" "%{{buildroot}}/"
+
+%files
+/usr/bin/dezirclip-mygo
+/usr/lib/{PRODUCT}
+/usr/share/applications/{PRODUCT}.desktop
+/usr/share/icons/hicolor/*/apps/dezirclip-mygo.png
+""", encoding='utf-8')
+    run(['rpmbuild', '-bb', '--define', f'_topdir {work}', str(spec)])
+    rpm, = (work / 'RPMS' / cpu).glob('*.rpm')
+    shutil.copyfile(rpm, out / f'{PRODUCT}-{base}-{release}.{cpu}.rpm')
+
+    size = sum((f.stat().st_size + 1023) // 1024 for f in tree.rglob('*') if f.is_file())
+    control = tree / 'DEBIAN'
+    control.mkdir(mode=0o755)
+    (control / 'control').write_text(f"""Package: dezir-clip-my-go
+Version: {deb_version(version)}
+Architecture: {arch}
+Installed-Size: {size}
+Maintainer: DezirClip contributors <qiyuanhuakai@users.noreply.github.com>
+Section: utils
+Priority: optional
+Homepage: https://github.com/qiyuanhuakai/dezirclip
+Depends: libgtk-4-1 (>= 4.14), libgstreamer1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good,
+ libx11-6, libxi6, libxrandr2, libxtst6, libdbus-1-3, xdg-utils
+Recommends: pkexec | policykit-1
+Description: DezirClip clipboard manager
+ Clipboard history and quick paste with the MyGo Native desktop.
+""", encoding='utf-8')
+    deb = out / f'{PRODUCT}_{version}_{arch}.deb'
+    run(['dpkg-deb', '--root-owner-group', '-Zzstd', '-z3', '--build', tree, deb])
+    run(['bash', ROOT / 'scripts/compat/build-appimage.sh', 'mygo', deb, out], cwd=ROOT)
 
 
 def verify_linux(work, stage_dir, out, version, revision):
@@ -173,7 +196,7 @@ def main():
         stage_dir.mkdir()
         stage(stage_dir, args.target, args.sidecars, args.native, version, args.revision)
         if args.target.startswith('linux-'):
-            linux_bundle(work, stage_dir, output, version, pnpm, args.target)
+            linux_bundle(work, stage_dir, output, version, args.target)
             image, = output.glob('*.AppImage')
             run(['node', ROOT / 'scripts/appimage-update.mjs', args.tag, image], cwd=ROOT)
             if args.smoke:

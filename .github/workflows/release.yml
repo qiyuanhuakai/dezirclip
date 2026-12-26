@@ -281,9 +281,9 @@ jobs:
           workspaces: . -> target
           shared-key: release-thin-lto-${{ runner.os == 'Linux' && 'jammy-' || '' }}${{ matrix.name }}
 
-      - name: Install zsync for standard AppImage updates
+      - name: Install RPM and standard AppImage update tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zsync
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zsync rpm
 
       - name: Cache Linux packaging tools
         if: runner.os == 'Linux'
