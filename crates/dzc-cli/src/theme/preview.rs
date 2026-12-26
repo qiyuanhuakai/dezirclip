@@ -3,6 +3,7 @@ use std::{path::PathBuf, process::Command};
 
 #[derive(clap::Args)]
 pub(super) struct Options {
+    /// Local theme file or archive. Use the dzc included in the matching desktop build.
     path: PathBuf,
     /// Export PNGs to a new folder instead of opening a window.
     #[arg(short, long)]
@@ -13,10 +14,13 @@ pub(super) struct Options {
     /// Defaults to light interactively and both for export.
     #[arg(long,value_parser=["both","light","dark"])]
     mode: Option<String>,
+    /// Logical preview width in DIP, from 320 to 1600.
     #[arg(long,default_value_t=640,value_parser=clap::value_parser!(u32).range(320..=1600))]
     width: u32,
+    /// Logical preview height in DIP, from 320 to 1200.
     #[arg(long,default_value_t=680,value_parser=clap::value_parser!(u32).range(320..=1200))]
     height: u32,
+    /// Display scale from 0.75 to 2.
     #[arg(long, default_value_t = 1.)]
     scale: f32,
     /// Language of the sample data and controls, independent of the active profile.
@@ -28,10 +32,13 @@ pub(super) struct Options {
     /// Freeze the animation clock, in milliseconds from the start.
     #[arg(long,value_parser=clap::value_parser!(u32).range(0..=60000))]
     time_ms: Option<u32>,
+    /// Show compact history rows.
     #[arg(long)]
     compact: bool,
+    /// Show the theme fallback when blur is unavailable.
     #[arg(long)]
     no_blur: bool,
+    /// Show the reduced motion state.
     #[arg(long)]
     reduce_motion: bool,
     /// Reload when the file changes. Invalid edits leave the last good frame on screen.

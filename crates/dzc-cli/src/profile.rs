@@ -15,17 +15,26 @@ pub(super) struct ProfileArgs {
 enum Command {
     /// List active and ambiguous installed locations and retained snapshots.
     List {
+        /// Inspect this profile directory instead of the active location.
         #[arg(long)]
         directory: Option<PathBuf>,
     },
     /// Choose a listed installed directory when both editions have data.
     #[cfg(not(target_os = "macos"))]
-    Choose { directory: PathBuf },
+    Choose {
+        /// Installed data folder from profile list. Close other clients before choosing.
+        directory: PathBuf,
+    },
     /// Check all files of an upgrade snapshot without replacing anything.
-    Verify { snapshot: PathBuf },
+    Verify {
+        /// Snapshot directory containing recovery.json.
+        snapshot: PathBuf,
+    },
     /// Restore a checked recovery copy into a new, unused directory.
     Recover {
+        /// Snapshot directory containing recovery.json.
         snapshot: PathBuf,
+        /// New, unused profile directory. This command leaves the active directory unchanged.
         #[arg(long)]
         output: PathBuf,
     },

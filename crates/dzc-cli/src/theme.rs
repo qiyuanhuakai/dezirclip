@@ -26,8 +26,10 @@ enum Target {
 enum ThemeCommand {
     /// Start from one of the eight native skins, iris or minimal.
     Init {
+        /// Choose minimal, iris, retro, mica, acrylic, liquid-glass, macos, scifi, cove or folio.
         #[arg(long, default_value = "cove")]
         template: String,
+        /// New theme JSON file or, with --directory, a new project folder.
         #[arg(short, long)]
         output: PathBuf,
         /// Generate a new project folder. Iris includes local artwork and a responsive layout.
@@ -45,9 +47,12 @@ enum ThemeCommand {
     },
     /// Write a new normalized file or a V2 compatibility copy. Preserves the original.
     Compile {
+        /// V2 or V3 input without external assets. For V1 use migrate.
         path: PathBuf,
+        /// V2 keeps the portable recipe and drops Native layers, material and layout.
         #[arg(long, value_enum, default_value = "v3")]
         target: Target,
+        /// New theme JSON file.
         #[arg(short, long)]
         output: PathBuf,
         /// Use a separate ID to install both versions.
@@ -56,11 +61,15 @@ enum ThemeCommand {
     },
     /// Report V1/V2 changes first. Writing needs --output, --material and a new --id.
     Migrate {
+        /// Original V1 or V2 theme. Omit the output to inspect changes first.
         path: PathBuf,
+        /// Window material to use in the new V3 theme.
         #[arg(long,value_parser=["opaque","blur","mica","acrylic","liquid-glass"])]
         material: Option<String>,
+        /// New theme ID distinct from the original. Use lowercase letters, digits or hyphens.
         #[arg(long)]
         id: Option<String>,
+        /// New V3 file. Keep the source for rollback.
         #[arg(short, long)]
         output: Option<PathBuf>,
         #[arg(long)]
@@ -68,7 +77,9 @@ enum ThemeCommand {
     },
     /// Produce a validated .dzctheme or .dezirotheme from a local author directory.
     Pack {
+        /// Source folder containing theme.json and optional local artwork and layout.
         directory: PathBuf,
+        /// New .dzctheme (app) or .dezirotheme (portable) file, outside the project folder.
         #[arg(short, long)]
         output: PathBuf,
         /// Acknowledge losing app layout when producing a portable archive.
@@ -82,15 +93,22 @@ enum ThemeCommand {
     ResetLayout,
     /// Install via the current Host, without selecting the theme.
     #[cfg(not(target_os = "macos"))]
-    Import { path: PathBuf },
+    Import {
+        /// File to add to the theme library of the running desktop.
+        path: PathBuf,
+    },
     /// Copy the original installed file or explicitly request a compatibility copy.
     #[cfg(not(target_os = "macos"))]
     Export {
+        /// ID of the installed theme, without the custom: prefix.
         id: String,
+        /// New destination file. Match the original format when exporting unchanged.
         #[arg(short, long)]
         output: PathBuf,
+        /// Convert to a single-file copy. Omit to keep the complete original.
         #[arg(long, value_enum)]
         target: Option<Target>,
+        /// Theme ID for the converted copy.
         #[arg(long, requires = "target")]
         new_id: Option<String>,
     },
