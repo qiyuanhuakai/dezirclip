@@ -199,7 +199,7 @@ func run() error {
 		})
 		controlsReady = len(desktop.registered[mainShortcutSetting]) > 0
 		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { desktop.close() })
-		return arg != "--minimized" && (arg != "" || !mygo.App.WasOpenedAtLogin() || desktop.settings["app.silent_start"] == "false")
+		return arg != "--minimized" && (arg != "" || !mygo.App.WasOpenedAtLogin() || !silentStartEnabled(desktop.settings))
 	})
 	if desktop != nil && desktop.pendingUpdate != nil {
 		if err != nil {

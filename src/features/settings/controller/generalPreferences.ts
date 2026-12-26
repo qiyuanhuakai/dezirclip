@@ -1,3 +1,9 @@
+import { silentStartSetting } from "../../../shared/protocol/settings";
+
+export function readSilentStart(settings?: Readonly<Record<string, string>>) {
+    return (settings?.[silentStartSetting.key] ?? silentStartSetting.seedDefault) === "true";
+}
+
 const laneFor = {
     autoStart: "login",
     hideTrayIcon: "tray",

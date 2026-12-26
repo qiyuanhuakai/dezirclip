@@ -1102,6 +1102,7 @@ try {
   const restartAsAdmin = page.getByText("Restart as Admin", { exact: true });
   await general.click({ timeout: 5000 });
   await silentStart.waitFor({ state: "attached", timeout: 5000 });
+  assert.equal(await silentStart.isChecked(), false, "Silent Start must default to off on X11");
   assert.equal(await restartAsAdmin.count(), 0, "X11 must not expose the Windows elevation action");
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
   const pasteScheme = page.getByRole("button", { name: "Paste Scheme", exact: true });
@@ -1341,6 +1342,7 @@ try {
   await page.getByRole("button", { name: "General Settings", exact: true }).click({ timeout: 5000 });
   await queueStatus.waitFor({ state: "hidden", timeout: 5000 });
   await silentStart.waitFor({ state: "attached", timeout: 5000 });
+  assert.equal(await silentStart.isChecked(), false, "Silent Start must default to off on Windows");
   const settingsHelp = page.locator(".setting-help-button:visible").first();
   await settingsHelp.waitFor();
   const footerLink = page.locator(".settings-footer-link").first();

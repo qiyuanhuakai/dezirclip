@@ -1,5 +1,6 @@
 import { fontMainSetting, fontMonoSetting, persistentLimitEnabledSetting, persistentLimitSetting } from "../protocol/settings";
 import type { EmojiTab } from "../../features/emoji/types";
+import { readSilentStart } from "../../features/settings/controller/generalPreferences";
 import { useEffect, useRef } from "react";
 import { invoke } from "../lib/desktopInvoke";
 import type { MutableRefObject } from "react";
@@ -146,7 +147,7 @@ export const useSettingsPostInit = ({
     );
     setRichTextSnapshotCacheLimit(snapshotCacheLimit);
     setRichTextSnapshotCacheLimitInModule(snapshotCacheLimit);
-    setSilentStart(settings["app.silent_start"] !== "false");
+    setSilentStart(readSilentStart(settings));
     setFollowMouse(settings["app.follow_mouse"] !== "false");
     setShowAppBorder(settings["app.show_app_border"] !== "false");
     setDeleteAfterPaste(settings["app.delete_after_paste"] === "true");

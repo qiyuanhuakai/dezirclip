@@ -84,6 +84,18 @@ pub const PERSISTENT_LIMIT: Setting = Setting {
     seed_default: Some("500"),
 };
 
+pub const SILENT_START_KEY: &str = "app.silent_start";
+pub const SILENT_START: Setting = Setting {
+    key: SILENT_START_KEY,
+    group: "viewPreferences",
+    kind: "boolean",
+    values: &[],
+    option_label_keys: &[],
+    label_key: "silent_start",
+    requires_restart: false,
+    seed_default: Some("false"),
+};
+
 pub const ARROW_KEY_SELECTION_KEY: &str = "app.arrow_key_selection";
 pub const ARROW_KEY_SELECTION: Setting = Setting {
     key: ARROW_KEY_SELECTION_KEY,

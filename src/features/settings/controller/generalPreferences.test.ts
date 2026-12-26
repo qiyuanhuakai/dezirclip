@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGeneralPreferences } from "./generalPreferences";
+import { createGeneralPreferences, readSilentStart } from "./generalPreferences";
 
 const togglePorts = () => ({
     isCurrent: () => true,
@@ -9,6 +9,13 @@ const togglePorts = () => ({
 });
 
 describe("general preferences", () => {
+    it("starts visibly unless the profile explicitly enables Silent Start", () => {
+        expect(readSilentStart()).toBe(false);
+        expect(readSilentStart({})).toBe(false);
+        expect(readSilentStart({ "app.silent_start": "false" })).toBe(false);
+        expect(readSilentStart({ "app.silent_start": "true" })).toBe(true);
+    });
+
     it("publishes the OS startup state after the request instead of the proposed value", async () => {
         const preferences = createGeneralPreferences(60);
         const ports = togglePorts();

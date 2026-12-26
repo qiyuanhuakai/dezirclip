@@ -670,6 +670,7 @@ mod tests {
         use std::{collections::VecDeque, path::Path, sync::Arc};
 
         let history = HistoryService::open_desktop(Path::new(":memory:")).unwrap();
+        assert!(!history.desktop_startup_preferences().silent_start);
         let host = crate::app::ipc_host::DesktopHost::synthetic_fixture(
             history.clone(),
             Arc::new(SessionHistoryStore::new(VecDeque::new())),
@@ -677,7 +678,7 @@ mod tests {
 
         let settings_updates = [
             ("app.compact_mode", "true"), ("app.deduplicate", "false"),
-            ("app.silent_start", "false"), ("app.sound_enabled", "true"),
+            ("app.silent_start", "true"), ("app.sound_enabled", "true"),
             ("app.hide_tray_icon", "true"), ("app.edge_docking", "true"),
             ("app.follow_mouse", "false"), ("app.idle_destroy_enabled", "true"),
             ("app.idle_destroy_seconds", "3600"),
@@ -692,6 +693,7 @@ mod tests {
             assert_eq!(settings[key], value, "{key}");
         }
         assert_eq!(settings["app.move_to_top_after_paste"], "false");
+        assert!(history.desktop_startup_preferences().silent_start);
     }
 
     #[tokio::test]

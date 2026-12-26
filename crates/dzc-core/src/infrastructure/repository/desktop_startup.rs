@@ -1,7 +1,7 @@
 use super::clipboard_repo::SqliteClipboardRepository;
 use super::settings_repo::SqliteSettingsRepository;
 use crate::api::{CoreError, CoreResult, DesktopStartupPreferences};
-use dzc_protocol::settings::{ARROW_KEY_SELECTION, CAPTURE_FILES_KEY};
+use dzc_protocol::settings::{ARROW_KEY_SELECTION, CAPTURE_FILES_KEY, SILENT_START};
 
 impl SqliteClipboardRepository {
     pub(crate) fn desktop_settings_repository(&self) -> SqliteSettingsRepository {
@@ -25,7 +25,7 @@ impl SqliteClipboardRepository {
             capture_files: boolean(CAPTURE_FILES_KEY, true),
             capture_rich_text: boolean("app.capture_rich_text", false),
             deduplicate: boolean("app.deduplicate", true),
-            silent_start: boolean("app.silent_start", true),
+            silent_start: boolean(SILENT_START.key, SILENT_START.seed_default == Some("true")),
             delete_after_paste: boolean("app.delete_after_paste", false),
             privacy_protection: boolean("app.privacy_protection", true),
             privacy_kinds: value(

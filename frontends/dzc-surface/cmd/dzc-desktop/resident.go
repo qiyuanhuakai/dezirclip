@@ -1107,8 +1107,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				commands.Close()
 			}
 		})
-		silent := startupSettings != nil && startupSettings["app.silent_start"] != "false"
-		showOnLaunch := !minimized && (!silent || platform.NativeWayland())
+		showOnLaunch := !minimized && (!silentStartEnabled(startupSettings) || platform.NativeWayland())
 		if activation != "" {
 			present(activation)
 		} else if showOnLaunch || !reachable() {

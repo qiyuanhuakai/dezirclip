@@ -62,6 +62,14 @@ export const persistentLimitSetting = {
     "maximum": 99999,
     "group": "capturePreferences"
 } as const;
+export const silentStartSetting = {
+    "key": "app.silent_start",
+    "kind": "boolean",
+    "labelKey": "silent_start",
+    "requiresRestart": false,
+    "seedDefault": "false",
+    "group": "viewPreferences"
+} as const;
 export const arrowKeySelectionSetting = {
     "key": "app.arrow_key_selection",
     "kind": "boolean",

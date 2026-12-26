@@ -83,6 +83,20 @@ mod tests {
     }
 
     #[test]
+    fn silent_start_is_opt_in_for_service_and_desktop_profiles() {
+        let history = HistoryService::open(std::path::Path::new(":memory:")).unwrap();
+        assert_eq!(history.desktop_setting("app.silent_start").unwrap(), None);
+        assert!(!history.desktop_startup_preferences().silent_start);
+        let epoch = history.runtime_snapshot(0).unwrap().privacy_epoch;
+        history.update_view_setting("app.silent_start", "true", epoch).unwrap();
+        assert!(history.desktop_startup_preferences().silent_start);
+        assert_eq!(history.desktop_preferences().unwrap()["app.silent_start"], "true");
+        history.reset_application_preferences(epoch).unwrap();
+        assert!(!history.desktop_startup_preferences().silent_start);
+        assert_eq!(history.desktop_setting("app.silent_start").unwrap().as_deref(), Some("false"));
+    }
+
+    #[test]
     fn desktop_startup_keeps_gui_initialization_and_saved_preferences() {
         let path =
             std::env::temp_dir().join(format!("dezirclip-startup-{}.db", uuid::Uuid::new_v4()));
@@ -93,6 +107,7 @@ mod tests {
             assert!(!initial.persistent);
             assert!(!initial.capture_files);
             assert!(!initial.arrow_key_selection);
+            assert!(!initial.silent_start);
             assert_eq!(initial.privacy_session_hotkey, "");
             assert_eq!(initial.window_size, None);
             assert_eq!(initial.main_hotkey, DEFAULT_MAIN_HOTKEY);
@@ -104,6 +119,7 @@ mod tests {
                 ("app.paste_method", "auto"),
                 ("app.capture_files", "false"),
                 ("app.arrow_key_selection", "false"),
+                ("app.silent_start", "false"),
                 ("app.persistent_limit_enabled", "true"),
                 ("app.persistent_limit", "500"),
                 ("app.font_main", ""),
@@ -115,9 +131,12 @@ mod tests {
             assert!(!seeded.contains_key("app.update_auto_check"));
             assert!(!seeded.contains_key("app.quick_paste_layout"));
             history.set_desktop_setting("app.font_main", "Example Font").unwrap();
+            history.set_desktop_setting("app.silent_start", "true").unwrap();
             assert_eq!(shared.desktop_preferences().unwrap()["app.font_main"], "Example Font");
             assert_eq!(shared.desktop_setting("missing").unwrap(), None);
             let table = crate::database::init_db(path.to_str().unwrap()).unwrap();
+            assert!(history.desktop_startup_preferences().silent_start);
+            assert_eq!(shared.desktop_preferences().unwrap()["app.silent_start"], "true");
             assert_eq!(
                 table
                     .pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))

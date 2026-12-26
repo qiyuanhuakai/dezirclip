@@ -46,6 +46,15 @@ func (n *nativeMain) displayedToggle(key string, initial bool) bool {
 	return n.displayedSetting(key, strconv.FormatBool(initial)) == "true"
 }
 
+// A profile created by the Service may not have any desktop defaults stored.
+func silentStartEnabled(settings map[string]string) bool {
+	value, present := settings[protocol.SettingSilentStart]
+	if !present {
+		return protocol.SettingSilentStartSeedDefault
+	}
+	return value == "true"
+}
+
 func preferenceScope(state protocol.RuntimeState) preferences.Scope {
 	return preferences.Scope{Host: state.ServiceInstanceId, Epoch: state.PrivacyEpoch}
 }
@@ -246,7 +255,7 @@ func (n *nativeMain) preferenceVisible(key string) bool {
 		return n.historyHeaderVisible() || n.settingsPaneVisible("general")
 	case "app.show_scroll_top_button":
 		return !n.historyCovered() || n.settingsPaneVisible("general")
-	case "app.hide_tray_icon", "app.follow_mouse", "app.silent_start",
+	case "app.hide_tray_icon", "app.follow_mouse", protocol.SettingSilentStart,
 		"app.idle_destroy_enabled", "app.sound_enabled", "app.edge_docking",
 		protocol.SettingArrowKeySelection, "app.preview_keyboard_enabled", mainShortcutSetting, winv.Setting:
 		return n.settingsPaneVisible("general")

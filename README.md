@@ -111,7 +111,7 @@ If you see **Sign-in needed**, save your work and sign out of GNOME, then sign b
 
 ## Everyday use
 
-1. Open DezirClip and copy as usual. The app records clipboard changes while running.
+1. Open DezirClip and copy as usual. New profiles show the main window by default. Upgrades preserve your **Silent Start** setting.
 2. Open history from the tray or press `Ctrl+Alt+V` on Windows and Linux, or `⌘⇧V` on macOS. Search for an entry, pin it, or add a tag.
 3. Press `Alt+C` (`⌥C` on macOS) for Quick Paste. Use the arrow keys to select, `Enter` to confirm, and `Esc` to dismiss. Change the shortcut or switch to the double-ring layout in Settings.
 4. Use Settings to change themes, configure privacy rules, or export a backup. History stays on your computer. Export a backup and import it on another computer to move your data.

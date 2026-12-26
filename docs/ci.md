@@ -166,7 +166,7 @@ Windows 和 Linux 每个目标用一次 Cargo 构建产出 Tauri、桌面配套 
 
 从 v0.3.1 开始，x86_64 和 aarch64 在各自架构的 Ubuntu 22.04 容器中链接 Tauri、`dzc` 和 `dzc-service`。MyGo 以 CGO 关闭的方式构建。打包时只从 Ubuntu Noble 的签名源码索引取 GTK 4、GLib、Wayland 及构建依赖，在 Jammy 上重编译。MyGo 从同版本 DEB 提取程序和资源，复用 Tauri 取得的 Type 2 runtime，单独部署 GTK 4。图形库通过包内相对路径加载。DEB、RPM 和 Arch 仍按各发行版解析系统依赖。
 
-构建容器不接收签名密钥。宿主机签名后，桌面构建任务在上传前用[独立 Jammy 环境](../scripts/compat/appimage-jammy.Dockerfile)断网运行[两个成品](../scripts/compat/test-appimages.sh)。检查整个包的 GLIBC 和 GLIBCXX 符号版本及 MyGo 的库搜索路径，再用全新配置启动，通过 `Ctrl+Alt+V` 唤出 X11 主窗口，核对进程实际映射的 GTK 和 GLib。后续 Ubuntu 24.04 验收另行检查合成历史渲染和包管理器操作。
+构建容器不接收签名密钥。宿主机签名后，桌面构建任务在上传前用[独立 Jammy 环境](../scripts/compat/appimage-jammy.Dockerfile)断网运行[两个成品](../scripts/compat/test-appimages.sh)。检查整个包的 GLIBC 和 GLIBCXX 符号版本及 MyGo 的库搜索路径。每个 AppImage 都使用独立的全新配置，无参数启动，要求 30 秒内自行显示 X11 主窗口，不发送快捷键。随后核对进程实际映射的 GTK 和 GLib。后续 Ubuntu 24.04 验收另行检查合成历史渲染和包管理器操作。
 
 ### 当前发布资产集合
 

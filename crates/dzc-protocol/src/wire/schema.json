@@ -6463,7 +6463,6 @@
             "app.rich_text_snapshot_preview",
             "app.rich_text_snapshot_cache_limit",
             "app.preview_keyboard_enabled",
-            "app.silent_start",
             "app.hide_tray_icon",
             "app.edge_docking",
             "app.follow_mouse",
@@ -6489,6 +6488,7 @@
             "app.update_auto_check",
             "app.update_channel",
             "app.quick_paste_layout",
+            "app.silent_start",
             "app.arrow_key_selection",
             "app.font_main",
             "app.font_mono"

@@ -8,6 +8,19 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 )
 
+func TestSilentStartRequiresAnExplicitPreference(t *testing.T) {
+	for _, settings := range []map[string]string{nil, {}, {"app.silent_start": "false"}, {"app.silent_start": "true"}} {
+		want := settings["app.silent_start"] == "true"
+		if silentStartEnabled(settings) != want {
+			t.Fatalf("unexpected launch policy for %v", settings)
+		}
+		n := &nativeMain{preferences: settings}
+		if n.displayedToggle(protocol.SettingSilentStart, protocol.SettingSilentStartSeedDefault) != want {
+			t.Fatalf("Silent Start switch disagrees with launch policy for %v", settings)
+		}
+	}
+}
+
 type resetEventFixture func(protocol.SubscribeParams, *protocol.EventsResult) error
 
 func (f resetEventFixture) Call(_ context.Context, method protocol.Method, params any, schema string, output any) error {

@@ -7,6 +7,7 @@ import { DEFAULT_RICH_TEXT_SNAPSHOT_CACHE } from "../../../shared/lib/richTextSn
 import type { AppState } from "../types";
 import { createCollapsedSettingsGroups } from "../../settings/utils/settingsLayout";
 import { readMainControlSettings } from "../../settings/controller/mainControlSettings";
+import { readSilentStart } from "../../settings/controller/generalPreferences";
 import { privacyProtectionEnabled } from "../../settings/controller/privacyProtectionSettings";
 
 export const useAppState = (): AppState => {
@@ -56,7 +57,7 @@ export const useAppState = (): AppState => {
   const [richTextSnapshotCacheLimit, setRichTextSnapshotCacheLimit] = useState(
     DEFAULT_RICH_TEXT_SNAPSHOT_CACHE
   );
-  const [silentStart, setSilentStart] = useState(true);
+  const [silentStart, setSilentStart] = useState(readSilentStart);
   const [theme, setTheme] = useState("mica");
   const [colorMode, setColorMode] = useState("system");
   const [showAppBorder, setShowAppBorder] = useState(true);

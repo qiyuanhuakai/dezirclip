@@ -58,6 +58,13 @@
   ],
   "viewPreferences": [
     {
+      "key": "app.silent_start",
+      "kind": "boolean",
+      "labelKey": "silent_start",
+      "requiresRestart": false,
+      "seedDefault": "false"
+    },
+    {
       "key": "app.arrow_key_selection",
       "kind": "boolean",
       "labelKey": "arrow_key_selection",

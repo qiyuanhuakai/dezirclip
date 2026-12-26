@@ -116,6 +116,24 @@ func PersistentLimitSetting() Setting {
 	}
 }
 
+const SettingSilentStart = "app.silent_start"
+const SettingSilentStartLabel = "silent_start"
+const SettingSilentStartSeedDefault = false
+
+func SilentStartSetting() Setting {
+	seed := "false"
+	return Setting{
+		Key:             SettingSilentStart,
+		Group:           "viewPreferences",
+		Kind:            "boolean",
+		Values:          nil,
+		OptionLabelKeys: nil,
+		LabelKey:        SettingSilentStartLabel,
+		RequiresRestart: false,
+		SeedDefault:     &seed,
+	}
+}
+
 const SettingArrowKeySelection = "app.arrow_key_selection"
 const SettingArrowKeySelectionLabel = "arrow_key_selection"
 const SettingArrowKeySelectionSeedDefault = false
