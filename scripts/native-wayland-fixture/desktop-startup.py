@@ -2368,7 +2368,7 @@ def check_profile_migration(executable):
                 raise RuntimeError(f"{executable} did not activate {labels}")
 
         def select_directory(title):
-            confirmation = f"move the data to {destination}"
+            confirmation = f"move the data to {destination}?"
             def mapped():
                 window = compositor_window(title)
                 chooser = tree.chooser(title, window)
@@ -2387,9 +2387,37 @@ def check_profile_migration(executable):
             observe(resident, focused, f"{executable} directory selector did not gain focus")
             keyboard_env = {**env, "WAYLAND_DEBUG": ""}
 
+            # GTK can temporarily show the whole path with its untyped
+            # suffix still selected. Do not press End during completion,
+            # or the remaining keystrokes can create an extra subfolder.
+            stable_from = None
+            input_start = trace.stat().st_size
+            typed = re.compile(rb'\.set_surrounding_text\("([^"]*)", (\d+), (\d+)\)')
+
             def entered_destination():
-                text = tree.location(chooser)
-                return text and Path(text) == destination
+                nonlocal stable_from
+                # Some GTK versions omit FOCUSED from the chooser entry.
+                # The active Wayland input context reports both ends of the
+                # selection as byte offsets. A completed suffix on its own
+                # must never count as the user having typed the whole path.
+                with trace.open("rb") as stream:
+                    stream.seek(input_start)
+                    updates = typed.findall(stream.read())
+                if updates:
+                    value, cursor, anchor = updates[-1]
+                    raw = os.fsencode(destination)
+                    complete = (value in (raw, raw + b"/") and int(cursor) >= len(raw)
+                                and int(anchor) >= len(raw))
+                else:
+                    text = tree.location(chooser)
+                    complete = text and Path(text) == destination
+                if not complete:
+                    stable_from = None
+                    return False
+                now = time.monotonic()
+                if stable_from is None:
+                    stable_from = now
+                return now - stable_from >= .65
 
             # Keep one keyboard and keymap throughout text entry. Replacing
             # it between Ctrl+L and typing can move GTK focus back to Files.
@@ -2455,7 +2483,7 @@ def check_profile_migration(executable):
             click("Cancel", "CANCEL")
             click("Change", "CHANGE", include_offscreen=True)
             select_directory("Change Data Path")
-            observe(resident, lambda: tree.find(f"move the data to {destination}"),
+            observe(resident, lambda: tree.find(f"move the data to {destination}?"),
                  f"{executable} did not confirm the selected directory")
             redirect = source / "datapath.txt"
             assert not redirect.exists() and not (destination / "clipboard.db").exists()

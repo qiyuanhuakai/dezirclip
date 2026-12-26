@@ -1938,7 +1938,7 @@ def check_theme_preview(desktop, home):
     try:
         observe('image-blur')
         package.write_bytes(b'{broken')
-        observe('保留上一次预览')
+        observe('Showing last good preview')
         observe('image-blur')
         package.write_bytes((home/'other.json').read_bytes())
         observe('minimal')
