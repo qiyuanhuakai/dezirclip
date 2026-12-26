@@ -1,6 +1,6 @@
 """SQLite connections for disposable tests and synthetic render benchmarks only.
 
-Schemas 19–24 need a pure visibility UDF on every fixture writer. Schemas 20–24
+Schemas 19–25 need a pure visibility UDF on every fixture writer. Schemas 20–25
 require SQLite >= 3.50.4, persistent FTS5 secure-delete, and connection-level
 secure_delete. These trusted synthetic fixtures do not validate the product's
 pinned SQLite engine or safely accept untrusted/corrupt database input.
@@ -108,7 +108,7 @@ def search_visible(tags, content, preview, html_content, ocr_text):
 def require_secure_delete_runtime():
     """Reject unsupported engines; only trusted disposable fixture data is accepted."""
     if sqlite3.sqlite_version_info < (3, 50, 4):
-        raise RuntimeError("Schemas 20–24 synthetic fixtures require SQLite >= 3.50.4; found " + sqlite3.sqlite_version)
+        raise RuntimeError("Schemas 20–25 synthetic fixtures require SQLite >= 3.50.4; found " + sqlite3.sqlite_version)
 
 
 def connect_fixture_database(*args, **kwargs):
@@ -117,8 +117,8 @@ def connect_fixture_database(*args, **kwargs):
         connection.create_function("dc_search_visible", 5, search_visible, deterministic=True)
         schema = connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'").fetchone()
         version = connection.execute("SELECT COALESCE(MAX(version),0) FROM schema_migrations").fetchone()[0] if schema else 0
-        if version > 24:
-            raise RuntimeError("Synthetic fixture schema is newer than supported schema 24")
+        if version > 25:
+            raise RuntimeError("Synthetic fixture schema is newer than supported schema 25")
         if version >= 20:
             require_secure_delete_runtime()
             option = connection.execute("SELECT v FROM clipboard_fts_config WHERE k='secure-delete'").fetchone()
@@ -149,6 +149,10 @@ def connect_fixture_database(*args, **kwargs):
             provenance = {row[1] for row in connection.execute("PRAGMA table_info(privacy_rule_entries)")}
             if columns != {"id", "encrypted_rule", "created_at_ms"} or provenance != {"rule_id", "entry_id"}:
                 raise RuntimeError("Schema 24 fixture requires encrypted privacy rules and exact-exception provenance")
+        if version >= 25:
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(theme_sources)")}
+            if columns != {"theme_id", "sha256", "source"}:
+                raise RuntimeError("Schema 25 fixture requires the original theme store")
     except Exception:
         connection.close()
         raise

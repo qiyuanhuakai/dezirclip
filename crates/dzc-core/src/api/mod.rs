@@ -22,6 +22,10 @@ pub use privacy_session::{NativeReadLease,CaptureTicket, PrivacyError, PrivacyRe
     PrivacySessionService, PrivacySessionStatus, RuntimeSnapshot, PrivacyAccessIntent,
     PrivacyReadPermit, SensitiveAccess, ManualPersistenceIntent};
 
+pub use crate::infrastructure::repository::profile_upgrade::{
+    inspect_profile, profile_needs_upgrade, recover_profile_copy, recovery_copies, verify_recovery, ProfileSummary, RecoveryInfo,
+};
+
 /// Storage compatibility version maintained by the authoritative migration code.
 pub const DATABASE_SCHEMA_VERSION: i32 = crate::infrastructure::repository::migrations::SUPPORTED_SCHEMA_VERSION;
 pub use crate::infrastructure::data_paths::cli_database_path as resolve_database_path;

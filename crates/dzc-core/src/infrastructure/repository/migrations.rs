@@ -4,7 +4,14 @@ use rusqlite::{params, Connection, Result};
 /// The value `PRAGMA auto_vacuum` reports for the mode `init_db` asks for.
 const AUTO_VACUUM_FULL: i32 = 1;
 
-pub const SUPPORTED_SCHEMA_VERSION: i32 = 24;
+pub const SUPPORTED_SCHEMA_VERSION: i32 = 25;
+
+// Keep large originals out of the settings catalog and all normal window opens.
+pub(super) const THEME_SOURCES: &str = "CREATE TABLE IF NOT EXISTS theme_sources(
+    theme_id TEXT PRIMARY KEY NOT NULL,
+    sha256 TEXT NOT NULL CHECK(length(sha256)=64),
+    source BLOB NOT NULL CHECK(typeof(source)='blob' AND length(source) BETWEEN 1 AND 8388608)
+);";
 
 #[cfg(test)]
 pub(crate) fn remove_runtime_state_fixture(conn: &Connection) {
@@ -509,9 +516,9 @@ mod merge_scheduling_tests {
     fn schema_after_twenty_one_is_rejected_without_changing_history_or_fts() {
         let mut conn = historical(20);
         run_migrations(&mut conn).unwrap();
-        conn.execute("INSERT INTO schema_migrations(version) VALUES(25)", []).unwrap();
+        conn.execute("INSERT INTO schema_migrations(version) VALUES(26)", []).unwrap();
         let before = snapshot(&conn, false, true);
-        assert!(run_migrations(&mut conn).unwrap_err().to_string().contains("newer than supported 24"));
+        assert!(run_migrations(&mut conn).unwrap_err().to_string().contains("newer than supported 25"));
         assert!(configure_privacy_writer(&conn).is_err());
         assert_eq!(snapshot(&conn, false, true), before);
     }
@@ -595,6 +602,9 @@ fn apply_schema_migrations(conn: &Connection) -> Result<()> {
         [],
         |row| row.get(0),
     )?;
+
+    let recovery = super::profile_upgrade::before_migration(conn, current_version)
+        .map_err(rusqlite::Error::InvalidParameterName)?;
 
     // Migration 1: Initial Baseline
     if current_version < 1 {
@@ -1173,6 +1183,13 @@ fn apply_schema_migrations(conn: &Connection) -> Result<()> {
             CREATE TRIGGER privacy_rule_update AFTER UPDATE ON privacy_rules BEGIN UPDATE privacy_runtime_state SET privacy_epoch=privacy_epoch+1 WHERE singleton=1; END;
             CREATE TRIGGER privacy_rule_delete AFTER DELETE ON privacy_rules BEGIN DELETE FROM privacy_rule_entries WHERE rule_id=old.id; UPDATE privacy_runtime_state SET privacy_epoch=privacy_epoch+1 WHERE singleton=1; END;")?;
         conn.execute("INSERT INTO schema_migrations(version) VALUES(24)",[])?;
+    }
+    if current_version < 25 {
+        conn.execute_batch(THEME_SOURCES)?;
+        conn.execute("INSERT INTO schema_migrations(version) VALUES(25)", [])?;
+    }
+    if let Some(checkpoint) = recovery {
+        checkpoint.confirm(conn).map_err(rusqlite::Error::InvalidParameterName)?;
     }
 
     Ok(())
@@ -2069,7 +2086,7 @@ mod feedback_migration_tests {
         let mut conn = Connection::open_in_memory().unwrap();
         run_migrations(&mut conn).unwrap();
         remove_feedback_state_fixture(&conn);
-        conn.execute("DELETE FROM schema_migrations WHERE version=24", [])
+        conn.execute("DELETE FROM schema_migrations WHERE version>=24", [])
             .unwrap();
         conn.execute_batch("CREATE TRIGGER reject_feedback_marker BEFORE INSERT ON schema_migrations WHEN new.version=24 BEGIN SELECT RAISE(ABORT,'synthetic feedback marker failure'); END;").unwrap();
         let previous: (i64, i64) = conn
@@ -2110,7 +2127,7 @@ mod feedback_migration_tests {
                 0
             ))
             .unwrap(),
-            24
+            i64::from(SUPPORTED_SCHEMA_VERSION)
         );
         let changes = conn.total_changes();
         run_migrations(&mut conn).unwrap();
@@ -2150,7 +2167,7 @@ mod feedback_migration_tests {
             std::env::temp_dir().join(format!("dzc-future-policy-{}.db", uuid::Uuid::new_v4()));
         let mut conn = Connection::open(&path).unwrap();
         run_migrations(&mut conn).unwrap();
-        conn.execute("INSERT INTO schema_migrations(version) VALUES(25)", [])
+        conn.execute("INSERT INTO schema_migrations(version) VALUES(26)", [])
             .unwrap();
         drop(conn);
         let before = std::fs::read(&path).unwrap();
@@ -2158,7 +2175,7 @@ mod feedback_migration_tests {
         assert!(run_migrations(&mut conn)
             .unwrap_err()
             .to_string()
-            .contains("newer than supported 24"));
+            .contains("newer than supported 25"));
         assert!(configure_privacy_writer(&conn).is_err());
         drop(conn);
         assert_eq!(std::fs::read(&path).unwrap(), before);

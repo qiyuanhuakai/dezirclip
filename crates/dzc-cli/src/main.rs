@@ -95,7 +95,9 @@ enum Commands {
     Tui(BrowseCliArgs),
     /// Serve bounded, read-only local history tools over MCP stdio.
     Mcp { #[arg(long)] host:bool },
-    /// Create, validate or compile a local theme without opening history or applying it.
+    /// Select an installed history or recover a verified pre-upgrade snapshot.
+    Profile(profile::ProfileArgs),
+    /// Create, validate, preview, migrate and install Native themes.
     Theme(ThemeCliArgs),
     /// Print Bash Ctrl-G integration for loading with eval.
     Bash,
@@ -174,6 +176,7 @@ struct ShellInstallArgs {
     install: Option<PathBuf>,
 }
 
+mod profile;
 mod theme;
 use theme::{ThemeCliArgs, run_theme};
 
@@ -723,6 +726,7 @@ fn run(args: Cli) -> Result<(), String> {
         Commands::Service(args) => return cli::service::run(args),
         Commands::Privacy(args) => return cli::service::privacy(args),
         Commands::Mcp {host} => return if host {cli::mcp::serve_host()}else{cli::mcp::serve(|| open_repos().map(|(repo, _)| repo))},
+        Commands::Profile(args) => return profile::run(args),
         Commands::Theme(args) => return run_theme(args),
         Commands::Bash => return cli::shell::run(cli::shell::Shell::Bash, None),
         Commands::Zsh => return cli::shell::run(cli::shell::Shell::Zsh, None),
@@ -765,6 +769,7 @@ fn run(args: Cli) -> Result<(), String> {
         | Commands::BuildInfo { .. }
         | Commands::Capabilities { .. }
         | Commands::Mcp {..}
+        | Commands::Profile(_)
         | Commands::Theme(_)
         | Commands::Bash
         | Commands::Zsh
@@ -1030,7 +1035,9 @@ fn report_pin(
 /// the other without an extra round-trip). Mirrors `setup.rs:371`
 /// where the live app builds them as siblings from the same `DbState`.
 fn open_repos() -> Result<(Arc<HistoryService>, Arc<HistoryService>), String> {
-    let history = Arc::new(HistoryService::open(&database_path()?)?);
+    let path=database_path()?;
+    dzc_host::profile_choice::prepare_upgrade(&path)?;
+    let history = Arc::new(HistoryService::open(&path)?);
     Ok((history.clone(), history))
 }
 

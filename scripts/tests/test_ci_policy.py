@@ -255,7 +255,7 @@ class AcceptanceTests(unittest.TestCase):
                 self.assertFalse(all(row[-1] for row in report), report)
 
     def test_source_acceptance_requires_built_cli_contracts_on_native_runners(self):
-        step = "Verify the built CLI identity and Schema 24 writes"
+        step = "Verify the built CLI identity and current schema writes"
         jobs = finished("source-acceptance")
         for platform, conclusion in (("linux-x86_64", "missing"), ("windows-x86_64", "skipped")):
             name = f"Native desktop ({platform})"

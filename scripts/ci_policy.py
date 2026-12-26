@@ -36,7 +36,7 @@ NATIVE_DESKTOP_STEPS = (
     "Exercise the built Service without a WebView",
     "Verify native Rust and Go protocol compatibility",
     "Verify optional local service without native capture",
-    "Verify the built CLI identity and Schema 24 writes",
+    "Verify the built CLI identity and current schema writes",
     "Verify MyGo library operations against the Rust Service",
     "Verify independent history and entry editor controllers",
 )

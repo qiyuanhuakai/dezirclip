@@ -17,5 +17,6 @@ pub(crate) mod privacy_policy;
 mod privacy_policy_tests;
 
 pub(crate) mod profile_migration;
+pub(crate) mod profile_upgrade;
 
 mod desktop_startup;

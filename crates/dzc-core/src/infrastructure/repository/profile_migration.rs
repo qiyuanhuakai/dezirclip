@@ -104,9 +104,7 @@ fn migrate_data_directory(
         let staged_db = stage.join("clipboard.db");
         source.execute("VACUUM main INTO ?1", [staged_db.to_string_lossy().as_ref()]).map_err(MigrationError::from)?;
         drop(source);
-        let updates = prepare_attachment_path_rewrites(&staged_db, old_base, new_base)?;
-        apply_attachment_path_rewrites(&staged_db, &updates)?;
-        rewrite_emoji_favorites_in_db(&staged_db, old_base, new_base)?;
+        retarget_copy(&staged_db, old_base, new_base)?;
         // Close every staging connection and consolidate its own WAL before
         // publishing the DB. The source remains untouched on every error path.
         let snapshot = Connection::open(&staged_db).map_err(MigrationError::from)?;
@@ -137,11 +135,18 @@ fn migrate_data_directory(
     result
 }
 
-fn copy_file_new(source: &std::path::Path, destination: &std::path::Path) -> std::io::Result<()> {
+pub(super) fn retarget_copy(database: &Path,old_base: &Path,new_base: &Path)->MigrationResult<()>{
+    let updates = prepare_attachment_path_rewrites(database, old_base, new_base)?;
+    apply_attachment_path_rewrites(database, &updates)?;
+    rewrite_emoji_favorites_in_db(database, old_base, new_base)?;
+    Ok(())
+}
+
+pub(super) fn copy_file_new(source: &std::path::Path, destination: &std::path::Path) -> std::io::Result<()> {
     let mut input = crate::infrastructure::local_file::open_regular_nofollow(source)?;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
@@ -344,7 +349,7 @@ impl DirectoryRewrite {
     }
 }
 
-fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+pub(super) fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
     if src.symlink_metadata()?.is_symlink() {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Data migration does not follow symbolic links"));
     }

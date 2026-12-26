@@ -20,8 +20,8 @@ PLATFORM_CASES = {
 }
 BUILT_CLI_CASES = {
     "test_build_info.CliBuildInfoTests.test_version_stays_compatible_and_build_info_never_creates_history",
-    "test_sqlite_history_fixture.SchemaTwentyFourWriterTests.test_cli_and_external_writer_keep_search_view_and_fts_consistent",
-    "test_sqlite_history_fixture.SyntheticSeederTests.test_direct_sqlite_fixture_stays_deterministic_for_legacy_and_schema24",
+    "test_sqlite_history_fixture.CurrentSchemaWriterTests.test_cli_and_external_writer_keep_search_view_and_fts_consistent",
+    "test_sqlite_history_fixture.SyntheticSeederTests.test_direct_sqlite_fixture_stays_deterministic_for_legacy_and_current_schema",
     # The image seeder's dependencies are installed with the built-CLI fixtures.
     "test_sqlite_history_fixture.SyntheticSeederTests.test_direct_sqlite_fixture_stays_deterministic_for_legacy_without_cli",
 }

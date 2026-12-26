@@ -54,10 +54,12 @@ impl Host {
                 if method == Method::DesktopThemesInspect {
                     json!(inspection)
                 } else {
-                    let theme = inspection
-                        .confirm(params["expected_sha256"].as_str())
-                        .map_err(theme_error)?;
-                    json!(self.history.import_theme(theme).map_err(theme_error)?.theme)
+                    json!(
+                        self.history
+                            .import_inspected_theme(inspection, params["expected_sha256"].as_str())
+                            .map_err(theme_error)?
+                            .theme
+                    )
                 }
             }
             Method::DesktopThemesRemove => json!(ThemeRemoved {

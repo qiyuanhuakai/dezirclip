@@ -79,6 +79,29 @@ pub fn read_bounded_regular(path: &Path, maximum: usize) -> io::Result<Vec<u8>> 
     read_regular_handle(open_readonly(path)?, maximum)
 }
 
+pub fn read_bounded_nofollow(path: &Path, maximum: usize) -> io::Result<Vec<u8>> {
+    read_regular_handle(open_regular_nofollow(path)?, maximum)
+}
+
+/// Exporters are not granted permission to replace a file that already exists.
+pub fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut output = options.open(path)?;
+    let written = output.write_all(bytes).and_then(|()| output.sync_all());
+    drop(output);
+    if written.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    written
+}
+
 pub fn ensure_regular_destination(path: &Path) -> io::Result<()> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if !metadata.is_file() => Err(io::Error::new(

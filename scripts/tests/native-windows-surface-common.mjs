@@ -51,7 +51,7 @@ export function validateBuildProof(proof, info, expected, binaryHash) {
 
 export function validateDesktopIdentity(info, expected) {
   for (const field of ['component_version', 'source_revision', 'source_state', 'build_id', 'target']) assert.equal(info[field], expected[field]);
-  assert.equal(info.component, 'desktop'); assert.equal(info.metadata_version, 1); assert.equal(info.database_schema_version, 24);
+  assert.equal(info.component, 'desktop'); assert.equal(info.metadata_version, 1); assert.equal(info.database_schema_version, 25);
   assert(['explicit_checkout', 'local_git'].includes(info.revision_origin));
   assert.deepEqual(info.protocol_version, { major: 1, minor: 0 });
   assert.deepEqual(info.linked_components.map(item => [item.component, item.version]).sort(),

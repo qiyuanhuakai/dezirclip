@@ -184,6 +184,7 @@ impl SqliteClipboardRepository {
         if state.privacy_epoch != epoch { return Err(CoreError::from("PrivacyEpochChanged".to_owned())); }
         // The Host stops native shortcut registrations before this transaction.
         // Identity and internal state are not application preferences.
+        transaction.execute("DELETE FROM theme_sources", []).map_err(database)?;
         transaction.execute("DELETE FROM settings WHERE substr(key,1,4)='app.' AND key <> 'app.anon_id'", []).map_err(database)?;
         crate::database::seed_preference_defaults(&transaction).map_err(database)?;
         super::sensitive_tags::ensure_system_tags(&transaction).map_err(database)?;

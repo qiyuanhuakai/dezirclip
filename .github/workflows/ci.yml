@@ -714,7 +714,7 @@ jobs:
           report = Path(os.environ["RUNNER_TEMP"]) / "local-clients.json"
           subprocess.run(["python", "scripts/test-local-clients.py", "--cli", str(binary), "--report", str(report)], check=True)
 
-      - name: Install Schema 24 fixture dependencies
+      - name: Install current schema fixture dependencies
         if: matrix.can_test
         shell: python
         run: |
@@ -724,7 +724,7 @@ jobs:
           ]
           subprocess.run([*installer, "Pillow==13.0.0", "psutil==7.2.2"], check=True)
 
-      - name: Verify the built CLI identity and Schema 24 writes
+      - name: Verify the built CLI identity and current schema writes
         if: matrix.can_test
         run: python -B -m scripts.ci_contracts cli --binary target/debug/${{ runner.os == 'Windows' && 'dzc.exe' || 'dzc' }}
 

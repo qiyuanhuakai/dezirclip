@@ -19,9 +19,37 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 )
 
+type ProfileCandidate struct {
+	Directory string
+	Summary   *struct{ Records int64 }
+}
+
+// ProfileChoices is returned before either database is upgraded or any
+// capture service is launched. A UI may ask the user and retry opening.
+type ProfileChoices struct{ Candidates []ProfileCandidate }
+
+func (*ProfileChoices) Error() string { return "multiple installed histories need a choice" }
+
+func (p *ProfileChoices) Choose(ctx context.Context, index int) error {
+	if len(p.Candidates) != 2 || index < 0 || index >= len(p.Candidates) || p.Candidates[index].Summary == nil || !filepath.IsAbs(p.Candidates[index].Directory) {
+		return ErrProtocol
+	}
+	cmd, err := bundledCLI(ctx, "profile", "choose", p.Candidates[index].Directory, "--json")
+	if err != nil {
+		return err
+	}
+	var stderr desktopStderr
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return stderr.exitError(err)
+	}
+	return nil
+}
+
 type desktopEndpoint struct {
-	bundledGrant string // inherited private pipe only, never serialized
-	Database     string `json:"database"`
+	Choices      []ProfileCandidate `json:"profile_choices,omitempty"`
+	bundledGrant string             // inherited private pipe only, never serialized
+	Database     string             `json:"database"`
 	Address      string
 	ControlPath  string `json:"control_path"`
 	PID          uint32
@@ -163,7 +191,12 @@ func (b *desktopStderr) exitError(err error) error {
 // profiles, redirected storage and current-session naming follow Rust exactly.
 // On first launch the desktop can opt in to starting its sibling Service.
 func OpenDesktop(ctx context.Context, version string, startIfMissing bool) (*Client, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	timeout := 30 * time.Second
+	// A first launch may include a verified copy of a large 0.3.x profile.
+	if startIfMissing {
+		timeout = 10 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	args := []string{"service", "desktop-endpoint"}
 	if startIfMissing {
@@ -193,6 +226,17 @@ func OpenDesktop(ctx context.Context, version string, startIfMissing bool) (*Cli
 	var endpoint desktopEndpoint
 	if err := json.Unmarshal(raw, &endpoint); err != nil {
 		return nil, ErrProtocol
+	}
+	if len(endpoint.Choices) != 0 {
+		if !startIfMissing || len(endpoint.Choices) != 2 || endpoint.PID != 0 {
+			return nil, ErrProtocol
+		}
+		for _, c := range endpoint.Choices {
+			if !filepath.IsAbs(c.Directory) || (c.Summary != nil && c.Summary.Records < 0) {
+				return nil, ErrProtocol
+			}
+		}
+		return nil, &ProfileChoices{Candidates: endpoint.Choices}
 	}
 	return endpoint.connect(ctx, version)
 }

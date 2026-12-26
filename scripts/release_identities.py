@@ -74,7 +74,7 @@ def validate_info(info, role, target, revision, *, version):
     require(info['target'] == TARGETS[target] and info['source_state'] == 'verified_checkout'
             and info['revision_origin'] in ('explicit_checkout', 'local_git'), 'BuildInfo target/provenance differs')
     require(type(info['metadata_version']) is int and info['metadata_version'] == 1
-            and type(info['database_schema_version']) is int and info['database_schema_version'] == 24, 'BuildInfo schema differs')
+            and type(info['database_schema_version']) is int and info['database_schema_version'] == 25, 'BuildInfo schema differs')
     require(info['protocol_version'] == {'major': 1, 'minor': 0}
             and all(type(v) is int for v in info['protocol_version'].values()), 'BuildInfo protocol differs')
     names = ['dzc-core', 'dzc-platform', 'dzc-protocol', 'dzc-host'] + (['dzc-service'] if role == 'service' else [])

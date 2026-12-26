@@ -27,7 +27,7 @@ VERSION = release_version(identity.ROOT)
 
 def info(role,target):
     names=['dzc-core','dzc-platform','dzc-protocol','dzc-host']+(['dzc-service'] if role=='service' else [])
-    return {'metadata_version':1,'component':role,'component_version':VERSION,'build_id':VERSION+'@'+REVISION,'source_revision':REVISION,'source_state':'verified_checkout','revision_origin':'explicit_checkout','target':identity.TARGETS[target],'protocol_version':{'major':1,'minor':0},'database_schema_version':24,'linked_components':[{'component':name,'version':VERSION} for name in names]}
+    return {'metadata_version':1,'component':role,'component_version':VERSION,'build_id':VERSION+'@'+REVISION,'source_revision':REVISION,'source_state':'verified_checkout','revision_origin':'explicit_checkout','target':identity.TARGETS[target],'protocol_version':{'major':1,'minor':0},'database_schema_version':25,'linked_components':[{'component':name,'version':VERSION} for name in names]}
 
 def evaluate(machine,audit,number):
     accumulator=0;pc=0;program=guard.instructions(machine)

@@ -154,6 +154,9 @@ func (h *History) sendEmojiOwned(ctx context.Context, params protocol.WindowEmoj
 }
 
 func runSupervised() error {
+	if len(os.Args) == 2 && os.Args[1] == "--profile-choice" {
+		return showProfileChoice()
+	}
 	if len(os.Args) == 2 && os.Args[1] == profileRelaunchArg {
 		if !acceptProfileRelaunch(os.Stdin) {
 			return nil
@@ -187,7 +190,10 @@ func runSupervised() error {
 	}
 	ctx := context.Background()
 	bootStarted := time.Now()
-	actions, err := client.OpenDesktop(ctx, buildinfo.Version, !mainWindow && elevatedInstance == "")
+	actions, canceled, err := openProfile(ctx, buildinfo.Version, !mainWindow && elevatedInstance == "")
+	if canceled {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("open desktop Host: %w", err)
 	}

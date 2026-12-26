@@ -6,8 +6,8 @@ import { validateCiContext, validateBuildProof, validateDesktopIdentity, verifyP
 import { settingWriteArgs } from './native-windows-surface-common.mjs';
 
 const source = 'a'.repeat(40);
-const expected = { component_version: '0.2.0-alpha.5', source_revision: source, source_state: 'verified_checkout',
-  build_id: '0.2.0-alpha.5@' + source, target: 'x86_64-pc-windows-msvc', toolkit_patch_id: MYGO_TOOLKIT.id };
+const expected = { component_version: '0.4.0-rc.1', source_revision: source, source_state: 'verified_checkout',
+  build_id: '0.4.0-rc.1@' + source, target: 'x86_64-pc-windows-msvc', toolkit_patch_id: MYGO_TOOLKIT.id };
 const info = { ...expected, component: 'surface', protocol_version: { major: 1, minor: 0 },
   mygo_version: MYGO_TOOLKIT.version, mygo_source_revision: MYGO_TOOLKIT.source_revision };
 const proof = { schema_version: 1, kind: 'surface-build', identity_verification: 'executed_native_build_info',
@@ -74,7 +74,7 @@ test('presented status alone never substitutes for real native process, window a
 });
 
 test('Desktop identity keeps its actual Rust role, Host inventory and source constraints', () => {
-  const desktop = { ...expected, component: 'desktop', metadata_version: 1, database_schema_version: 24,
+  const desktop = { ...expected, component: 'desktop', metadata_version: 1, database_schema_version: 25,
     revision_origin: 'explicit_checkout', protocol_version: { major: 1, minor: 0 },
     linked_components: ['dzc-core', 'dzc-platform', 'dzc-protocol', 'dzc-host'].map(component => ({ component, version: expected.component_version })) };
   assert.doesNotThrow(() => validateDesktopIdentity(desktop, expected));

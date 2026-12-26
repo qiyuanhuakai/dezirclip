@@ -1,14 +1,23 @@
 use super::{CoreError, CoreResult, HistoryService};
-use crate::domain::theme::{ThemePackage, MAX_THEME_BYTES};
+use crate::domain::theme::{archive, ThemePackage};
 use std::path::Path;
 
 #[derive(Debug, serde::Serialize)]
 pub struct ThemeInspection {
-    pub theme: ThemePackage,
-    pub sha256: String,
+    theme: ThemePackage,
+    sha256: String,
+    #[serde(skip)]
+    original: Vec<u8>,
 }
 
 impl ThemeInspection {
+    pub fn theme(&self) -> &ThemePackage {
+        &self.theme
+    }
+    pub fn sha256(&self) -> &str {
+        &self.sha256
+    }
+
     pub fn confirm(self, expected_sha256: Option<&str>) -> CoreResult<ThemePackage> {
         if expected_sha256.is_some_and(|expected| expected != self.sha256) {
             return Err(CoreError::validation("theme file changed after preview"));
@@ -63,8 +72,27 @@ impl HistoryService {
     }
 
     pub fn import_theme(&self, theme: ThemePackage) -> CoreResult<ThemeImportOutcome> {
+        self.install_theme(theme, None)
+    }
+
+    pub fn import_inspected_theme(
+        &self,
+        inspection: ThemeInspection,
+        expected: Option<&str>,
+    ) -> CoreResult<ThemeImportOutcome> {
+        if expected.is_some_and(|sha| sha != inspection.sha256) {
+            return Err(CoreError::validation("theme file changed after preview"));
+        }
+        self.install_theme(inspection.theme, Some(&inspection.original))
+    }
+
+    fn install_theme(
+        &self,
+        theme: ThemePackage,
+        source: Option<&[u8]>,
+    ) -> CoreResult<ThemeImportOutcome> {
         let id = theme.id.clone();
-        let themes = self.repository.import_theme(theme)?;
+        let themes = self.repository.import_theme(theme, source)?;
         let theme = themes
             .iter()
             .find(|theme| theme.id == id)
@@ -74,19 +102,20 @@ impl HistoryService {
     }
 
     pub fn inspect_theme_file(path: &Path) -> CoreResult<ThemeInspection> {
-        use sha2::{Digest, Sha256};
-        let bytes = crate::filesystem::read_bounded_regular(path, MAX_THEME_BYTES)
+        let bytes = crate::filesystem::read_bounded_nofollow(path, archive::MAX_ARCHIVE)
             .map_err(|error| CoreError::validation(error.to_string()))?;
         let theme = ThemePackage::parse(&bytes).map_err(CoreError::validation)?;
         Ok(ThemeInspection {
             theme,
-            sha256: format!("{:x}", Sha256::digest(&bytes)),
+            sha256: archive::digest(&bytes),
+            original: bytes,
         })
     }
 
     pub fn import_theme_file(&self, path: &Path) -> CoreResult<ThemePackage> {
         let inspection = Self::inspect_theme_file(path)?;
-        self.import_theme(inspection.theme).map(|outcome| outcome.theme)
+        self.import_inspected_theme(inspection, None)
+            .map(|outcome| outcome.theme)
     }
 
     pub fn remove_theme_with_outcome(&self, id: &str) -> CoreResult<ThemeRemovalOutcome> {
@@ -102,12 +131,28 @@ impl HistoryService {
             .map(|outcome| outcome.active_reset)
     }
 
+    pub fn theme_chunk(&self, id: &str, digest: &str, offset: usize) -> CoreResult<Vec<u8>> {
+        self.repository
+            .theme_chunk(id, digest, offset, 128 * 1024)
+            .map_err(CoreError::from)
+    }
+
     pub fn export_theme_file(&self, id: &str, path: &Path) -> CoreResult<()> {
-        let bytes = self.custom_theme(id)?.export_bytes()?;
+        self.export_theme_source(id, path).map(|_| ())
+    }
+
+    /// True when the exact source is available. Older catalogs retain only normalized data.
+    pub fn export_theme_source(&self, id: &str, path: &Path) -> CoreResult<bool> {
         self.ensure_export_destination(path)?;
-        crate::filesystem::ensure_regular_destination(path)
+        let (theme, source) = self.repository.theme_source(id)?;
+        let original = source.is_some();
+        let bytes = match source {
+            Some(bytes) => bytes,
+            None => theme.export_bytes()?,
+        };
+        crate::filesystem::write_new(path, &bytes)
             .map_err(|error| CoreError::validation(error.to_string()))?;
-        crate::infrastructure::attachments::write_backup(path, &bytes).map_err(CoreError::from)
+        Ok(original)
     }
 }
 
@@ -160,8 +205,8 @@ mod tests {
         assert_eq!(first.themes, vec![first.theme.clone()]);
         assert_eq!(second.themes, vec![first.theme, second.theme]);
 
-        let path = std::env::temp_dir()
-            .join(format!("dzc-theme-api-{}.json", uuid::Uuid::new_v4()));
+        let path =
+            std::env::temp_dir().join(format!("dzc-theme-api-{}.json", uuid::Uuid::new_v4()));
         std::fs::write(&path, serde_json::to_vec(&sample("file")).unwrap()).unwrap();
         let imported = history.import_theme_file(&path);
         std::fs::remove_file(&path).unwrap();
@@ -187,7 +232,10 @@ mod tests {
         invalid.css = ".x{background:url(https://example.invalid/image.png)}".into();
         assert!(history.import_theme(invalid).is_err());
         assert!(history.remove_theme_with_outcome("missing").is_err());
-        assert_eq!(history.custom_themes().unwrap(), vec![first, second.clone()]);
+        assert_eq!(
+            history.custom_themes().unwrap(),
+            vec![first, second.clone()]
+        );
         assert_eq!(
             history
                 .desktop_preferences()
@@ -225,7 +273,9 @@ mod tests {
                 let _ = std::fs::remove_file(&self.0);
             }
         }
-        let file = ThemeFile(std::env::temp_dir().join(format!("dzc-theme-{}.json", uuid::Uuid::new_v4())));
+        let file = ThemeFile(
+            std::env::temp_dir().join(format!("dzc-theme-{}.json", uuid::Uuid::new_v4())),
+        );
         let path = &file.0;
         let history = HistoryService::open(Path::new(":memory:")).unwrap();
         let mut original = sample("source");
@@ -238,13 +288,81 @@ mod tests {
         assert!(history.custom_themes().unwrap().is_empty());
 
         std::fs::write(path, sample("changed").export_bytes().unwrap()).unwrap();
-        assert!(HistoryService::inspect_theme_file(path).unwrap().confirm(Some(&digest)).is_err());
+        assert!(HistoryService::inspect_theme_file(path)
+            .unwrap()
+            .confirm(Some(&digest))
+            .is_err());
         assert!(history.custom_themes().unwrap().is_empty());
         std::fs::write(path, &bytes).unwrap();
-        let theme = HistoryService::inspect_theme_file(path).unwrap().confirm(Some(&digest)).unwrap();
+        let theme = HistoryService::inspect_theme_file(path)
+            .unwrap()
+            .confirm(Some(&digest))
+            .unwrap();
         history.import_theme(theme).unwrap();
         assert_eq!(std::fs::read(path).unwrap(), bytes);
         assert_eq!(history.custom_themes().unwrap(), vec![original]);
+    }
+
+    #[test]
+    fn originals_survive_restart_and_failed_installs_and_share_the_removal_transaction() {
+        struct Fixture(std::path::PathBuf);
+        impl Drop for Fixture {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir =
+            Fixture(std::env::temp_dir().join(format!("dzc-originals-{}", uuid::Uuid::new_v4())));
+        std::fs::create_dir(&dir.0).unwrap();
+        let db = dir.0.join("clipboard.db");
+        let mut css = vec![0xef, 0xbb, 0xbf];
+        css.extend(sample("source").export_bytes().unwrap());
+        css.extend(b"\n\n   ");
+        for bytes in [
+            css,
+            archive::pack(archive::iris_project(), archive::PORTABLE, true).unwrap(),
+            archive::pack(archive::iris_project(), archive::APPLICATION, false).unwrap(),
+        ] {
+            let path = dir.0.join("test.theme");
+            std::fs::write(&path, &bytes).unwrap();
+            let service = HistoryService::open(&db).unwrap();
+            let digest = archive::digest(&bytes);
+            let inspection = HistoryService::inspect_theme_file(&path).unwrap();
+            assert!(service
+                .import_inspected_theme(inspection, Some("stale"))
+                .is_err());
+            assert!(service.custom_themes().unwrap().is_empty());
+            let imported = service.import_theme_file(&path).unwrap();
+            assert!(service.import_theme_file(&path).is_err());
+            let id = &imported.id;
+            let foreign = archive::digest(b"earlier incarnation");
+            assert!(service.theme_chunk(id, &foreign, 0).is_err());
+            assert!(service.theme_chunk(id, &digest, bytes.len()).is_err());
+            assert_eq!(service.theme_chunk(id, &digest, 0).unwrap(), bytes);
+            drop(service);
+            let service = HistoryService::open(&db).unwrap();
+            std::fs::remove_file(&path).unwrap();
+            assert!(service.export_theme_source(id, &path).unwrap());
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+            assert!(service.export_theme_source(id, &path).is_err());
+            assert_eq!(service.custom_theme(id).unwrap(), imported);
+            let guard = rusqlite::Connection::open(&db).unwrap();
+            guard.execute_batch("CREATE TRIGGER reject_theme_delete BEFORE DELETE ON theme_sources BEGIN SELECT RAISE(ABORT,'stop'); END;").unwrap();
+            assert!(service.remove_theme(id).is_err());
+            assert_eq!(service.custom_theme(id).unwrap(), imported);
+            guard
+                .execute_batch("DROP TRIGGER reject_theme_delete")
+                .unwrap();
+            service.remove_theme(id).unwrap();
+            assert!(service.theme_chunk(id, &digest, 0).is_err());
+            guard.execute_batch("CREATE TRIGGER interrupt_catalog BEFORE UPDATE ON settings BEGIN SELECT RAISE(ABORT,'stop'); END;").unwrap();
+            assert!(service.import_theme_file(&path).is_err());
+            assert!(service.theme_chunk(id, &digest, 0).is_err());
+            assert!(service.custom_themes().unwrap().is_empty());
+            guard
+                .execute_batch("DROP TRIGGER interrupt_catalog")
+                .unwrap();
+        }
     }
 
     #[test]

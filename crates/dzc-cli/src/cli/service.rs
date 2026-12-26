@@ -83,6 +83,14 @@ pub fn run(args: ServiceArgs) -> Result<(),String> {
                 controller::recover_profile(&directory, &previous_directory, &from_instance, no_capture).await.map_err(|e| e.to_string())
             }
             ServiceCommand::DesktopEndpoint { start_if_missing } => {
+                if start_if_missing {
+                    let choices=dzc_host::profile_choice::candidates()?;
+                    if !choices.is_empty() {
+                        println!("{}",serde_json::json!({"profile_choices":choices}));
+                        return Ok(());
+                    }
+                    dzc_host::profile_choice::prepare_upgrade(&database)?;
+                }
                 let descriptor = controller::desktop_endpoint(&database, start_if_missing).await.map_err(|error| error.to_string())?;
                 println!("{}", descriptor);
                 Ok(())

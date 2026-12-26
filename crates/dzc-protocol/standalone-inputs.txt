@@ -3,6 +3,8 @@ Cargo.lock
 crates
 packaging/icons
 design/themes
+design/contract
+design/iris
 integrations/shell
 integrations/gnome-shell/dezirclip@qiyuanhuakai.github.io
 protocol/fixtures/messages.json

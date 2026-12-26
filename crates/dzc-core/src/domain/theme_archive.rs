@@ -438,31 +438,33 @@ fn write_members(files: &Files) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
+/// Self-contained author project also shipped by the standalone CLI.
+pub fn iris_project() -> BTreeMap<String, Vec<u8>> {
+    Files::from([
+        (
+            "theme.json".into(),
+            include_bytes!("../../../../design/iris/theme.json").to_vec(),
+        ),
+        (
+            "layout.json".into(),
+            include_bytes!("../../../../design/iris/layout.json").to_vec(),
+        ),
+        (
+            "assets/iris.svg".into(),
+            include_bytes!("../../../../design/iris/assets/iris.svg").to_vec(),
+        ),
+        (
+            "assets/grain.png".into(),
+            include_bytes!("../../../../design/iris/assets/grain.png").to_vec(),
+        ),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
+    use super::iris_project as iris;
     use super::*;
     use serde_json::json;
-
-    pub(crate) fn iris() -> Files {
-        Files::from([
-            (
-                "theme.json".into(),
-                include_bytes!("../../../../design/iris/theme.json").to_vec(),
-            ),
-            (
-                "layout.json".into(),
-                include_bytes!("../../../../design/iris/layout.json").to_vec(),
-            ),
-            (
-                "assets/iris.svg".into(),
-                include_bytes!("../../../../design/iris/assets/iris.svg").to_vec(),
-            ),
-            (
-                "assets/grain.png".into(),
-                include_bytes!("../../../../design/iris/assets/grain.png").to_vec(),
-            ),
-        ])
-    }
 
     #[test]
     fn all_standalone_templates_validate_in_both_modes() {
