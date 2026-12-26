@@ -2901,6 +2901,9 @@ with open(sys.argv[1], 'r+') as document:
                 runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_actions'](
                     desktop, home, globals(), tauri='--tauri-history-actions-performance' in sys.argv[3:],
                     activate_window='--history-actions-activate-window' in sys.argv[3:])
+            elif '--native-quick' in sys.argv[3:]:
+                runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_quick'](
+                    desktop, home, globals())
             elif '--hover-preview-performance' in sys.argv[3:]:
                 runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_hover_preview'](
                     desktop, home, globals())

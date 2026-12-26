@@ -303,35 +303,11 @@ def measure(desktop, home, fixture, *, tauri=False, startup_only=False):
     print('history_performance ' + json.dumps(result, separators=(',', ':')), flush=True)
 
 
-def measure_hover_preview(desktop, home, fixture):
+def hover_probes(fixture, desktop):
     import gi
     gi.require_version('Atspi', '2.0')
     gi.require_version('Gdk', '3.0')
     from gi.repository import Atspi, Gdk, GdkX11
-    from PIL import Image
-
-    cli = desktop.with_name('dzc')
-    source = home / 'hover-preview.png'
-    with Image.new('RGB', (1600, 1000), (255, 0, 255)) as image:
-        image.paste((0, 255, 0), (800, 0, 1600, 1000))
-        image.save(source)
-    subprocess.run([cli, 'add', '@' + str(source), '--type', 'image'],
-                   stdout=subprocess.DEVNULL, check=True, timeout=10)
-    with sqlite3.connect(home / 'data/clipboard.db') as db:
-        db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", [
-            ('app.language', 'en'), ('app.theme', 'macos'), ('app.color_mode', 'light'),
-            ('app.compact_mode', 'false'), ('app.idle_destroy_enabled', 'false'),
-            ('app.update_auto_check', 'false'), ('app.edge_docking', 'false'),
-            ('app.hotkey', 'Ctrl+Shift+F8'), ('app.preview_opacity', '100'),
-        ])
-    report = {
-        'schema_version': 1, 'scope': 'native-x11-hover-image-preview',
-        'renderer': binary_identity(desktop, ['--build-info']),
-        'cli': binary_identity(cli, ['build-info', '--json']),
-        'service': binary_identity(desktop.with_name('dzc-service'), ['--build-info']),
-        'fixture_sha256': binary_identity(source)['sha256'], 'poll_ms': POLL_SECONDS * 1000,
-        'hidden_wait_ms': 120, 'samples': [],
-    }
     screen = Gdk.Screen.get_default()
     display = screen.get_display()
     pointer = display.get_default_seat().get_pointer()
@@ -349,8 +325,16 @@ def measure_hover_preview(desktop, home, fixture):
 
     def preview_window():
         windows = subprocess.check_output(['xwininfo', '-root', '-tree'], text=True)
-        return next((int(line.strip().split()[0], 16) for line in windows.splitlines()
-                     if '"DezirClip 悬浮预览"' in line), None)
+        # With some GTK4 versions XGetWMName returns the process name
+        # for the override-redirect preview. Never accept the 1x1 GTK
+        # helper or an unmapped previous preview. Check its pixels below.
+        for line in windows.splitlines():
+            if '"DezirClip 悬浮预览"' not in line and not re.search(r'"dzc-desktop":.*\s\d{3,}x\d{3,}[+-]', line):
+                continue
+            xid = int(line.strip().split()[0], 16)
+            if mapped(xid):
+                return xid
+        return None
 
     def mapped(xid):
         return xid and 'Map State: IsViewable' in subprocess.run(
@@ -377,6 +361,235 @@ def measure_hover_preview(desktop, home, fixture):
                     colors[1] += 1
         return min(colors) >= 12
 
+    return move, card_bounds, preview_window, mapped, frame_contains_image
+
+
+def prepare_quick(desktop, home):
+    """Build just one private corpus with the frozen old CLI before timing."""
+    from PIL import Image
+    cli = desktop.with_name('dzc')
+
+    def command(*args):
+        subprocess.run([cli, *args], check=True, stdout=subprocess.DEVNULL, timeout=20)
+
+    def marker(index):
+        return f'R8Entry{index:04d} Shared prefix {index % 13}' + (' r8find' if index == 337 else '')
+
+    rows = [dict(id=10000+i, content=marker(i), content_type='text', created_at=1700000000000+i,
+                 updated_at=1700000000000+i, is_pinned=False, tags=['Work'] if i % 7 == 0 else [])
+            for i in range(1, 1000)]
+    backup = home/'seed.json'
+    backup.write_text(json.dumps(dict(version='dezirclip-export-v2', exported_at=1700000000999, entries=rows)))
+    command('import', backup, '--mode', 'merge')
+    with sqlite3.connect(home/'data/clipboard.db') as db:
+        db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', [
+            ('app.language', 'en'), ('app.theme', 'macos'), ('app.color_mode', 'light'),
+            ('app.show_search_box', 'true'), ('app.compact_mode', 'false'), ('app.silent_start', 'false'),
+            ('app.idle_destroy_enabled', 'false'), ('app.persistent_limit_enabled', 'false'),
+            ('app.update_auto_check', 'false'), ('app.edge_docking', 'false'), ('app.persistent', 'true'),
+            ('app.hotkey', 'Ctrl+Shift+F8'), ('app.preview_opacity', '100'),
+            ('app.window_width', '528'), ('app.window_height', '760')])
+    for i in range(20):
+        path = home/'data'/f'source-{i:02}.png'
+        with Image.new('RGB', (1600, 1000), (255, 0, 255) if i == 19 else (30+i, 70+i, 160)) as picture:
+            if i == 19:
+                picture.paste((0, 255, 0), (800, 0, 1600, 1000))
+            else:
+                picture.paste((230, 100, 40+i), (i * 60, 160, i * 60 + 310, 850))
+            picture.save(path)
+        command('add', '@'+str(path), '--type', 'image')
+    command('add', marker(1000))
+    with sqlite3.connect(home/'data/clipboard.db') as db:
+        counts = dict(db.execute('select content_type,count(*) from clipboard_history group by content_type'))
+        assert counts == {'text': 1000, 'image': 20}, counts
+        assert db.execute('select count(*) from entry_tags').fetchone()[0] > 100
+        db.execute('pragma wal_checkpoint(truncate)')
+
+
+def quick_memory(desktop):
+    processes = 0
+    for proc in Path('/proc').glob('[0-9]*'):
+        try:
+            if (proc/'exe').resolve(strict=True) == desktop and b'--main-window' in (proc/'cmdline').read_bytes().split(b'\0'):
+                processes += 1
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+    assert processes == 1, f'expected one retained renderer, found {processes}'
+    try:
+        stats = dict(line.split() for line in Path('/sys/fs/cgroup/memory.stat').read_text().splitlines())
+        anon = round(int(stats['anon']) / (1 << 20), 2)
+    except (OSError, KeyError):
+        anon = None
+    return {'anon': anon, 'renderers': processes}
+
+
+def measure_quick(desktop, home, fixture):
+    import gi
+    gi.require_version('Atspi', '2.0')
+    gi.require_version('Gdk', '3.0')
+    from gi.repository import Atspi, Gdk, GLib
+
+    cli = desktop.with_name('dzc')
+    report = {'package': json.loads(subprocess.check_output([desktop, '--build-info'], timeout=6))['component_version'],
+              'cycles': [], 'memory': [], 'poll_ms': 1000 * POLL_SECONDS,
+              'corpus': hashlib.sha256((home/'data/clipboard.db').read_bytes()).hexdigest()}
+    move, _, preview_window, mapped, frame_contains_image = hover_probes(fixture, desktop)
+
+    def elapsed(start):
+        return round((time.monotonic() - start) * 1000, 2)
+
+    def toggle():
+        fixture['send_x11_shortcut'](Atspi, Gdk, (Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_F8))
+
+    def screen(main, *, hit=False, image=False):
+        if not mapped(main):
+            return
+        nodes = list(fixture['mygo_nodes'](Atspi, desktop))
+        field, rows, thumbnails = None, set(), []
+        for item, name, interfaces, text in nodes:
+            if 'Component' not in interfaces:
+                continue
+            if ('Text' in interfaces and name.rstrip('.…') == 'Search clipboard') or (image and name == 'Clipboard image thumbnail'):
+                try:
+                    b = fixture['x11_control_rect'](Atspi, item, main)
+                except GLib.Error:
+                    return
+                if b.width > 0 and b.height > 0 and b.y > 0:
+                    if image and name == 'Clipboard image thumbnail':
+                        thumbnails.append(b)
+                    else:
+                        field = b
+            elif match := ENTRY.search(name) or ENTRY.search(text):
+                if int(match[1]) not in (337, 1000):
+                    continue
+                try:
+                    rect = fixture['x11_control_rect'](Atspi, item, main)
+                except GLib.Error:
+                    return
+                if rect.width > 0 and rect.height > 0 and 0 <= rect.y < 900 and 0 <= rect.x < 1280:
+                    rows.add(int(match[1]))
+        if hit:
+            return 337 in rows and 1000 not in rows
+        if not field or 1000 not in rows:
+            return
+        if image:
+            return min(thumbnails, key=lambda b: b.y) if thumbnails else None
+        return field
+
+    move(2, 2)
+    subprocess.run([cli, 'service', 'start', '--no-capture', '--json'],
+                   check=True, timeout=20, stdout=subprocess.DEVNULL)
+    with fixture['observed_service_cleanup'](cli):
+        process = subprocess.Popen([desktop, '--show'], stdout=subprocess.DEVNULL)
+        try:
+            def main_window():
+                assert process.poll() is None, 'resident exited'
+                return fixture['visible_main_window'](process.pid, desktop)
+            main = observe(main_window, 'initial history', timeout=15)
+            observe(lambda: screen(main, image=True), 'fixture and initial image')
+            toggle()
+            observe(lambda: not mapped(main), 'initial hide')
+            for turn in range(6):
+                t = time.monotonic()
+                toggle()
+                field = observe(lambda: screen(main), 'editable first page')
+                sample = {'open': elapsed(t)}
+                # GTK 4.6 exposes Text but not EditableText. Exercise actual
+                # X11 focus and key events on both releases.
+                with closing(X11Input()) as keys:
+                    keys.click(field.x + field.width // 2, field.y + field.height // 2)
+                    observe(lambda: fixture['active_x11_window']() == main, 'search focus')
+                    t = time.monotonic()
+                    for key in 'r8find':
+                        keys.key(ord(key))
+                observe(lambda: screen(main, hit=True), 'unique result')
+                sample['search'] = elapsed(t)
+                fixture['send_x11_shortcut'](Atspi, Gdk, (Gdk.KEY_Control_L, Gdk.KEY_a))
+                fixture['send_x11_shortcut'](Atspi, Gdk, (Gdk.KEY_BackSpace,))
+                rect = observe(lambda: screen(main, image=True), 'image row after clearing query')
+                assert not mapped(preview_window()), 'stale preview'
+                t = time.monotonic()
+                move(rect.x + rect.width // 2, rect.y + rect.height // 2)
+                xid = observe(lambda: (x := preview_window()) and mapped(x) and x, 'hover preview')
+                observe(lambda: frame_contains_image(xid), 'two-color preview')
+                sample['image'] = elapsed(t)
+                if turn:
+                    report['cycles'].append(sample)
+                move(2, 2)
+                toggle()
+                observe(lambda: not mapped(main) and not mapped(xid), 'history and preview hidden')
+                if not turn:
+                    time.sleep(10)
+                report['memory'].append(quick_memory(desktop))
+            time.sleep(10)
+            report['memory'].append(quick_memory(desktop))
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=15)
+    print('native_quick ' + json.dumps(report, separators=(',', ':')), flush=True)
+
+
+def quick_report(first, second):
+    import statistics
+    versions = [next(json.loads(line.removeprefix('native_quick ')) for line in path.read_text().splitlines()
+                     if line.startswith('native_quick ')) for path in (first, second)]
+    assert versions[0]['corpus'] == versions[1]['corpus']
+    assert all(len(v['cycles']) == 5 and len(v['memory']) == 7 for v in versions)
+    print(f"| Metric | {versions[0]['package']} | {versions[1]['package']} | Delta | Five correct cycles each |")
+    print('| ---- | ----: | ----: | ----: | ---- |')
+    for k in ['open', 'search', 'image', 'anon']:
+        note = ''
+        if k == 'anon':
+            values = [v['memory'][-1]['anon'] for v in versions]
+            if any(s['anon'] is None for v in versions for s in v['memory']):
+                print('| Idle anon MiB | unmeasured | unmeasured | — | missing cgroup v2 counter |')
+                continue
+            name = 'Idle anon MiB'
+            note = 'growth ' + ' / '.join(f"{v['memory'][-1]['anon'] - v['memory'][0]['anon']:+.2f}" for v in versions)
+            if all(x['anon'] < y['anon'] for x, y in zip(versions[1]['memory'][1:5], versions[1]['memory'][2:6])):
+                note += ', review sustained growth'
+        else:
+            samples = [[row[k] for row in v['cycles']] for v in versions]
+            values = list(map(statistics.median, samples))
+            name = k.capitalize() + ' median ms'
+            note = 'slowest ' + ' / '.join(f'{max(s):.2f}' for s in samples)
+        diff = values[1]-values[0]
+        if diff > max(16 if k == 'anon' else 20, values[0]*.1):
+            note += ', above review threshold'
+        print(f'| {name} | {values[0]:.2f} | {values[1]:.2f} | {diff:+.2f} | {note} |')
+
+
+def measure_hover_preview(desktop, home, fixture):
+    import gi
+    gi.require_version('Atspi', '2.0')
+    gi.require_version('Gdk', '3.0')
+    from gi.repository import Atspi, Gdk
+    from PIL import Image
+
+    cli = desktop.with_name('dzc')
+    source = home / 'hover-preview.png'
+    with Image.new('RGB', (1600, 1000), (255, 0, 255)) as image:
+        image.paste((0, 255, 0), (800, 0, 1600, 1000))
+        image.save(source)
+    subprocess.run([cli, 'add', '@' + str(source), '--type', 'image'],
+                   stdout=subprocess.DEVNULL, check=True, timeout=10)
+    with sqlite3.connect(home / 'data/clipboard.db') as db:
+        db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", [
+            ('app.language', 'en'), ('app.theme', 'macos'), ('app.color_mode', 'light'),
+            ('app.compact_mode', 'false'), ('app.idle_destroy_enabled', 'false'),
+            ('app.update_auto_check', 'false'), ('app.edge_docking', 'false'),
+            ('app.hotkey', 'Ctrl+Shift+F8'), ('app.preview_opacity', '100'),
+        ])
+    report = {
+        'schema_version': 1, 'scope': 'native-x11-hover-image-preview',
+        'renderer': binary_identity(desktop, ['--build-info']),
+        'cli': binary_identity(cli, ['build-info', '--json']),
+        'service': binary_identity(desktop.with_name('dzc-service'), ['--build-info']),
+        'fixture_sha256': binary_identity(source)['sha256'], 'poll_ms': POLL_SECONDS * 1000,
+        'hidden_wait_ms': 120, 'samples': [],
+    }
+    move, card_bounds, preview_window, mapped, frame_contains_image = hover_probes(fixture, desktop)
     move(2, 2)
     subprocess.run([cli, 'service', 'start', '--no-capture', '--json'],
                    stdout=subprocess.DEVNULL, check=True, timeout=10)
