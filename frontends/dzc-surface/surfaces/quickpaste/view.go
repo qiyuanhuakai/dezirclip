@@ -189,12 +189,17 @@ func (p *Panel) drawScene(scene panelScene) {
 	t.Inverse.A, t.InverseText.A = 255, 255
 	t.Background = style.Transparent
 	panel := func(padding, gap float32) ui.Element {
-		if !scene.ring && !solid && windowappearance.SystemGlass(p.windowFrame().Kind) {
+		if p.window != nil && !scene.ring && windowappearance.SystemGlass(p.windowFrame().Kind) {
+			// Keep the AppKit backing view in sync with history and preview,
+			// including while an accessibility preference covers it with a
+			// solid surface. Disabling that preference can reuse this window.
 			windowappearance.TintGlass(p.window, background, int(p.opacity*100))
-			return ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(padding), style.Gap(gap))
+			if !solid {
+				return ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(padding), style.Gap(gap))
+			}
 		}
 		element := picker.Panel(ui.Current(), background, padding, gap)
-		if scene.ring {
+		if scene.ring || solid {
 			return element
 		}
 		return p.windowFrame().Panel(element, p.window, p.mode, func() int {

@@ -786,7 +786,7 @@ func verifyQuickLayouts(ctx context.Context, desktop *darwinDesktop, epoch uint6
 		}
 		return nil
 	}
-	for _, layout := range []string{"list", "ring"} {
+	for _, layout := range []string{"list", "ring", "single-ring"} {
 		if err := n.library.SetSetting(ctx, nativeQuickPasteLayout.Key, layout, epoch); err != nil {
 			return fmt.Errorf("save quick layout %s: %w", layout, err)
 		}
@@ -798,11 +798,18 @@ func verifyQuickLayouts(ctx context.Context, desktop *darwinDesktop, epoch uint6
 			if window == nil || !window.IsPanel() || window.IsFocused() {
 				return false
 			}
-			if layout == "ring" {
+			if layout != "list" {
 				return !window.HasShadow() && !hasGlassMaterial(window)
 			}
 			return hasGlassMaterial(window)
 		}); err != nil {
+			mygo.RunOnMain(func() {
+				for _, w := range mygo.Windows() {
+					if w.IsPanel() && !w.IsDestroyed() {
+						fmt.Printf("quick paste probe titleMatches=%t visible=%t focused=%t shadow=%t glass=%t\n", w.Title() == "DezirClip "+n.language().trayLabels()[2], w.IsVisible(), w.IsFocused(), w.HasShadow(), hasGlassMaterial(w))
+					}
+				}
+			})
 			return err
 		}
 		if layout == "list" {
