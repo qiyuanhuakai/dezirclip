@@ -230,6 +230,24 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				})
 			}()
 		}
+		// AppImages through 0.3.3 can keep these X11 grabs until the new
+		// window is visible. Only a failed registration during that handoff
+		// warrants a second look at the current settings.
+		var retryUpdateKeys bool
+		var updateKeyTimer *time.Timer
+		registrationFailure := func(action string, err error) {
+			if updateWindowPipe != nil && !platform.NativeWayland() {
+				retryUpdateKeys = true
+				return
+			}
+			if updateKeyTimer == nil {
+				log.Printf("%s shortcut unavailable: %v", action, err)
+			}
+		}
+		releaseKeys := func() {
+			releaseResidentHotkeys(registered, searchKeys, pasteKeys, unregisterMainShortcut)
+			clearPrivacyShortcut()
+		}
 		registerPaste := func(setting, key string) error {
 			return registerMainShortcut(key, func() {
 				if !recorder.offer(key) {
@@ -253,7 +271,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 					key = ""
 				}
 				if err := changeMainHotkeys(pasteKeys[setting], key, func(key string) error { return registerPaste(setting, key) }, unregisterMainShortcut, func() error { return nil }); err != nil {
-					log.Printf("Paste shortcut unavailable: %v", err)
+					registrationFailure("Paste", err)
 				}
 			}
 		}
@@ -362,8 +380,28 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				key = "Alt+F"
 			}
 			if err := changeMainHotkeys(searchKeys, key, registerSearch, unregisterMainShortcut, func() error { return nil }); err != nil {
-				log.Printf("Search shortcut unavailable: %v", err)
+				registrationFailure("Search", err)
 			}
+		}
+		recheckUpdateKeys := func() {
+			if !retryUpdateKeys {
+				return
+			}
+			retryUpdateKeys = false
+			updateKeyTimer = time.AfterFunc(1500*time.Millisecond, func() {
+				if activationContext.Err() != nil {
+					return
+				}
+				mygo.RunOnMain(func() {
+					updateKeyTimer = nil
+					if stopping || migrating || moved || pending != nil || relaunch || activationContext.Err() != nil {
+						return
+					}
+					settings := refreshMainShortcuts(owner, registered, toggle, recorder.offer)
+					refreshSearch(settings)
+					refreshPaste(settings)
+				})
+			})
 		}
 		reportProfileFailure := func(report func(error), err error) {
 			if report != nil {
@@ -838,6 +876,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 								_, _ = updateWindowPipe.WriteString(mygoUpdateWindowMarker)
 								_ = updateWindowPipe.Close()
 								updateWindowPipe = nil
+								recheckUpdateKeys()
 							}
 							if mainVisible && !activationStarted.IsZero() {
 								desktopTiming("activation to visible", activationStarted)
@@ -1027,18 +1066,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 					// configuration. Release all old assignments before rebinding.
 					panel.ClearShortcut()
 					selector.ClearShortcuts()
-					clearKeys := func(keys map[string]bool) {
-						for key := range keys {
-							unregisterMainShortcut(key)
-						}
-						clear(keys)
-					}
-					clearKeys(registered)
-					clearKeys(searchKeys)
-					clearPrivacyShortcut()
-					for _, keys := range pasteKeys {
-						clearKeys(keys)
-					}
+					releaseKeys()
 				}
 				panel.RefreshShortcut()
 				selector.Refresh()
@@ -1091,11 +1119,11 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			}
 			_ = recorder.stop()
 			stopping = true
-			unregisterMiddleShortcut()
-			for key := range registered {
-				unregisterMainShortcut(key)
+			if updateKeyTimer != nil {
+				updateKeyTimer.Stop()
 			}
-			clearPrivacyShortcut()
+			unregisterMiddleShortcut()
+			releaseKeys()
 			if commands != nil {
 				commands.Close()
 			}

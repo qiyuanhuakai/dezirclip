@@ -102,6 +102,22 @@ func mainHotkeyClaims(raw string, keyboardOnly bool) []string {
 	return slices.DeleteFunc(bindings, func(chord string) bool { return chord == "MouseMiddle" })
 }
 
+// Release every successful keyboard claim before another instance can
+// start. The outgoing AppImage may still be waiting for its ready signal.
+func releaseResidentHotkeys(main, search map[string]bool, paste map[string]map[string]bool, unregister func(string)) {
+	clearKeys := func(keys map[string]bool) {
+		for key := range keys {
+			unregister(key)
+		}
+		clear(keys)
+	}
+	clearKeys(main)
+	clearKeys(search)
+	for _, keys := range paste {
+		clearKeys(keys)
+	}
+}
+
 // Keep old registrations until both new native claims and persistence succeed.
 func changeMainHotkeys(registered map[string]bool, raw string, register func(string) error, unregister func(string), save func() error) error {
 	wanted := make(map[string]bool)

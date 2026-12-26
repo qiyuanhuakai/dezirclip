@@ -8,6 +8,26 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestResidentReleasesSearchAndPasteBeforeUpdate(t *testing.T) {
+	main := map[string]bool{"Ctrl+Alt+V": true}
+	search := map[string]bool{"Alt+F": true, "F9": true}
+	paste := map[string]map[string]bool{
+		"app.sequential_hotkey": {"Alt+V": true},
+		"app.rich_paste_hotkey": {"Ctrl+Shift+Z": true},
+	}
+	var released []string
+	for range 2 {
+		releaseResidentHotkeys(main, search, paste, func(key string) { released = append(released, key) })
+	}
+	slices.Sort(released)
+	if !slices.Equal(released, []string{"Alt+F", "Alt+V", "Ctrl+Alt+V", "Ctrl+Shift+Z", "F9"}) {
+		t.Fatalf("unexpected shortcut releases: %v", released)
+	}
+	if len(paste) != 2 || len(main) != 0 || len(search) != 0 || len(paste["app.sequential_hotkey"])+len(paste["app.rich_paste_hotkey"]) != 0 {
+		t.Fatal("the next registration must start with empty maps for every role")
+	}
+}
+
 func TestNativeShortcutRecorderUsesResidentChordNames(t *testing.T) {
 	for _, test := range []struct {
 		key  ui.Key
