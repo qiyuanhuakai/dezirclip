@@ -174,6 +174,7 @@ impl Host {
         if !matches!(reason,"native_listener_unavailable"|"capture_ownership_unavailable"|"disabled_by_request") {return Err(WireErrorCode::InvalidRequest);}
         *self.capture_diagnostic.lock().map_err(unavailable)?=Some(reason.into());Ok(())
     }
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn monitor_availability_changed(&self, active: bool) {
         let reason = (!active).then(|| "native_listener_unavailable".to_owned());
         {
