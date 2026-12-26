@@ -34,6 +34,7 @@ func (p *Panel) drawRing(background style.Color, display string) {
 				p.scheduleRingTuck()
 			}
 		})
+	p.bindRingInput(layer)
 	size := layer.Size()
 	layer.Children(func() {
 		ui.Dynamic(func() {

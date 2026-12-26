@@ -30,7 +30,7 @@ type appearanceCache struct {
 }
 
 var appearanceSettingKeys = [...]string{
-	"app.theme", "app.color_mode", "app.custom_themes", "app.portable_themes", "app.native_themes", protocol.SettingFontMain,
+	"app.theme", "app.theme_layout", "app.color_mode", "app.custom_themes", "app.portable_themes", "app.native_themes", protocol.SettingFontMain,
 	"app.clipboard_item_font_size", "app.surface_opacity", "app.language",
 }
 

@@ -1207,7 +1207,7 @@ func TestNativePortraitSettingsRemainOpenWhenTheirBodyPublishes(t *testing.T) {
 			ui.Text(body)
 		},
 	}}
-	view := ui.NewTester(func() { n.settingsAccordion(ui.Current(), panes) }, 360, 600)
+	view := ui.NewTester(func() { n.settingsAccordion(ui.Current(), panes, false) }, 360, 600)
 	if n.settingsPaneVisible("data") || view.HasText(body) {
 		t.Fatal("the portrait data pane should start collapsed")
 	}

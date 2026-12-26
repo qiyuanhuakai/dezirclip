@@ -204,3 +204,45 @@ func compileLocalTheme(entry *protocol.DesktopThemePackage, path string, opts pa
 	}
 	return compileDesktopThemeWithOptions(entry, options)
 }
+
+// A failed preflight or stale settings ticket must not replace the live
+// resource cache. The UI thread publishes this one immutable result only
+// after the matching preference write was acknowledged.
+type stagedTheme struct {
+	entry  *protocol.DesktopThemePackage
+	active *nativeTheme
+	assets *themefile.Resources
+	digest string
+}
+
+func (s *stagedTheme) publish() {
+	installedArtwork.Lock()
+	defer installedArtwork.Unlock()
+	installedArtwork.revision++
+	installedArtwork.assets, installedArtwork.digest = s.assets, s.digest
+	installedArtwork.pending, installedArtwork.done = "", nil
+}
+
+func (s *stagedTheme) compile(ctx context.Context, owner *client.Client, state protocol.RuntimeState) error {
+	b, err := bundleFor(s.entry)
+	if err != nil {
+		return err
+	}
+	var opts paint.Options
+	if len(b.Resources) > 0 {
+		data, err := application.ReadThemePackage(ctx, owner, state, s.entry.Id, b.SHA256, b.Size)
+		if err != nil {
+			return err
+		}
+		s.assets, err = b.read(data)
+		if err != nil {
+			return err
+		}
+		s.digest, opts.Resolve = b.SHA256, s.assets.Resolve
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	s.active, err = compileDesktopThemeWithOptions(s.entry, opts)
+	return err
+}

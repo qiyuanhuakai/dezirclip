@@ -80,6 +80,7 @@ func SetCustomFrame(w *mygo.Window, custom bool) error {
 // Update keeps the current glass frame when both themes use the same material.
 func Update(w *mygo.Window, previous, frame Frame, mode string, border bool) error {
 	return apply(w, frame, mode, border, previous.WindowsBackdrop() != frame.WindowsBackdrop() ||
+		(previous.Kind == "contour") != (frame.Kind == "contour") ||
 		previous.Radius != frame.Radius || previous.Sigma != frame.Sigma)
 }
 
@@ -113,7 +114,7 @@ func apply(w *mygo.Window, frame Frame, mode string, border, materialChanged boo
 	}
 	if materialChanged {
 		bindBackdrop(w, frame)
-		if err := SetCustomFrame(w, backdrop == Blur); err != nil && build >= 22000 {
+		if err := SetCustomFrame(w, backdrop == Blur || frame.Kind == "contour"); err != nil && build >= 22000 {
 			return err
 		}
 	}

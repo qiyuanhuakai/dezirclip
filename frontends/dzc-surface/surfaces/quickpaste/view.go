@@ -105,6 +105,7 @@ func (p *Panel) syncSelection(rows *quickpaste.View) {
 func (p *Panel) ensureRing() *ringMenu {
 	if p.ring == nil {
 		p.ring = newRingMenu(&p.model, func() string { return p.word("hidden") }, p.paste)
+		p.ring.single = p.singleRing
 	}
 	return p.ring
 }
@@ -157,6 +158,10 @@ func (p *Panel) FirstResultBounds() ui.Rect {
 }
 
 func (p *Panel) drawScene(scene panelScene) {
+	if !scene.ring && p.window != nil && p.lastInput != (ringInput{}) {
+		p.lastInput = ringInput{}
+		p.window.SetInputRegion(nil)
+	}
 	tokens := theme.Select(p.mode)
 	picker := p.picker
 	if scene.appearance != nil {
@@ -174,7 +179,7 @@ func (p *Panel) drawScene(scene panelScene) {
 	t.Inverse.A, t.InverseText.A = 255, 255
 	t.Background = style.Transparent
 	panel := func(padding, gap float32) ui.Element {
-		if !scene.ring && windowappearance.SystemGlass(p.frame.Kind) {
+		if !scene.ring && windowappearance.SystemGlass(p.windowFrame().Kind) {
 			windowappearance.TintGlass(p.window, background, int(p.opacity*100))
 			return ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(padding), style.Gap(gap))
 		}
@@ -182,7 +187,7 @@ func (p *Panel) drawScene(scene panelScene) {
 		if scene.ring {
 			return element
 		}
-		return p.frame.Panel(element, p.window, p.mode, func() int {
+		return p.windowFrame().Panel(element, p.window, p.mode, func() int {
 			return int(82 + 18*p.opacity)
 		})
 	}
@@ -198,7 +203,10 @@ func (p *Panel) drawScene(scene panelScene) {
 		case scene.ring:
 			p.drawRing(patterns.PickerTint(background), scene.display)
 		default:
-			p.drawLinear(picker, tokens, panel(12, 8), scene.display)
+			surface := panel(12, 8)
+			windowappearance.BindOutline(p.window, surface, p.outline)
+			windowappearance.PadContent(surface, p.outline, 12)
+			p.drawLinear(picker, tokens, surface, scene.display)
 		}
 	})
 }

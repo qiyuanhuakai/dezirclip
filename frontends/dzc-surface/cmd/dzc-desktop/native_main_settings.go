@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -185,7 +186,10 @@ func (n *nativeMain) settingsView(c *ui.Context, surfaceOpacity *int) {
 	cardWidth := func() float32 {
 		width := viewport.Get().Width
 		available := min(width-2*horizontalInset, patterns.FormStackMaxWidth)
-		if width >= nativeSplitWidth {
+		switch n.activeLayout().At(width).SettingsMode(width, nativeSplitWidth) {
+		case "columns":
+			available = min(patterns.FormStackMaxWidth, (width-2*horizontalInset-splitGap)/2)
+		case "rail":
 			available = width - 2*horizontalInset - splitGap - n.settingsForm().RailWidth()
 		}
 		if n.preferences["app.show_app_border"] != "false" {
@@ -205,10 +209,26 @@ func (n *nativeMain) settingsView(c *ui.Context, surfaceOpacity *int) {
 		{patterns.FormSection{ID: "tools", Label: n.text("tools_settings")}, func() { n.toolsSettings(c) }},
 		{patterns.FormSection{ID: "about", Label: n.text("about_settings")}, func() { n.aboutSettings(c) }},
 	}
-	ui.Show(func() bool { return viewport.Get().Width < nativeSplitWidth }, func() {
-		n.settingsAccordion(c, panes)
-	}, func() {
-		n.settingsSplit(c, panes, view.section, func() float32 { return viewport.Get().Width })
+	type arrangement struct {
+		mode string
+		wide bool
+	}
+	ui.DynamicOn(func() arrangement {
+		width := viewport.Get().Width
+		layout := n.activeLayout()
+		return arrangement{layout.At(width).SettingsMode(width, nativeSplitWidth), layout != nil && width >= float32(layout.Breakpoint)}
+	}, func(state arrangement) {
+		ordered := slices.Clone(panes)
+		if b := n.activeLayout().At(viewport.Peek().Width); b != nil && b.Settings != nil && len(b.Settings.Order) > 0 {
+			order := b.Settings.Order
+			slices.SortStableFunc(ordered, func(a, b nativeSettingsPane) int { return slices.Index(order, a.ID) - slices.Index(order, b.ID) })
+		}
+		if state.mode == "rail" {
+			view.section.Set(n.settingsSection)
+			n.settingsSplit(c, ordered, view.section, func() float32 { return viewport.Get().Width })
+		} else {
+			n.settingsAccordion(c, ordered, state.mode == "columns")
+		}
 	})
 }
 
@@ -275,7 +295,7 @@ func (n *nativeMain) settingsSplit(c *ui.Context, panes []nativeSettingsPane, ac
 		Children(func() { n.settingsFooter(c, true) })
 }
 
-func (n *nativeMain) settingsAccordion(c *ui.Context, panes []nativeSettingsPane) {
+func (n *nativeMain) settingsAccordion(c *ui.Context, panes []nativeSettingsPane, columns bool) {
 	if n.settingsOpen == nil {
 		n.settingsOpen = make(map[string]*ui.Signal[bool], len(panes))
 	}
@@ -287,27 +307,41 @@ func (n *nativeMain) settingsAccordion(c *ui.Context, panes []nativeSettingsPane
 	}
 	ui.ScrollView().Key("settings-accordion").TrackScroll(n.settingsStackScroll).
 		Style(s.Width(s.Percent(100)), s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Align(s.Center)).Children(func() {
-		ui.Column().Style(s.Width(s.Percent(100)), s.Padding(12, 8)).Children(func() {
-			patterns.FormStack(c, func() {
-				for _, pane := range panes {
-					open := n.settingsOpen[pane.ID]
-					n.settingsForm().Section(c, pane.Label, open, nil, pane.draw)
-					mounted := false
-					ui.Watch(open.Get, func(value, _ bool) {
-						if !mounted {
-							mounted = true
-							return
+		ui.Column().Style(s.Width(s.Percent(100)), s.Padding(12, 8), s.Gap(12)).Children(func() {
+			section := func(pane nativeSettingsPane) {
+				open := n.settingsOpen[pane.ID]
+				n.settingsForm().Section(c, pane.Label, open, nil, pane.draw)
+				mounted := false
+				ui.Watch(open.Get, func(value, _ bool) {
+					if !mounted {
+						mounted = true
+						return
+					}
+					if value {
+						n.settingsSection = pane.ID
+					} else if pane.ID == "appearance" {
+						n.resetOpacityPreviews()
+					}
+					n.retireInactiveSettings()
+				})
+			}
+			if columns {
+				for start := 0; start < len(panes); start += 2 {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start)).Children(func() {
+						for _, pane := range panes[start:min(start+2, len(panes))] {
+							ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0)).Children(func() { section(pane) })
 						}
-						if value {
-							n.settingsSection = pane.ID
-						} else if pane.ID == "appearance" {
-							n.resetOpacityPreviews()
-						}
-						n.retireInactiveSettings()
 					})
 				}
 				n.settingsFooter(c, false)
-			})
+			} else {
+				patterns.FormStack(c, func() {
+					for _, pane := range panes {
+						section(pane)
+					}
+					n.settingsFooter(c, false)
+				})
+			}
 		})
 	})
 }

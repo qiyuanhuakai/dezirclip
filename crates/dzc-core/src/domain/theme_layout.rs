@@ -111,9 +111,72 @@ impl Shape {
             Self::Rect => Ok(()),
             Self::Rounded { radius } if *radius <= 48 => Ok(()),
             Self::Rounded { .. } => Err("radius must be in 0..48".into()),
-            Self::Path { commands } => super::native::check_contour(commands),
+            Self::Path { commands } => validate_window_path(commands),
         }
     }
+}
+
+// The inner 94% must stay available for host chrome, including the
+// close and restore commands. Keep each Bézier control hull outside this
+// inset. Checking endpoints alone would accept a curve crossing the body.
+// For a closed contour avoiding the center, the chord polygon has the
+// same winding there as the curves (the straight-line homotopy avoids it).
+fn validate_window_path(commands: &Value) -> Check {
+    super::native::check_contour(commands)?;
+    let rows = commands.as_array().ok_or("commands: expected an array")?;
+    let mut first = [0., 0.];
+    let mut previous = first;
+    let mut inside = false;
+    for (i, row) in rows.iter().enumerate() {
+        let values = row.as_array().ok_or("commands: expected a segment")?;
+        let mut hull = vec![previous];
+        for pair in values[1..].chunks_exact(2) {
+            hull.push([
+                pair[0].as_f64().ok_or("commands: invalid x")?,
+                pair[1].as_f64().ok_or("commands: invalid y")?,
+            ]);
+        }
+        if values[0] == "Z" {
+            hull.push(first)
+        }
+        let current = *hull.last().ok_or("commands: missing endpoint")?;
+        if i == 0 {
+            first = current;
+        } else {
+            // Convex guard with small corner chamfers. The content inset
+            // is shared by history, settings, dialogs and linear quick paste.
+            let outside = (0..4).any(|corner| {
+                let offset = |[x, y]: [f64; 2]| {
+                    [
+                        if corner & 1 == 0 { x } else { 1. - x },
+                        if corner & 2 == 0 { y } else { 1. - y },
+                    ]
+                };
+                hull.iter().all(|&p| offset(p)[0] <= 0.03 + f64::EPSILON)
+                    || hull.iter().all(|&p| offset(p)[1] <= 0.03 + f64::EPSILON)
+                    || hull
+                        .iter()
+                        .all(|&p| offset(p).iter().sum::<f64>() <= 0.06 + f64::EPSILON)
+            });
+            if !outside {
+                return Err(format!("commands[{i}]: keep each window segment and its controls in the 3% edge or 6% corner margin; leave room for required controls"));
+            }
+            if (previous[1] > 0.5) != (current[1] > 0.5)
+                && previous[0]
+                    + (0.5 - previous[1]) * (current[0] - previous[0]) / (current[1] - previous[1])
+                    > 0.5
+            {
+                inside = !inside;
+            }
+        }
+        previous = current;
+    }
+    if !inside {
+        return Err(
+            "commands: window contour must surround the content and required controls".into(),
+        );
+    }
+    Ok(())
 }
 
 fn ordered<'a>(field: &str, items: impl IntoIterator<Item = &'a String>, all: &[&str]) -> Check {
@@ -280,5 +343,41 @@ impl Branch {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn window_contours_cannot_hide_required_controls() {
+        let window = json!([
+            ["M", 0.06, 0],
+            ["L", 1, 0],
+            ["L", 1, 1],
+            ["L", 0, 1],
+            ["L", 0, 0.06],
+            ["Q", 0, 0, 0.06, 0],
+            ["Z"]
+        ]);
+        validate_window_path(&window).unwrap();
+        for invalid in [
+            json!([["M", 0, 0], ["L", 1, 0], ["L", 0, 1], ["Z"]]),
+            json!([["M", 0, 0], ["L", 0.01, 0], ["L", 0.01, 0.01], ["Z"]]),
+            json!([
+                ["M", 0, 0],
+                ["C", 0.2, 0.9, 0.7, 0.95, 1, 0],
+                ["L", 1, 1],
+                ["L", 0, 1],
+                ["Z"]
+            ]),
+        ] {
+            super::super::native::check_contour(&invalid).unwrap();
+            assert!(validate_window_path(&invalid)
+                .unwrap_err()
+                .contains("required controls"));
+        }
     }
 }

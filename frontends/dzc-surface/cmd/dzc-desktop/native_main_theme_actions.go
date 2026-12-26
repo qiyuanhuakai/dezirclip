@@ -68,7 +68,7 @@ func (n *nativeMain) themeSettings(c *ui.Context, width func() float32) {
 			return value.choices[:value.count]
 		},
 		AddLabel: n.text("theme_import"), ShareLabel: n.text("theme_export"), RemoveLabel: n.text("theme_delete"),
-		OnChange: func(value string) { n.saveSetting("app.theme", value) },
+		OnChange: func(value string) { n.selectTheme(value) },
 		OnAdd: func() {
 			n.changeThemeFile(themefiles.Import, themefiles.Target{})
 		},
@@ -82,6 +82,7 @@ func (n *nativeMain) themeSettings(c *ui.Context, width func() float32) {
 		},
 	}
 	n.settingsForm().ChoiceLibrary(c, width, options)
+	n.layoutSetting(c)
 }
 
 func (n *nativeMain) changeThemeFile(action themefiles.Action, selected themefiles.Target) {
@@ -295,7 +296,7 @@ func themeFileNotice(language nativeLanguage, notice themefiles.Notice) string {
 	case themefiles.RemoveFailed:
 		return language.text("theme_operation_failed", "Could not remove the theme.")
 	case themefiles.Imported:
-		return language.text("native_theme_applied")
+		return language.text("theme_imported")
 	case themefiles.Exported:
 		return language.text("theme_exported", "Theme exported.")
 	case themefiles.Removed:
@@ -303,4 +304,25 @@ func themeFileNotice(language nativeLanguage, notice themefiles.Notice) string {
 	default:
 		return ""
 	}
+}
+
+func (n *nativeMain) selectTheme(selection string) {
+	if selection == n.theme || n.appearanceChanging() || n.preferenceUnavailable("app.theme") {
+		return
+	}
+	staged := &stagedTheme{entry: resolveThemePackage(n.importedThemes, selection)}
+	if staged.entry == nil {
+		return
+	}
+	state, library := n.history.State(), n.library
+	n.savePreparedPreference("app.theme", selection, 15*time.Second, func(ctx context.Context, epoch uint64) error {
+		if err := staged.compile(ctx, library.owner, state); err != nil {
+			return err
+		}
+		return library.SetSetting(ctx, "app.theme", selection, epoch)
+	}, staged, func(err error) {
+		if err != nil {
+			n.notice = n.text("native_theme_apply_failed")
+		}
+	})
 }

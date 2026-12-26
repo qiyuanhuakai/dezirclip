@@ -13,6 +13,7 @@ import (
 var ringCategories = []string{"text", "image", "file", "url", "code", "video", "rich_text"}
 
 type ringMenu struct {
+	single   bool
 	model    *quickpaste.Controller
 	view     *ui.Signal[*quickpaste.View]
 	kind     *ui.Signal[string]
@@ -45,7 +46,7 @@ func (m *ringMenu) indices(rows *quickpaste.View, kind string) []int {
 	indices := make([]int, 0, limit)
 	for index := 0; index < rows.Len(m.model) && len(indices) < limit; index++ {
 		row, current := rows.Row(m.model, index)
-		if current && ringCategory(row.Kind) == kind {
+		if current && (m.single || ringCategory(row.Kind) == kind) {
 			indices = append(indices, index)
 		}
 	}
@@ -84,7 +85,7 @@ func (m *ringMenu) refresh(slots int) {
 	}
 	rows := m.model.CaptureView(m.hidden())
 	kind := m.kind.Peek()
-	if kind == "" {
+	if !m.single && kind == "" {
 		for index := range rows.Len(m.model) {
 			row, ok := rows.Row(m.model, index)
 			if candidate := ringCategory(row.Kind); ok && slices.Contains(ringCategories, candidate) {
@@ -120,6 +121,10 @@ func (m *ringMenu) move(delta int) {
 }
 
 func (m *ringMenu) shiftKind(delta int) {
+	if m.single {
+		m.move(delta)
+		return
+	}
 	count := len(ringCategories)
 	index := max(0, slices.Index(ringCategories, m.kind.Peek()))
 	m.choose(ringCategories[(index+delta+count)%count])
@@ -127,7 +132,7 @@ func (m *ringMenu) shiftKind(delta int) {
 
 func (m *ringMenu) selectEntry(rows *quickpaste.View, index int, activate bool) {
 	row, current := rows.Row(m.model, index)
-	if !current || !m.model.CanSelect() || ringCategory(row.Kind) != m.kind.Peek() {
+	if !current || !m.model.CanSelect() || !m.single && ringCategory(row.Kind) != m.kind.Peek() {
 		return
 	}
 	m.setSelected(index)
@@ -141,6 +146,14 @@ func (m *ringMenu) activate() {
 }
 
 func (m *ringMenu) draw(dock patterns.RadialDock, slots int, fill style.Color, label, compact func(string) string) {
+	draw := patterns.RadialMenu
+	if ui.Current().Preferences().ReduceMotion {
+		draw = patterns.RadialMenuWithReducedMotion
+	}
+	if m.single {
+		draw(patterns.RadialMenuOptions{Dock: dock, Fill: fill, Outer: patterns.RadialBand{Items: m.entries, Slots: slots}})
+		return
+	}
 	categories := make([]patterns.RadialItem, 0, len(ringCategories))
 	for _, kind := range ringCategories {
 		choose := func() { m.choose(kind) }
@@ -153,7 +166,7 @@ func (m *ringMenu) draw(dock patterns.RadialDock, slots int, fill style.Color, l
 			Select: choose, Hover: choose,
 		})
 	}
-	patterns.RadialMenu(patterns.RadialMenuOptions{
+	draw(patterns.RadialMenuOptions{
 		Dock: dock, Fill: fill,
 		Inner: patterns.RadialBand{Items: func() []patterns.RadialItem { return categories }, Slots: len(categories)},
 		Outer: patterns.RadialBand{Items: m.entries, Slots: slots},

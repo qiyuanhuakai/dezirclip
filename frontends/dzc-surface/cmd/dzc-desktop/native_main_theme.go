@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/skinlayout"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
@@ -23,6 +24,7 @@ import (
 const maxImportedThemes = 32
 
 type nativeTheme struct {
+	layout                *skinlayout.Layout
 	base                  string
 	light, dark           presets.Preset
 	recipe                *controls.CompiledTheme
@@ -73,7 +75,11 @@ func compileDesktopThemeWithOptions(entry *protocol.DesktopThemePackage, opts pa
 	if err != nil {
 		return nil, err
 	}
-	t := &nativeTheme{base: entry.Base, recipe: &compiled}
+	layout, err := skinlayout.Read(entry.Layout)
+	if err != nil {
+		return nil, err
+	}
+	t := &nativeTheme{base: entry.Base, recipe: &compiled, layout: layout}
 	if entry.Version == 3 {
 		if entry.Native == nil {
 			return nil, fmt.Errorf("theme %q has no native skin", entry.Id)
@@ -122,6 +128,11 @@ func (n *nativeMain) configureThemes(selection, legacy, portable string, native 
 	}
 	entry := resolveThemePackage(n.importedThemes, selection)
 	if n.importedTheme != nil && previous != nil && entry != nil && previous.Base == entry.Base && sameThemePaint(previous, entry) {
+		return
+	}
+	if staged := n.activating; staged != nil && staged.entry != nil && entry != nil && staged.entry.Id == entry.Id && staged.entry.Base == entry.Base && sameThemePaint(staged.entry, entry) {
+		staged.publish()
+		n.importedTheme = staged.active
 		return
 	}
 	active, err := compileDesktopTheme(entry)
@@ -192,7 +203,14 @@ func (t *nativeTheme) frame(mode string) windowappearance.Frame {
 
 func (n *nativeMain) windowFrame() windowappearance.Frame {
 	if t := n.importedTheme; t != nil {
-		return t.frame(n.mode)
+		frame := t.frame(n.mode)
+		if shape := n.layoutShape(); shape != nil {
+			if shape.Kind == "path" {
+				return windowappearance.Frame{Kind: "contour"}
+			}
+			frame.Radius = shape.Radius
+		}
+		return frame
 	}
 	return windowappearance.Frame{Kind: n.themeBase()}
 }

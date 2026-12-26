@@ -40,7 +40,7 @@ func (n *nativeMain) navigateHistory(delta int) {
 		n.keyboard = true
 	}
 	if n.list.List != nil {
-		n.list.List.ScrollTo(n.history.SelectedIndex(), style.Center)
+		n.list.List.ScrollTo(n.history.SelectedIndex()/max(1, n.gridColumns), style.Center)
 	}
 }
 
@@ -68,9 +68,9 @@ func (n *nativeMain) searchKey(key ui.TextKey) bool {
 		}
 		if key.Text() == n.historyQuery() {
 			if key.Key == ui.KeyUp {
-				n.navigateHistory(-1)
+				n.navigateHistory(-max(1, n.gridColumns))
 			} else {
-				n.navigateHistory(1)
+				n.navigateHistory(max(1, n.gridColumns))
 			}
 		}
 		return true
@@ -253,7 +253,7 @@ func (n *nativeMain) historyShortcuts(tagQueryFocused *bool) {
 			}
 		})
 	}
-	if n.activeTagBatch() != nil || n.preferences[protocol.SettingArrowKeySelection] == "true" {
+	if n.activeTagBatch() != nil || n.activeLayout() != nil && n.preferences[protocol.SettingArrowKeySelection] != "false" || n.preferences[protocol.SettingArrowKeySelection] == "true" {
 		navigate := func(delta int) {
 			if outsideQuery() {
 				n.navigateHistory(delta)
@@ -263,8 +263,20 @@ func (n *nativeMain) historyShortcuts(tagQueryFocused *bool) {
 				n.syncNativeView()
 			}
 		}
-		ui.Shortcut(0, ui.KeyUp, func() { navigate(-1) })
-		ui.Shortcut(0, ui.KeyDown, func() { navigate(1) })
+		ui.Shortcut(0, ui.KeyUp, func() { navigate(-max(1, n.gridColumns)) })
+		ui.Shortcut(0, ui.KeyDown, func() { navigate(max(1, n.gridColumns)) })
+		if n.activeLayout() != nil {
+			ui.Shortcut(0, ui.KeyLeft, func() {
+				if n.gridColumns > 1 {
+					navigate(-1)
+				}
+			})
+			ui.Shortcut(0, ui.KeyRight, func() {
+				if n.gridColumns > 1 {
+					navigate(1)
+				}
+			})
+		}
 		ui.Shortcut(0, ui.KeyEnter, func() {
 			if outsideQuery() && n.keyboard {
 				n.activateSelectedHistory()

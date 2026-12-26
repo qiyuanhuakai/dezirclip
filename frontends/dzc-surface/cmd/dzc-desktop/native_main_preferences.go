@@ -60,6 +60,10 @@ func preferenceScope(state protocol.RuntimeState) preferences.Scope {
 }
 
 func (n *nativeMain) savePreference(key, value string, timeout time.Duration, write func(context.Context, uint64) error, finish func(error)) {
+	n.savePreparedPreference(key, value, timeout, write, nil, finish)
+}
+
+func (n *nativeMain) savePreparedPreference(key, value string, timeout time.Duration, write func(context.Context, uint64) error, staged *stagedTheme, finish func(error)) {
 	if n.session == nil || n.mutating {
 		return
 	}
@@ -83,7 +87,9 @@ func (n *nativeMain) savePreference(key, value string, timeout time.Duration, wr
 				return n.preferenceVisible(key) || resetWasDisabled != (n.showSettings && n.settingsResetUnavailable())
 			}
 			if err == nil {
+				n.activating = staged
 				n.applySavedSetting(key, value)
+				n.activating = nil
 			} else {
 				log.Printf("Native preference %s: %v", key, err)
 				n.notice = n.text("native_setting_save_failed")
@@ -194,7 +200,7 @@ func (n *nativeMain) applyViewSettings(settings map[string]string) bool {
 	oldBase, oldMode, oldImported := n.themeBase(), n.mode, n.importedTheme
 	n.configured(settings)
 	n.syncClipboardSearch()
-	layoutThemeChanged := oldBase != n.themeBase() || oldImported != n.importedTheme
+	layoutThemeChanged := previous["app.theme_layout"] != settings["app.theme_layout"] || oldBase != n.themeBase() || oldImported != n.importedTheme
 	if layoutThemeChanged || oldMode != n.mode {
 		n.appearanceMotionUntil = time.Now().Add(nativeAppearanceMotion)
 	}

@@ -2,7 +2,9 @@ package quickpaste
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/skinlayout"
 	"log"
 	"runtime"
 	"time"
@@ -57,6 +59,7 @@ func (p *Panel) desktopTitle() string {
 }
 
 func (p *Panel) prepareDesktopWindow() {
+	p.lastInput = ringInput{}
 	p.window = mygo.NewWindow(mygo.WindowOptions{Title: p.desktopTitle(), Width: 560, Height: 440,
 		MinWidth: ringTabThickness, MinHeight: ringTabThickness,
 		Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableResize: true, DisableShadow: p.ringLayout, Content: ui.View(p.windowContent())})
@@ -236,8 +239,17 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 			return
 		}
 		p.local.opening = false
-		ring := err == nil && !disabled && pref.Layout != nil && *pref.Layout == "ring"
-		ringChanged := ring != p.ringLayout
+		p.singleRing = err == nil && !disabled && pref.Layout != nil && *pref.Layout == "single-ring"
+		ring := p.singleRing || err == nil && !disabled && pref.Layout != nil && *pref.Layout == "ring"
+		oldOutline := p.outline
+		p.outline = nil
+		if !ring && err == nil && !disabled && pref.Window != nil {
+			var outline skinlayout.Shape
+			if json.Unmarshal(*pref.Window, &outline) == nil {
+				p.outline = &outline
+			}
+		}
+		ringChanged := ring != p.ringLayout || oldOutline != p.outline
 		p.ringLayout, p.ring, p.ringDock = ring, nil, ""
 		if p.window == nil || p.window.IsDestroyed() {
 			p.prepareDesktopWindow()

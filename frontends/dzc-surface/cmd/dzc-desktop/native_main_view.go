@@ -104,12 +104,19 @@ func (n *nativeMain) drawWindow() {
 				border = style.Color{R: window.Border[0], G: window.Border[1], B: window.Border[2], A: window.Border[3]}
 				hasMaterial = active.skin.Material() != "opaque"
 			}
+			if shape := n.layoutShape(); shape != nil {
+				radius = shape.Radius
+				if shape.Kind == "path" {
+					hasMaterial = false
+					glass = false
+				}
+			}
 			if glass {
 				ui.Effect(func() {
 					windowappearance.TintGlass(n.window, preset.WindowBackground(100), presentation.surface.Get().opacity)
 				})
 			}
-			if hasMaterial || radius > 0 {
+			if hasMaterial || radius > 0 || n.layoutShape() != nil {
 				palette := *c.Theme()
 				palette.Background = style.Transparent
 				c.SetTheme(&palette)
@@ -138,6 +145,7 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 	presentation := n.presentation
 	backgroundScope := ui.NewMemo(func() historyScope { return presentation.surface.Get().scope })
 	surface := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(radius), style.Overflow(style.Clip))
+	windowappearance.BindOutline(n.window, surface, n.layoutShape())
 	surface.Children(func() {
 		ui.Dynamic(func() {
 			backgroundScope.Get()
@@ -161,7 +169,7 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 				}
 				return style.BorderWidth(0)
 			}))
-		if active := n.importedTheme; active != nil && active.skin != nil && !active.skin.UsesWindowTint(n.mode) {
+		if active := n.importedTheme; active != nil && active.skin != nil && !active.skin.UsesWindowTint(n.mode) && n.windowFrame().Kind != "contour" {
 			if backdrop, err := active.skin.Backdrop(n.mode, windowappearance.Active(n.window, n.windowFrame().Kind)); err == nil {
 				main.MaterialFunc(func() ui.Material {
 					state := presentation.surface.Get()
@@ -176,6 +184,7 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 				})
 			}
 		}
+		windowappearance.PadContent(main, n.layoutShape(), 0)
 		main.Children(func() {
 			n.drawNativeContent(c, material)
 		})
@@ -191,13 +200,24 @@ func (n *nativeMain) drawNativeContent(c *ui.Context, hasSurfaceOpacity bool) {
 	var tagQueryFocused bool
 	search := n.bindClipboardSearch(c)
 	toolbar := n.mainToolbar()
-	toolbar.Header(c, func() patterns.ToolbarOptions { return n.nativeHeaderChrome(presentation.chrome.Get()) }, func() {
+	customNav := ui.NewMemo(func() bool { return n.activeLayout().At(c.Size().Get().Width) != nil })
+	toolbar.Header(c, func() patterns.ToolbarOptions {
+		state := presentation.chrome.Get()
+		options := n.nativeHeaderChrome(state)
+		if state.pane == paneHistory && customNav.Get() {
+			options.Actions = options.Actions[len(options.Actions)-1:]
+		}
+		return options
+	}, func() {
 		ui.Show(n.clipboardSearch().visible.Get, func() {
 			n.drawClipboardSearch(c, toolbar, search)
 		})
 	})
 	size := c.Size()
-	ui.Watch(func() bool { return size.Get().Width >= nativeSplitWidth }, func(wide, _ bool) {
+	ui.Watch(func() bool {
+		w := size.Get().Width
+		return n.activeLayout().At(w).SettingsMode(w, nativeSplitWidth) == "rail"
+	}, func(wide, _ bool) {
 		n.settingsWide = wide
 		n.syncSettingsView()
 		n.syncBackgroundUpdate()
@@ -218,7 +238,7 @@ func (n *nativeMain) drawNativeContent(c *ui.Context, hasSurfaceOpacity bool) {
 			case paneTags:
 				n.tagLibraryView(c, toolbar, &tagQueryFocused)
 			default:
-				n.historyView(c, toolbar, func() float32 { return size.Get().Width })
+				n.historyLayout(c, toolbar, func() float32 { return size.Get().Width })
 			}
 		})
 	})
@@ -376,7 +396,12 @@ func (n *nativeMain) nativeConfirmation(c *ui.Context, dialogs *patterns.Dialogs
 	})
 }
 
-func (n *nativeMain) historyView(c *ui.Context, toolbar *patterns.Toolbar, width func() float32) {
+func (n *nativeMain) historyView(c *ui.Context, toolbar *patterns.Toolbar, width func() float32, grids ...historyGrid) {
+	grid := historyGrid{columns: 1}
+	if len(grids) > 0 {
+		grid = grids[0]
+	}
+	n.gridColumns = grid.columns
 	state := n.presentation.status
 	if runtime.GOOS == "darwin" {
 		n.macPasteWarning(c)
@@ -426,7 +451,7 @@ func (n *nativeMain) historyView(c *ui.Context, toolbar *patterns.Toolbar, width
 			value -= 2
 		}
 		return max(0, value)
-	})
+	}, grid)
 }
 
 type nativeHistoryCards struct {
@@ -439,7 +464,13 @@ func (n *nativeMain) historyCards() nativeHistoryCards {
 	return nativeHistoryCards{styles.Cards(), styles.CardCommands}
 }
 
-func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, width func() float32) {
+func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, width func() float32, grid historyGrid) {
+	columns := grid.columns
+	var gap float32
+	if grid.branch != nil {
+		gap = grid.branch.Gap
+	}
+	order := grid.order()
 	cards := n.historyCards()
 	presentation := n.presentation
 	busy := ui.NewMemo(func() bool { return presentation.status.Get().busy })
@@ -454,9 +485,9 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 			Label: n.text("native_clipboard_history"), ListTheme: &listTheme,
 			Items: func() []any {
 				presentation.history.Get()
-				ids := make([]any, n.history.Count())
+				ids := make([]any, (n.history.Count()+columns-1)/columns)
 				for index := range ids {
-					ids[index] = n.history.IDAt(index)
+					ids[index] = n.history.IDAt(index * columns)
 				}
 				return ids
 			},
@@ -490,19 +521,36 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 				return page
 			},
 			Row: func(cell ui.ListRow) {
-				ui.Dynamic(func() {
-					presentation.history.Get()
-					index := cell.Index()
-					if index < 0 || index >= n.history.Count() {
-						return
-					}
-					row := presentation.mountHistoryRow(n.history.IDAt(index))
+				draw := func(column int) {
 					ui.Dynamic(func() {
-						row.Get()
-						busy.Get()
-						presentation.historyLayout.Get()
-						n.drawHistoryRow(c, cards, cell, width())
+						presentation.history.Get()
+						index := cell.Index()*columns + column
+						if index < 0 || index >= n.history.Count() {
+							return
+						}
+						id := n.history.IDAt(index)
+						row := presentation.mountHistoryRow(id)
+						selected := cell.Selected
+						if columns > 1 {
+							isSelected := ui.NewMemo(func() bool { return presentation.selected.Get() == id })
+							selected = isSelected.Get
+						}
+						ui.Dynamic(func() {
+							row.Get()
+							busy.Get()
+							presentation.historyLayout.Get()
+							n.drawHistoryRow(c, cards, index, selected, width(), grid, order)
+						})
 					})
+				}
+				if columns == 1 {
+					draw(0)
+					return
+				}
+				ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.Start)).Children(func() {
+					for column := range columns {
+						ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0)).Children(func() { draw(column) })
+					}
 				})
 			},
 		})
@@ -515,7 +563,10 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 			if n.tagLibrary != nil {
 				return 0
 			}
-			if n.preferences["app.compact_mode"] == "true" {
+			if columns > 1 {
+				return gap
+			}
+			if grid.branch.Compact(n.preferences["app.compact_mode"]) {
 				return 2
 			}
 			return 4
@@ -529,7 +580,28 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 		}, func(revision, _ uint64) {
 			animateNativeChange(list.Element, "history-layout", revision, &n.shownHistoryLayout)
 		})
-		list.Select(presentation.selected).
+		selection := presentation.selected
+		if columns > 1 {
+			group := func() any {
+				if i := n.history.SelectedIndex(); i >= 0 && i < n.history.Count() {
+					return n.history.IDAt(i / columns * columns)
+				}
+				return nil
+			}
+			selection = ui.NewSignal[any](group())
+			ui.Watch(presentation.selected.Get, func(_, _ any) { selection.Set(group()) })
+			ui.Watch(selection.Get, func(value, _ any) {
+				if value == group() {
+					return
+				}
+				if index := n.historyIndex(value); index >= 0 {
+					at := min(n.history.Count()-1, index+max(0, n.history.SelectedIndex())%columns)
+					n.history.SelectIndex(at)
+					presentation.selected.Set(n.history.IDAt(at))
+				}
+			})
+		}
+		list.Select(selection).
 			RowLabel(func(item any) string {
 				if index := n.historyIndex(item); index >= 0 {
 					return nativeCardSummary(n.history.Row(index), n.language())
@@ -537,12 +609,15 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 				return ""
 			}).OnActivate(func(item any) {
 			if index := n.historyIndex(item); index >= 0 {
-				n.history.SelectIndex(index)
+				if columns == 1 || n.history.SelectedIndex() < 0 || n.history.SelectedIndex()/columns != index/columns {
+					n.history.SelectIndex(index)
+				}
 				n.activateSelectedHistory()
 				n.syncNativeView()
 			}
 		})
 		list.TrackScroll(n.historyScroll)
+		n.trackHistoryViewport(c, columns)
 		ui.Watch(presentation.selected.Get, func(item, _ any) {
 			if index := n.historyIndex(item); index >= 0 && index != n.history.SelectedIndex() {
 				n.history.SelectIndex(index)
@@ -561,7 +636,7 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 			n.historyScroll.Y()
 			n.historyScroll.MaxY()
 			first, last := list.Visible()
-			return [2]int{first, last}
+			return [2]int{first * columns, min(n.history.Count(), last*columns)}
 		}, func(bounds, _ [2]int) {
 			n.pruneProtectedRows(bounds[0], bounds[1])
 			n.pruneOCRPreview(bounds[0], bounds[1])
@@ -596,8 +671,8 @@ func (n *nativeMain) historyIndex(item any) int {
 	return -1
 }
 
-func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, cell ui.ListRow, width float32) {
-	index, generation := cell.Index(), n.history.Generation()
+func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, index int, selected func() bool, width float32, grid historyGrid, order patterns.CardOrder) {
+	generation := n.history.Generation()
 	if index < 0 || index >= n.history.Count() {
 		return
 	}
@@ -612,9 +687,10 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, cel
 	}
 	summary, placeholder := n.cardPresentation(row, protected)
 	contentVisible := !nativeConcealed(row) || protected != nil
-	compact := n.preferences["app.compact_mode"] == "true"
+	compact := grid.branch.Compact(n.preferences["app.compact_mode"])
 	itemSize, tagSize := nativeItemSize.value(n.preferences), nativeTagSize.value(n.preferences)
 	options := patterns.ContentCardOptions{
+		Order:   order,
 		Heading: row.SourceApp, Detail: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
 		Placeholder: placeholder, Marked: row.IsPinned, Compact: compact, Muted: !contentVisible,
 		Match: n.history.Filter().Query, TextSize: float32(itemSize), Width: width,
@@ -636,9 +712,9 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, cel
 				TargetLabel: selectionLabel, Label: n.text("tag_select_entry") + ": " + selectionLabel,
 				Checked:    func() bool { tags.watch(); return batch.model.Includes(row.Id) },
 				Disabled:   func() bool { n.presentation.status.Get(); return row.Id <= 0 || !n.tagBatchReady(batch) },
-				Focus:      func() bool { return n.presentation.focusList.Get() && cell.Selected() },
+				Focus:      func() bool { return n.presentation.focusList.Get() && selected() },
 				OnToggle:   toggle,
-				OnNavigate: func(key ui.Key) { n.navigateTagBatchRow(cell.Index(), key); n.syncNativeView() },
+				OnNavigate: func(key ui.Key) { n.navigateTagBatchRow(index, key); n.syncNativeView() },
 			})
 		})
 		return
@@ -649,7 +725,7 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, cel
 	if n.list.List != nil {
 		first, _ = n.list.List.Visible()
 	}
-	options.Selected, options.First = cell.Selected(), index == first
+	options.Selected, options.First = selected(), index/grid.columns == first
 	options.MetaTrailing, options.Details = status, details
 	reorderPins := n.canReorderVisiblePins()
 	options.Reorder = n.pinReorderGrip(row, index, generation, reorderPins, func() {
@@ -732,7 +808,7 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, cel
 		}
 	})
 	ui.Watch(func() ui.Rect {
-		if cell.Selected() {
+		if selected() {
 			size := card.Size().Get()
 			if size.Width > 0 && size.Height > 0 {
 				return card.Bounds()

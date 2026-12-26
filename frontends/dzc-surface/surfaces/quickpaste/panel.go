@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/skinlayout"
 	"log"
 	"os"
 	"strconv"
@@ -49,6 +50,9 @@ type Panel struct {
 	frame           windowappearance.Frame
 	picker          patterns.PickerSurface
 	ringLayout      bool
+	singleRing      bool
+	lastInput       ringInput
+	outline         *skinlayout.Shape
 	ringDock        string
 	ring            *ringMenu
 	ringGeometry    *ui.Signal[ringGeometry]
@@ -306,7 +310,8 @@ func (p *Panel) receive(message protocol.SurfaceControlMessage) {
 		}
 		p.displays[show.DisplayRequestId] = true
 		p.resetList()
-		ring := show.Layout != nil && *show.Layout == "ring"
+		p.singleRing = show.Layout != nil && *show.Layout == "single-ring"
+		ring := p.singleRing || show.Layout != nil && *show.Layout == "ring"
 		ringChanged := ring != p.ringLayout
 		p.ringLayout = ring
 		p.ring, p.ringDock = nil, ""
@@ -672,19 +677,24 @@ func (p *Panel) applyDisplayTheme(locale string, display protocol.SurfaceTheme) 
 }
 
 func (p *Panel) windowFrame() windowappearance.Frame {
-	if p.ringLayout {
+	if p.ringLayout || p.outline != nil && p.outline.Kind == "path" {
 		return windowappearance.Frame{}
 	}
-	return p.frame
+	frame := p.frame
+	if p.outline != nil {
+		frame.Radius = p.outline.Radius
+	}
+	return frame
 }
 
 func (p *Panel) applyMaterial() {
 	frame := p.windowFrame()
-	p.window.SetHasShadow(!p.ringLayout && frame.Kind != windowappearance.Blur)
+	custom := p.ringLayout || frame.Kind == windowappearance.Blur || p.outline != nil && p.outline.Kind == "path"
+	p.window.SetHasShadow(!custom)
 	if err := windowappearance.Apply(p.window, frame, p.mode, false); err != nil {
 		log.Printf("quick paste material: %v", err)
 	}
-	if err := windowappearance.SetCustomFrame(p.window, p.ringLayout || frame.Kind == windowappearance.Blur); err != nil {
+	if err := windowappearance.SetCustomFrame(p.window, custom); err != nil {
 		log.Printf("quick paste frame: %v", err)
 	}
 }
