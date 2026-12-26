@@ -1,5 +1,7 @@
 # ROADMAP — dezirclip
 
+> 下文为 2026 年 6 月的原始规划，保留当时的目录和实现建议。当前桌面为 MyGo Native。请从 [0.4 规格](docs/specs/spec-v0.4.md)、[验证记录](docs/verification-v0.4.md)和[构建入口](docs/ci.md)查看当前实现。
+
 > **目的**：把调研结论固化为可执行的路线图。每项功能都给出 用户场景 / 技术方案 / 关键文件 / 依赖 / i18n / 手动 QA / 风险，使后续开发可以直接照着走。
 >
 > **生成时间**：2026-06-16
@@ -1014,7 +1016,7 @@ Phase 2（2-3 月，4 项）
 | [`AGENTS.md`](./AGENTS.md) | 项目知识库、代码约定、反模式 |
 | [`README.md`](./README.md) | 项目说明、Linux 依赖、构建步骤 |
 | [`docs/cli.md`](./docs/cli.md) | （待写）dzc CLI 用户文档 |
-| [`docs/i18n.md`](./docs/i18n.md) | （待写）i18n key 命名规范 |
+| `docs/i18n.md` | （待写）i18n key 命名规范 |
 | [`skills/dzc-cli/SKILL.md`](./skills/dzc-cli/SKILL.md) | （待写）教 LLM 代理使用 dzc 的 OpenCode Skills 规范技能 |
 
 ---

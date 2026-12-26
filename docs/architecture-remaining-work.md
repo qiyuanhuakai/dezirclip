@@ -1,5 +1,7 @@
 # 架构优化剩余工作
 
+> 这是 0.3 开发期的任务清单。0.4 的实际交付与尚需真机复核的内容见 [0.4 验证记录](verification-v0.4.md)。
+
 **设计补编日期：2026-12-03（北京时间）**
 
 **主规范：** [DZC-ARCH-001](specs/architecture-simplification.md)
@@ -19,8 +21,8 @@
 | G4 | 核心作者模型完成。[独立旧桌面维护范围](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.7.2/design/web-desktop/README.md)列明公共角色、Web 特效与旧选择器的作者来源。显式引入的旧桌面样式仍保留 CSS。 |
 | G5 | 新版 Native 主题由已验证的 Kit 直接生成窗口调色板和桌面样式。产品回归用不同于基础主题的颜色，检查两种模式下操作按钮与数字输入框的渲染像素。已保存的 v1 CSS 继续走原适配器。 |
 | G6–G7 | [双平台验证](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/49067277997)、[公开发行](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/49067629548)和[独立回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/49067895294)绑定同一组件库提交 `7776753`。产品锁定公开 tgz 及同版本 Go 模块。0.5、0.6 迁移期后删除旧入口的结论不变。 |
-| U6 | 主历史状态已独立。React [条目动作](../src/features/clipboard/controller/rowActions.ts)覆盖转换、图片 Base64 和分享，校验条目与视图代次并抑制过期通知。[Native 拖出](../frontends/dzc-surface/desktop/filetransfer/drag.go)绑定来源、代次和授权，单次发出请求。指针、焦点和系统拖动仍由窗口适配器处理。 |
-| C6 | 已从 [beta.11 原始运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49070309527) 的第 1 次尝试完成[独立复核与恢复发布](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49071767040)。草稿、44 项产品和封存附件均沿用原 ID。详见[恢复记录](ci.md#beta11-真实草稿恢复)。 |
+| U6 | 主历史状态已独立。React [条目动作](https://github.com/qiyuanhuakai/dezirclip/blob/v0.3.3/src/features/clipboard/controller/rowActions.ts)覆盖转换、图片 Base64 和分享，校验条目与视图代次并抑制过期通知。[Native 拖出](../frontends/dzc-surface/desktop/filetransfer/drag.go)绑定来源、代次和授权，单次发出请求。指针、焦点和系统拖动仍由窗口适配器处理。 |
+| C6 | 已从 [beta.11 原始运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49070309527) 的第 1 次尝试完成[独立复核与恢复发布](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49071767040)。草稿、44 项产品和封存附件均沿用原 ID。详见[恢复记录](https://github.com/qiyuanhuakai/dezirclip/blob/v0.3.3/docs/ci.md#beta11-真实草稿恢复)。 |
 
 [beta.11 源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49069306533)覆盖 Windows x64 和 Linux x64。生产 WebView 检查从表情页返回后的搜索图标位置、悬浮和固定预览工具栏的主题状态。快速粘贴的 Windows 回归检查原生边框和阴影配置，未做 Windows 11 桌面合成截图判定。Wayland 实际验证了 MyGo 主窗口向系统对话框交还键盘、关闭后恢复和配置迁移重启。正式包运行验收覆盖 Windows x64、Linux x64 和 Linux ARM64。Windows ARM64 包完成交叉构建与静态校验。
 
@@ -2526,7 +2528,7 @@ Windows x64 已通过构建，Windows GUI 操作仍待实测。证据包
 
 本次 React Git 依赖由 `pnpm run deps:deziro-react` 更新。命令按现有
 Frontend 规则补齐归档的子包路径，该提交的空 store 冻结安装和独立
-构建均通过。[依赖更新说明](ci.md#更新-deziro-ui-react-的-git-依赖) ·
+构建均通过。[依赖更新说明](https://github.com/qiyuanhuakai/dezirclip/blob/v0.3.0-beta.10/docs/ci.md#更新-deziro-ui-react-的-git-依赖) ·
 [产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47502980381) ·
 [组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47502771986)
 

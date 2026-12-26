@@ -1,5 +1,7 @@
 # 架构整理实施记录
 
+> 本文保留双桌面时期的实施过程。0.4 只发行 MyGo Native，当前范围、证据和已知限制见 [0.4 验证记录](verification-v0.4.md)。
+
 **更新日期：** 2026-11-27（北京时间；补充分支提交说明）
 
 **规范：** [DZC-ARCH-001 v1.2 Final](specs/architecture-simplification.md)
@@ -42,9 +44,9 @@
 
 ### 2.2 Tauri 消费者迁移
 
-[theme_cmd.rs](../src-tauri/src/app/commands/theme_cmd.rs) 的列表、导入、删除、导出和有效 base 查询统一使用 `DbState.history_service()`。该文件不再直接使用 repository、原始连接或 `HistoryService::from_legacy_connection`。初始化和其它领域的 bridge 保留到 R6，未改变 GUI 初始化策略或 RAM session。
+[theme_cmd.rs](https://github.com/qiyuanhuakai/dezirclip/blob/v0.3.3/src-tauri/src/app/commands/theme_cmd.rs) 的列表、导入、删除、导出和有效 base 查询统一使用 `DbState.history_service()`。该文件不再直接使用 repository、原始连接或 `HistoryService::from_legacy_connection`。初始化和其它领域的 bridge 保留到 R6，未改变 GUI 初始化策略或 RAM session。
 
-新增应用级 `ThemePublicationState`，由 [setup.rs](../src-tauri/src/app/setup.rs) 注册为 Tauri managed state。导入和删除按以下顺序执行：
+新增应用级 `ThemePublicationState`，由 [setup.rs](https://github.com/qiyuanhuakai/dezirclip/blob/v0.3.3/src-tauri/src/app/setup.rs) 注册为 Tauri managed state。导入和删除按以下顺序执行：
 
 1. 导入时，文件读取和解析在阻塞任务内完成，随后才取得发布锁。
 2. 发布锁覆盖 Core mutation 和 `custom-themes-changed` 完整列表事件；Core 返回时数据库锁已经释放。
