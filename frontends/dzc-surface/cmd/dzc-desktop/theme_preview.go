@@ -21,10 +21,10 @@ import (
 var sampleScenes = []string{"history", "search", "tags", "settings", "menu", "dialog", "quick", "ring", "single-ring", "preview"}
 
 type sampleOptions struct {
-	source, output, scene, mode, dock    string
-	width, height, timeMS                int
-	scale                                float64
-	compact, noBlur, reduceMotion, watch bool
+	source, output, scene, mode, dock, language string
+	width, height, timeMS                       int
+	scale                                       float64
+	compact, noBlur, reduceMotion, watch        bool
 }
 
 func parseSampleOptions(args []string) (o sampleOptions, err error) {
@@ -33,6 +33,7 @@ func parseSampleOptions(args []string) (o sampleOptions, err error) {
 	f.StringVar(&o.output, "output", "", "new output directory")
 	f.StringVar(&o.scene, "scene", "history", "sample scene")
 	f.StringVar(&o.mode, "mode", "light", "appearance")
+	f.StringVar(&o.language, "language", "en", "sample language")
 	f.StringVar(&o.dock, "dock", "none", "ring edge")
 	f.IntVar(&o.width, "width", 640, "DIP")
 	f.IntVar(&o.height, "height", 680, "DIP")
@@ -45,7 +46,7 @@ func parseSampleOptions(args []string) (o sampleOptions, err error) {
 	if err = f.Parse(args); err != nil {
 		return
 	}
-	if f.NArg() != 0 || !filepath.IsAbs(o.source) || o.output != "" && (!filepath.IsAbs(o.output) || o.watch) ||
+	if !slices.Contains([]string{"en", "zh", "tw"}, o.language) || f.NArg() != 0 || !filepath.IsAbs(o.source) || o.output != "" && (!filepath.IsAbs(o.output) || o.watch) ||
 		o.output == "" && (o.scene == "all" || o.mode == "both") || o.scene != "all" && !slices.Contains(sampleScenes, o.scene) ||
 		!slices.Contains([]string{"light", "dark", "both"}, o.mode) || !slices.Contains([]string{"none", "left", "right", "top"}, o.dock) ||
 		o.width < 320 || o.width > 1600 || o.height < 320 || o.height > 1200 || !(o.scale >= .75 && o.scale <= 2) || o.timeMS < -1 || o.timeMS > 60000 {

@@ -20,7 +20,7 @@ import (
 func TestThemePreviewOptions(t *testing.T) {
 	dir := t.TempDir()
 	base := []string{"--source", filepath.Join(dir, "theme.json")}
-	for _, bad := range [][]string{{"--scene", "all"}, {"--mode", "both"}, {"--output", dir, "--watch"}, {"--time-ms", "60001"}, {"--scale", "NaN"}, {"--scale", "-1"}, {"--width", "1800"}, {"--dock", "bottom"}, {"stray"}} {
+	for _, bad := range [][]string{{"--language", "invalid"}, {"--scene", "all"}, {"--mode", "both"}, {"--output", dir, "--watch"}, {"--time-ms", "60001"}, {"--scale", "NaN"}, {"--scale", "-1"}, {"--width", "1800"}, {"--dock", "bottom"}, {"stray"}} {
 		if _, err := parseSampleOptions(append(base, bad...)); err == nil {
 			t.Fatalf("accepted %q", bad)
 		}
@@ -102,7 +102,7 @@ func TestThemePreviewScenes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !f.Synthetic || f.ID != "iris" || img.Bounds().Empty() {
+		if !f.Synthetic || f.Language != o.language || f.ID != "iris" || img.Bounds().Empty() {
 			t.Fatal("missing synthetic scene")
 		}
 		return f, bytes.Clone(img.Pix)
@@ -111,6 +111,14 @@ func TestThemePreviewScenes(t *testing.T) {
 	if first.Columns != 3 || first.Layout != "wide" || !first.Background || first.Material.Effective != "image-blur" {
 		t.Fatalf("%d %s %v", first.Columns, first.Layout, first.Material)
 	}
+	for _, locale := range []string{"zh", "tw"} {
+		o.language = locale
+		_, translated := draw()
+		if bytes.Equal(pixels, translated) {
+			t.Fatalf("unchanged sample for language %s", locale)
+		}
+	}
+	o.language = "en"
 	o.timeMS = 2400
 	_, mid := draw()
 	if bytes.Equal(pixels, mid) {

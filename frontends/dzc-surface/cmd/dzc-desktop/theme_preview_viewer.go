@@ -40,7 +40,7 @@ func (o sampleOptions) snapshot(ctx context.Context) (*authorFrame, error) {
 	defer os.RemoveAll(dir)
 	folder := filepath.Join(dir, "scene")
 	args := []string{"--theme-preview", "--source", o.source, "--output", folder, "--mode", o.mode, "--scene", o.scene,
-		"--width", strconv.Itoa(o.width), "--height", strconv.Itoa(o.height), "--scale", strconv.FormatFloat(o.scale, 'g', -1, 64), "--dock", o.dock}
+		"--width", strconv.Itoa(o.width), "--height", strconv.Itoa(o.height), "--scale", strconv.FormatFloat(o.scale, 'g', -1, 64), "--dock", o.dock, "--language", o.language}
 	if o.timeMS >= 0 {
 		args = append(args, "--time-ms", strconv.Itoa(o.timeMS))
 	}
@@ -129,7 +129,7 @@ func (v *sampleViewer) refresh() {
 	opts := v.o
 	ctx, cancel := context.WithCancel(v.ctx)
 	v.cancel = cancel
-	v.note.Set("正在绘制…")
+	v.note.Set(mainLanguage(opts.language).text("author_rendering"))
 	go func() {
 		next, err := opts.snapshot(ctx)
 		if ctx.Err() != nil {
@@ -140,7 +140,7 @@ func (v *sampleViewer) refresh() {
 				return
 			}
 			if err != nil {
-				v.note.Set("保留上一次预览   ·   " + err.Error())
+				v.note.Set(mainLanguage(opts.language).text("author_retained") + "   ·   " + err.Error())
 				return
 			}
 			v.frame.Set(next)
@@ -178,6 +178,7 @@ func (v *sampleViewer) watch(window *mygo.Window, previous os.FileInfo) {
 }
 
 func (v *sampleViewer) view() {
+	language := mainLanguage(v.o.language)
 	ui.Current().SetTheme(ui.LightTheme())
 	ink, soft, selected := s.RGB(26, 46, 52), s.RGB(233, 239, 239), s.RGB(20, 98, 99)
 	button := func(label string, on bool, click func()) {
@@ -185,7 +186,7 @@ func (v *sampleViewer) view() {
 		if on {
 			bg, fg = selected, s.RGB(255, 255, 255)
 		}
-		ui.ButtonBase().Label(label).Style(s.Background(bg), s.Height(32), s.PaddingX(10), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer)).
+		ui.ButtonBase().Label(label).Style(s.Background(bg), s.Height(32), s.PaddingX(7), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer)).
 			OnClick(func() { click(); v.refresh() }).Children(func() { ui.Text(label).Style(s.TextColor(fg), s.FontSize(13)).PassThrough(true) })
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14), s.Gap(9), s.Background(s.RGB(250, 252, 252))).Children(func() {
@@ -195,11 +196,11 @@ func (v *sampleViewer) view() {
 			o := &v.o
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(5)).Children(func() {
 				ui.Text(current.ID).Style(s.FontSize(16), s.TextColor(ink), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-				button("浅色", o.mode == "light", func() { o.mode = "light" })
-				button("深色", o.mode == "dark", func() { o.mode = "dark" })
-				button("紧凑", o.compact, func() { o.compact = !o.compact })
-				button("不透明", o.noBlur, func() { o.noBlur = !o.noBlur })
-				button("减少动效", o.reduceMotion, func() { o.reduceMotion = !o.reduceMotion })
+				button(language.text("author_light"), o.mode == "light", func() { o.mode = "light" })
+				button(language.text("author_dark"), o.mode == "dark", func() { o.mode = "dark" })
+				button(language.text("author_compact"), o.compact, func() { o.compact = !o.compact })
+				button(language.text("author_solid"), o.noBlur, func() { o.noBlur = !o.noBlur })
+				button(language.text("author_quiet"), o.reduceMotion, func() { o.reduceMotion = !o.reduceMotion })
 				button(fmt.Sprintf("%d px", o.width), false, func() {
 					if o.width >= 760 {
 						o.width = 410
@@ -216,17 +217,17 @@ func (v *sampleViewer) view() {
 						o.scale = 1
 					}
 				})
-				button("重新载入", false, func() {})
+				button(language.text("author_reload"), false, func() {})
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-				for i, label := range []string{"历史", "搜索", "标签", "设置", "菜单", "对话框", "快贴", "双环", "单环", "浮窗"} {
+				for i, label := range []string{language.text("author_history"), language.text("author_search"), language.text("author_tags"), language.text("settings"), language.text("author_menu"), language.text("author_dialog"), language.text("author_quick"), language.text("author_ring"), language.text("author_single"), language.text("author_preview")} {
 					scene := sampleScenes[i]
 					button(label, scene == o.scene, func() { o.scene = scene })
 				}
 				if o.scene == "ring" || o.scene == "single-ring" {
 					edges := []string{"none", "left", "top", "right"}
 					i := slices.Index(edges, o.dock)
-					button([]string{"全环", "靠左", "靠上", "靠右"}[i], i > 0, func() { o.dock = edges[(i+1)%len(edges)] })
+					button([]string{language.text("author_full"), language.text("author_left"), language.text("author_top"), language.text("author_right")}[i], i > 0, func() { o.dock = edges[(i+1)%len(edges)] })
 				}
 			})
 		})
@@ -242,12 +243,12 @@ func (v *sampleViewer) view() {
 		})
 		ui.Text(func() string {
 			now := v.frame.Get()
-			info := "合成数据"
+			info := language.text("author_synthetic")
 			if now.Background {
-				info += " · 模拟背景"
+				info += " · " + language.text("author_bg")
 			}
 			if v.o.watch {
-				info += " · 监听修改"
+				info += " · " + language.text("author_watch")
 			}
 			material := now.Material
 			info += fmt.Sprintf("    %s → %s", material.Requested, material.Effective)
@@ -263,7 +264,7 @@ func (v *sampleViewer) view() {
 			if selection := v.selection.Get(); selection != "" {
 				return selection
 			}
-			return "点选控件查看角色、状态和大小"
+			return language.text("author_click")
 		}).Style(s.TextColor(selected), s.FontSize(13), s.Wrap(true))
 	})
 }
@@ -278,7 +279,7 @@ func openSampleViewer(o sampleOptions) error {
 	}
 	mygo.App.WhenReady(func() {
 		v := &sampleViewer{ctx: ctx, o: o, frame: ui.NewSignal(first), note: ui.NewSignal(""), selection: ui.NewSignal("")}
-		win := mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip · 主题预览", Width: 970, Height: 790, MinWidth: 780, MinHeight: 470, Content: ui.View(v.view)})
+		win := mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip · " + mainLanguage(o.language).text("author_title"), Width: 970, Height: 790, MinWidth: 780, MinHeight: 470, Content: ui.View(v.view)})
 		win.OnClosed(cancel)
 		if o.watch {
 			go v.watch(win, info)

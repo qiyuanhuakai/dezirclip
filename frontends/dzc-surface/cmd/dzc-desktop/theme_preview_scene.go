@@ -19,6 +19,7 @@ import (
 type sampleFrame struct {
 	File       string                 `json:"file"`
 	ID         string                 `json:"id"`
+	Language   string                 `json:"language"`
 	Scene      string                 `json:"scene"`
 	Mode       string                 `json:"mode"`
 	Width      int                    `json:"width"`
@@ -43,7 +44,7 @@ type sampleElement struct {
 func (s *sampleTheme) window(o sampleOptions, frame *sampleFrame) (*nativeMain, error) {
 	id := "custom:" + s.entry.Id
 	n := &nativeMain{theme: id, mode: o.mode, pinned: true, importedTheme: s.active, importedThemes: []protocol.DesktopThemePackage{*s.entry}}
-	n.preferences = map[string]string{"app.language": "zh", "app.theme": id, "app.color_mode": o.mode,
+	n.preferences = map[string]string{"app.language": o.language, "app.theme": id, "app.color_mode": o.mode,
 		"app.emoji_panel_enabled": "true", "app.window_pinned": "true", "app.deduplicate": "true",
 		"app.show_search_box": "true", "app.surface_opacity": "65", "app.preview_opacity": "88", skinlayout.Setting: id}
 	if o.compact {
@@ -54,20 +55,21 @@ func (s *sampleTheme) window(o sampleOptions, frame *sampleFrame) (*nativeMain, 
 		n.preferences["app.preview_opacity"] = "100"
 	}
 	state := protocol.RuntimeState{ServiceInstanceId: "isolated-preview", PrivacyEpoch: 1}
-	rows := previewHistoryRows()
+	language := n.language()
+	rows := previewHistoryRows(language)
 	switch o.scene {
 	case "search":
-		n.query = "设计"
+		n.query = language.text("author_query")
 		rows = rows[:1]
 	case "settings":
 		n.showSettings, n.settingsSection = true, "clipboard"
 		n.settingsOpen = map[string]*ui.Signal[bool]{"clipboard": ui.NewSignal(true)}
 	case "tags":
-		n.tagLibrary = &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "工作", Sort: "time"}}
+		n.tagLibrary = &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: language.text("author_work"), Sort: "time"}}
 		_, request := n.tagCatalog.Begin(context.Background(), state)
-		n.tagCatalog.Complete(request, state, taglibrary.NewSnapshot(map[string]uint64{"工作": 2, "待办": 1, "生活": 1}), nil)
+		n.tagCatalog.Complete(request, state, taglibrary.NewSnapshot(map[string]uint64{language.text("author_work"): 2, language.text("author_todo"): 1, language.text("author_life"): 1}), nil)
 		rows = rows[:2]
-		rows[1].Tags = []string{"工作"}
+		rows[1].Tags = []string{language.text("author_work")}
 	}
 	n.history.Reset(state, n.historyFilter())
 	if !n.history.Apply(n.history.Request(), history.Page{State: state, Rows: rows, Total: uint64(len(rows))}) {
@@ -132,10 +134,10 @@ func (s *sampleTheme) view(n *nativeMain, o sampleOptions) func() {
 			}
 			outline = q.Window
 		}
-		return panel.SampleView(o.scene, dock, slots, outline)
+		return panel.SampleView(o.language, o.scene, dock, slots, outline)
 	case "preview":
 		a := n.previewAppearance()
-		p := &pinnedPreview{ticket: pinPreviewRequest{Appearance: a}, body: &previewBody{source: "DezirClip · 示例", kind: "image", bitmap: previewWallpaper()}}
+		p := &pinnedPreview{ticket: pinPreviewRequest{Appearance: a}, body: &previewBody{source: "DezirClip · " + n.text("author_sample"), kind: "image", bitmap: previewWallpaper()}}
 		p.opacity.applyPreference(a.Opacity)
 		return func() { ui.Current().SetTheme(a.theme()); p.view() }
 	}
@@ -143,7 +145,7 @@ func (s *sampleTheme) view(n *nativeMain, o sampleOptions) func() {
 }
 
 func (s *sampleTheme) render(o sampleOptions) (sampleFrame, *image.RGBA, error) {
-	frame := sampleFrame{ID: s.entry.Id, Scene: o.scene, Mode: o.mode, Time: o.timeMS, Width: o.width, Height: o.height, Scale: o.scale,
+	frame := sampleFrame{ID: s.entry.Id, Language: o.language, Scene: o.scene, Mode: o.mode, Time: o.timeMS, Width: o.width, Height: o.height, Scale: o.scale,
 		Synthetic: true, File: o.mode + "-" + o.scene + ".png"}
 	n, err := s.window(o, &frame)
 	if err != nil {

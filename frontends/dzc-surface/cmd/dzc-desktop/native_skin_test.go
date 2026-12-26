@@ -47,7 +47,7 @@ func sampleSkinWindow(t *testing.T, id, mode, pane, catalog string) *nativeMain 
 	}
 	n.theme, n.mode, n.preferences = id, mode, settings
 	n.pinned = true
-	rows := previewHistoryRows()
+	rows := previewHistoryRows("zh")
 	setHistoryRows(&n.history, rows, uint64(len(rows)))
 	n.history.SelectIndex(1)
 	if pane == "wallpaper" {

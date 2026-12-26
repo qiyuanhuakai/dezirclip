@@ -12,18 +12,18 @@ import (
 
 // These rows are owned by the isolated preview process. Never request
 // a clipboard session, installed applications or a production data source.
-func previewHistoryRows() []protocol.DesktopEntry {
+func previewHistoryRows(language nativeLanguage) []protocol.DesktopEntry {
 	texts := []struct {
 		source, content string
 		tags            []string
 	}{
-		{"备忘录", "周五 14:30 设计评审\n带上新一轮字体与配色样张。", []string{"工作"}},
+		{language.text("author_notes"), language.text("author_note"), []string{language.text("author_work")}},
 		{"Safari", "https://example.org/field-notes/spring", nil},
-		{"邮件", "附件已更新，校对后请直接回复本周的排期。", []string{"待办"}},
-		{"终端", "git switch -c feature/reader", nil},
-		{"日历", "周末去植物园，东门集合。", []string{"生活"}},
-		{"地图", "滨江路 18 号 · 二楼阅读室", nil},
-		{"备忘录", "一张卡片，一条清晰的记录。", nil},
+		{language.text("author_mail"), language.text("author_body"), []string{language.text("author_todo")}},
+		{language.text("author_terminal"), "git switch -c feature/reader", nil},
+		{language.text("author_calendar"), language.text("author_meet"), []string{language.text("author_life")}},
+		{language.text("author_maps"), language.text("author_place"), nil},
+		{language.text("author_notes"), language.text("author_short"), nil},
 	}
 	rows := make([]protocol.DesktopEntry, 0, len(texts))
 	for i, item := range texts {

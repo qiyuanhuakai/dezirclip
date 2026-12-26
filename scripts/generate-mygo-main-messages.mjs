@@ -9,7 +9,7 @@ const desktop = new URL("../frontends/dzc-surface/cmd/dzc-desktop/", import.meta
 const native = new URL("../frontends/dzc-surface/internal/desktop/native/", import.meta.url);
 export function usedNativeMainMessageKeys() {
   const keys = new Set();
-  for (const [directory, files] of [[desktop, /^native_main.*\.go$/], [native, /\.go$/]]) {
+  for (const [directory, files] of [[desktop, /^(?:native_main|theme_preview).*\.go$/], [native, /\.go$/]]) {
     for (const name of readdirSync(directory)) {
       if (!files.test(name) || name.endsWith("_test.go")) continue;
       const source = readFileSync(new URL(name, directory), "utf8");
