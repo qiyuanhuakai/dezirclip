@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -270,6 +271,25 @@ print(json.dumps(proof))
             env=windows_environment(Path(temp))
             self.assertNotIn('GH_TOKEN',env);self.assertNotIn('ACTIONS_RUNTIME_TOKEN',env)
             self.assertTrue(Path(env['APPDATA']).resolve().is_relative_to(Path(temp).resolve()))
+
+    def test_installed_release_and_candidate_require_their_own_schema(self):
+        migration = identity.ROOT / 'crates/dzc-core/src/infrastructure/repository/migrations.rs'
+        schema = re.search(r'pub const SUPPORTED_SCHEMA_VERSION: i32 = (\d+);',
+                           migration.read_text(encoding='utf-8'))
+        self.assertIsNotNone(schema)
+        self.assertEqual(identity.release_schema(VERSION), int(schema.group(1)))
+        for version, expected in [('0.2.0-rc5', 24), ('0.2.0', 24), ('0.3.3', 24), ('0.4.0-rc.1', 25), (VERSION, int(schema.group(1)))]:
+            for role in ['cli', 'service']:
+                with self.subTest(version=version, role=role):
+                    data = info(role, 'linux-aarch64')
+                    data.update(component_version=version, build_id=version+'@'+REVISION, database_schema_version=expected)
+                    for component in data['linked_components']:
+                        component['version'] = version
+                    identity.validate_info(data, role, 'linux-aarch64', REVISION, version=version)
+                    data['database_schema_version'] = 24 if expected == 25 else 25
+                    with self.assertRaisesRegex(ValueError, 'BuildInfo schema differs'):
+                        identity.validate_info(data, role, 'linux-aarch64', REVISION, version=version)
+
     def test_actual_schema_inventory_source_and_types_are_required(self):
         for target in identity.TARGETS:
             for role in identity.ROLES:

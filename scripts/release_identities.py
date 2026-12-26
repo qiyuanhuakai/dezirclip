@@ -67,6 +67,12 @@ def sha(path, *, revision=None):
     require(marker is None, 'Packaged executable lacks the expected source revision: ' + Path(path).name)
     return digest.hexdigest()
 
+def release_schema(version):
+    # Both programs in an upgrade exercise have an independent, exact contract.
+    # The pre-Host 0.2.0-alpha.1 archive has its own native_appimage_contract check.
+    return 24 if version.startswith(('0.2.', '0.3.')) else 25
+
+
 def validate_info(info, role, target, revision, *, version):
     require(isinstance(info, dict) and set(info) == FIELDS, 'BuildInfo fields differ')
     require(info['component'] == role and info['component_version'] == version, 'BuildInfo role/version differs')
@@ -74,7 +80,8 @@ def validate_info(info, role, target, revision, *, version):
     require(info['target'] == TARGETS[target] and info['source_state'] == 'verified_checkout'
             and info['revision_origin'] in ('explicit_checkout', 'local_git'), 'BuildInfo target/provenance differs')
     require(type(info['metadata_version']) is int and info['metadata_version'] == 1
-            and type(info['database_schema_version']) is int and info['database_schema_version'] == 25, 'BuildInfo schema differs')
+            and type(info['database_schema_version']) is int and info['database_schema_version'] == release_schema(version),
+            f'BuildInfo schema differs for {version} (expected {release_schema(version)})')
     require(info['protocol_version'] == {'major': 1, 'minor': 0}
             and all(type(v) is int for v in info['protocol_version'].values()), 'BuildInfo protocol differs')
     names = ['dzc-core', 'dzc-platform', 'dzc-protocol', 'dzc-host'] + (['dzc-service'] if role == 'service' else [])
