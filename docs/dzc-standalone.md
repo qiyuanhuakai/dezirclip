@@ -41,9 +41,9 @@ dzc pick
 
 包内提供两个 Agent Skill：[CLI 工作流](./skills/dzc-cli/SKILL.md)和[主题构建](./skills/dezirclip-theme/SKILL.md)。将需要的整个目录复制到 Agent 的 skills 目录；Codex 例如使用 `~/.codex/skills/dezirclip-theme/`。用 `$dezirclip-theme` 描述材质、布局和风格，生成 V3 原生主题、V2 可移植配方或 V1 兼容 CSS 主题包，再从桌面应用的「设置 → 外观 → 导入主题」导入。[森林示例](./skills/dezirclip-theme/assets/forest.theme.json)可直接试用，导入前可运行 `dzc theme validate FILE --json` 校验。用 `dzc theme init --template cove --output my.theme.json` 创建原生主题副本。兼容旧版时，使用 `dzc theme compile my.theme.json --target v2 --id my-cove-v2 --output my-cove-v2.theme.json`。
 
-自 `v0.1.21-beta.1` 起，Linux 独立 CLI 在对应 x86_64 / aarch64 架构的 AlmaLinux 8 容器中原生编译、链接，目标为 glibc 2.28+；CI 在 AlmaLinux 8（glibc 2.28）、Ubuntu 22.04 与 Debian 12 的干净容器中运行解压后的实际压缩包。构建不启用桌面依赖，压缩包与 Ubuntu 24.04 桌面构建使用独立目录。本机直接运行 Cargo 构建时，运行库要求取决于本机工具链和链接环境，不自动获得此基线。
+自 `v0.1.21-beta.1` 起，Linux 独立 CLI 在对应 x86_64 / aarch64 架构的 AlmaLinux 8 容器中原生编译、链接，目标为 glibc 2.28+。CI 在 AlmaLinux 8（glibc 2.28）、Ubuntu 22.04 与 Debian 12 的干净容器中运行解压后的实际压缩包。构建不启用桌面依赖，压缩包与桌面构建使用独立目录。本机直接运行 Cargo 构建时，运行库要求取决于本机工具链和链接环境，不自动获得此基线。
 
-这是 GNU/glibc 动态链接构建，不是 musl 静态包，不承诺 Alpine 原生兼容。glibc 2.28 门槛仅针对独立 CLI；Linux 桌面安装包仍在 Ubuntu 24.04 构建，保留 X11、WebKitGTK 4.1 及各自桌面运行库要求。
+独立 CLI 使用 GNU/glibc 动态链接，不承诺 Alpine 原生兼容。glibc 2.28 门槛仅针对独立 CLI。桌面随附的 `dzc` 和 `dzc-service` 跟随[桌面包的兼容基线](./LINUX_INSTALL.md)。
 
 Linux 仍动态依赖系统的 D-Bus 库和 GCC 运行库；Ubuntu / Debian 缺失时可安装：
 

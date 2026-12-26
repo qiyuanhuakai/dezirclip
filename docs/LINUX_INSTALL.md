@@ -6,11 +6,20 @@ Linux 发布包包含 x86_64 和 aarch64。Tauri 和 MyGo Native 均支持 X11 �
 
 Wayland 无法可靠识别复制来源。如果「不记录这些应用」列表非空，自动记录会暂停，窗口会显示原因。安装扩展不能解除此限制。下文有关 XFixes 和来源应用识别的说明适用于 X11。
 
-自 `v0.1.21-beta.1` 起，独立 `dzc` 使用 AlmaLinux 8 原生构建，基线为 glibc 2.28+，并在 AlmaLinux 8、Ubuntu 22.04、Debian 12 验证实际包；仍需 D-Bus/GCC 运行库，不是 musl 或 Alpine 原生包。此变化只降低独立 CLI 的门槛，桌面安装包仍基于 Ubuntu 24.04 构建，保留上述图形与运行库要求。旧 `v0.1.20` / `v0.1.20-alpha.3` Linux 独立包要求 glibc 2.35+，alpha.1/alpha.2 要求 glibc 2.39+，已发布附件不变。
+### 在 Ubuntu 22.04 或 Debian 12 上安装
+
+请使用 **v0.3.1 或更新的 AppImage**。可用 `getconf GNU_LIBC_VERSION` 查看系统的 glibc 版本。x86_64 和 aarch64 的两种 AppImage 都以 glibc 2.35 为基线，使用系统的 C 运行库和图形驱动。
+
+| 版本 | AppImage 随包提供 | DEB、RPM、Arch 或本地运行所需的系统库 |
+| --- | --- | --- |
+| MyGo Native | GTK 4.14、GLib 2.80、Wayland 客户端库 | GTK 4.14 或更高版本 |
+| Tauri | GTK 3、WebKitGTK 4.1 及相应 GLib | GTK 3 和 WebKitGTK 4.1 |
+
+如果旧 AppImage 启动时报 `GLIBC_2.38` 或 `GLIBC_2.39`，请退出应用并手动替换为同一桌面版、同一架构的新文件，恢复执行权限后打开。保留原来的数据目录，无需升级系统 GTK 或自行替换 `libc.so.6`。下载后首次启动可以离线进行。两个版本均需本地图形会话，Wayland 的可选功能仍取决于桌面提供的协议。
+
+独立 `dzc` 从 `v0.1.21-beta.1` 起使用 AlmaLinux 8 原生构建，基线为 glibc 2.28+，仍需 D-Bus 和 GCC 运行库。更早版本的要求见[独立 CLI 说明](./dzc-standalone.md)。
 
 无图形会话时，`dzc list/search/get` 仍可访问数据库。`dzc clipboard read/write` 需要可访问的 X11 会话，或提供 Data Control 的 Wayland 会话。通过 SSH 使用时，命令操作进程能访问的远程图形会话。
-
-从 MyGO v1.0.0-beta.2 开始，MyGo Native 的 Linux 桌面运行时需要 GTK 4.14 或更高版本。Ubuntu 22.04 和 Debian 12 的默认系统库低于该要求。Tauri 继续使用 GTK 3 和 WebKitGTK 4.1，独立 dzc 的兼容基线沿用上文。
 
 ## 安装依赖
 

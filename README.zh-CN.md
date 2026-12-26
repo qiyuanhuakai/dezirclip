@@ -47,9 +47,8 @@ DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Na
 ## 兼容性
 
 - **Windows** 提供 x64、ARM64 安装包。Tauri 需要 Microsoft Edge WebView2。系统缺少运行库时可从微软下载安装。 [WebView2 下载](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/)
-- **Linux Tauri** 需要 GTK 3 和 WebKitGTK 4.1。
-- **Linux MyGo Native** 在采用 MyGO `v1.0.0-beta.2` 的版本中需要 **GTK 4.14 或更高版本**。Ubuntu 22.04、Debian 12 的默认 GTK 低于这个要求。安装旧版时请查看对应版本的发布说明。
-- **发行版基线** Linux 桌面包基于 Ubuntu 24.04 构建。独立 `dzc` 的 Linux 兼容范围单独列在 CLI 安装指南中。 [独立 CLI 兼容性](./docs/dzc-standalone.md)
+- **Linux AppImage** 推荐 Ubuntu 22.04 和 Debian 12 用户按架构下载 **v0.3.1 或更新版本**。两种桌面版都以 glibc 2.35 为基线。MyGo Native 自带 GTK 4.14 和 GLib 2.80，Tauri 自带 GTK 3 和 WebKitGTK 4.1，无需替换系统库。
+- **Linux DEB、RPM 和 Arch 包**使用发行版的图形库。MyGo Native 需要 **GTK 4.14 或更高版本**，Tauri 需要 GTK 3 和 WebKitGTK 4.1。[独立 CLI](./docs/dzc-standalone.md) 的 glibc 基线仍为 2.28。
 - **macOS** 编译目标为 macOS 13 及以上。macOS 13 仍待实机验证。应用使用临时签名，未经 Apple 公证，系统可能阻止打开。
 - **其他平台** 暂无移动端和 32 位系统安装包。
 

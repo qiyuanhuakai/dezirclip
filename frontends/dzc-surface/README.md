@@ -58,10 +58,12 @@ it does not claim to link Rust Core. Normal UI execution requires
 `source_state=verified_checkout`, the fixed toolkit patch and an exactly
 matching parent/Host build. An ordinary unpatched `go build` cannot start UI.
 
-On Linux, the native edition requires GTK 4.14 or later. Its packages include
-GTK4 layer-shell for supported Wayland compositors. Ubuntu 24.04 provides
-GTK 4.14. Ubuntu 22.04 and Debian 12 ship older GTK releases in their
-standard repositories. The Tauri edition uses GTK 3.
+On Linux the Native renderer needs GTK 4.14 or later. Starting with v0.3.1
+the MyGo AppImage carries GTK 4.14, GLib 2.80 and Wayland client libraries
+built against glibc 2.35. Use it on Ubuntu 22.04 and Debian 12. Running a
+local build or installing the DEB, RPM or Arch package still requires a
+recent system GTK. Native packages include GTK4 Layer Shell for supported
+Wayland compositors. The Tauri edition uses GTK 3.
 
 When upgrading the toolkit, update the manifest and refresh the MyGo
 requirements and checksums in this module and the pinned [Deziro UI modules](https://github.com/qiyuanhuakai/deziro-ui). Run `node --test scripts/tests/mygo-surface-patch.node.mjs`

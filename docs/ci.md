@@ -162,6 +162,12 @@ Windows 和 Linux 每个目标用一次 Cargo 构建产出 Tauri、桌面配套 
 
 当前门槛保留仓库/tag/SHA/run/attempt、必需 job、资产目录及时间、签名/版本/文件名、updater 下载读回和防降级检查。恢复含 Arch 资产的候选时也核对原 Release run 的源码验收工作。只读的 `replay-windows-candidate` 已用公开签名安装包验证两个桌面从 v0.2.0-rc5 升到 v0.2.0。未创建新 release，也未切换更新通道。Linux x64 和 ARM64 已对 v0.2.0 的 AppImage、DEB 和 RPM 执行隔离启动验收。Linux 最终包检查并行启动 Ubuntu 和 Fedora 的隔离容器，用 `dpkg`、`rpm` 验证两个桌面的安装、从固定上一版本升级、重装、卸载及 profile 保留。候选封存核对这四组包管理器结果及安装后程序的哈希。只读重放使用 v0.2.0-rc5 和 v0.2.0，已在 Linux x64 和 ARM64 各通过四组原生事务和六份最终包的 X11 运行。正常 tag 使用 v0.2.0 作为基线。Linux x64 tag 验收另用无网络 Arch 容器对两份原始候选包执行 pacman 安装、升级、重装和卸载，封存核对原始归档摘要与三个已安装程序的摘要。已发布的 v0.2.0 没有 Arch 包，升级起点沿用验证过签名的 Debian 字节和同一生产配方，三个旧程序与 dpkg 实装结果逐一比对。只读重放也从已验证的 Debian 包重建当前侧的 Arch 包。[双桌面 Windows 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46040562056) [双架构 Linux 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46133365670)
 
+### Linux AppImage 兼容性验收
+
+从 v0.3.1 开始，x86_64 和 aarch64 在各自架构的 Ubuntu 22.04 容器中链接 Tauri、`dzc` 和 `dzc-service`。MyGo 以 CGO 关闭的方式构建。打包时只从 Ubuntu Noble 的签名源码索引取 GTK 4、GLib、Wayland 及构建依赖，在 Jammy 上重编译。MyGo 从同版本 DEB 提取程序和资源，复用 Tauri 取得的 Type 2 runtime，单独部署 GTK 4。图形库通过包内相对路径加载。DEB、RPM 和 Arch 仍按各发行版解析系统依赖。
+
+构建容器不接收签名密钥。宿主机签名后，桌面构建任务在上传前用[独立 Jammy 环境](../scripts/compat/appimage-jammy.Dockerfile)断网运行[两个成品](../scripts/compat/test-appimages.sh)。检查范围包括整个包的 GLIBC 和 GLIBCXX 符号版本、X11 可见窗口及进程实际映射的 GTK 和 GLib。该步骤与后续 Ubuntu 24.04 合成历史渲染和包管理器验收共同执行。
+
 ### 当前发布资产集合
 
 以 `updater-release.mjs` 的 `verifiedReleaseAssets(..., dual=true)` 为准，版本与文件名按现有规则生成；下表是格式数量说明，不是第二套文件名配置。

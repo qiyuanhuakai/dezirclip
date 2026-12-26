@@ -15,6 +15,9 @@
 docs/evidence/phase6-linux-process-only-v2/verify-linux-process-only-v2.py text eol=lf
 scripts/compat/almalinux8-repositories.sh text eol=lf
 scripts/compat/apt-runtime-repositories.sh text eol=lf
+scripts/compat/appimage-jammy.Dockerfile text eol=lf
+scripts/compat/*appimage*.sh text eol=lf
+scripts/build-mygo-gtk4-layer-shell.sh text eol=lf
 scripts/tests/gnome-clipboard.sh text eol=lf
 scripts/tests/gnome-clipboard.mjs text eol=lf
 integrations/** text eol=lf

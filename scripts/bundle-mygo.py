@@ -114,7 +114,13 @@ def linux_bundle(work, stage_dir, out, version, pnpm, target):
     env = {**os.environ, 'TAURI_APP_PATH': str(project), 'TAURI_FRONTEND_PATH': str(ROOT),
            'CARGO_TARGET_DIR': str(cargo_target), 'APPIMAGE_EXTRACT_AND_RUN': '1'}
     command = [pnpm, 'exec', 'tauri', 'bundle', '--ci', '--no-binary-patching', '--bundles']
-    run([*command, 'deb,appimage'], cwd=ROOT, env=env)
+    # Tauri's AppImage plugin unconditionally installs GTK 3 and WebKit.
+    # Reuse the same DEB payload, with the Native runtime from the Jammy SDK.
+    run([*command, 'deb'], cwd=ROOT, env=env)
+    deb, = (binary_dir / 'bundle/deb').glob('*.deb')
+    image_dir = binary_dir / 'bundle/appimage'
+    image_dir.mkdir()
+    run(['bash', ROOT / 'scripts/compat/build-appimage.sh', 'mygo', deb, image_dir], cwd=ROOT)
     base, rpm_release = rpm_parts(version)
     override = {'version': base, 'bundle': {'linux': {'rpm': {'release': rpm_release}}}}
     run([*command, 'rpm', '--config', json.dumps(override)], cwd=ROOT, env=env)

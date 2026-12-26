@@ -410,6 +410,15 @@ test("packaging entry points use the shared hook and portable CLI feature", () =
   assert.match(desktop, /--revision "\$GITHUB_SHA" --tag "\$DZC_CANDIDATE_TAG" --smoke/);
   assert.doesNotMatch(desktop, /--portable|package-portable\.ps1|portable-release/);
   assert.match(desktop, /prepare-tauri-sidecars\.mjs --with-desktop --release --phase bundle/);
+  const compatibility = readFileSync(join(root, "scripts/compat/build-appimage.sh"), "utf8");
+  assert.match(desktop, /bash scripts\/compat\/build-appimage\.sh tauri/);
+  assert.match(compatibility, /prepare-tauri-sidecars\.mjs --with-desktop --release --phase bundle/);
+  assert.match(compatibility, /--bundles deb,appimage/);
+  assert.doesNotMatch(compatibility, /TAURI_SIGNING_PRIVATE_KEY/);
+  const offline = desktop.indexOf("Open both signed AppImages offline on Ubuntu 22.04");
+  assert(offline > desktop.indexOf("updater-release.mjs stage-desktop"));
+  assert(offline < desktop.indexOf("Upload the signed desktop build for verification"));
+  assert.match(desktop.slice(offline), /--network=none[\s\S]*desktop-candidate:\/packages:ro/);
   assert.match(desktop, /'tauri', 'bundle'/);
   assert.doesNotMatch(desktop, /needs:.*create-release/);
   assert.match(desktop, /updater-release\.mjs stage-desktop/);

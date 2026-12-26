@@ -49,9 +49,8 @@ ZIP and TAR.GZ downloads starting with `dzc-` contain the standalone command-lin
 ## Compatibility
 
 - **Windows** supports x64 and ARM64. Tauri requires [Microsoft Edge WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
-- **Linux Tauri** requires GTK 3 and WebKitGTK 4.1.
-- **Linux MyGo Native** builds using MyGo `v1.0.0-beta.2` require **GTK 4.14 or later**. The default GTK versions in Ubuntu 22.04 and Debian 12 are too old. Check the release notes for older builds.
-- **Linux desktop packages** are built on Ubuntu 24.04. See [standalone CLI compatibility](./docs/dzc-standalone.md) for the separate `dzc` requirements.
+- **Linux AppImage** users on Ubuntu 22.04 or Debian 12 should download **v0.3.1 or newer** for their architecture. Both editions target glibc 2.35 or later. MyGo Native includes GTK 4.14 and GLib 2.80. Tauri includes GTK 3 and WebKitGTK 4.1. You can keep your system libraries.
+- **Linux DEB, RPM and Arch** packages use the distribution's libraries. MyGo Native needs **GTK 4.14 or later** and Tauri needs GTK 3 and WebKitGTK 4.1. The [standalone CLI](./docs/dzc-standalone.md) has a separate glibc 2.28 baseline.
 - **macOS** targets macOS 13 and later. macOS 13 still needs testing on hardware. The app is ad hoc signed and has not been notarized by Apple. Gatekeeper may block it.
 - **Other platforms** have no mobile or 32-bit packages.
 
