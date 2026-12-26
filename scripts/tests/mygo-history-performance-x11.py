@@ -408,10 +408,24 @@ def prepare_quick(desktop, home):
 
 def quick_memory(desktop):
     processes = 0
+    rss = {}
     for proc in Path('/proc').glob('[0-9]*'):
         try:
-            if (proc/'exe').resolve(strict=True) == desktop and b'--main-window' in (proc/'cmdline').read_bytes().split(b'\0'):
-                processes += 1
+            exe = (proc/'exe').resolve(strict=True)
+            if exe == desktop:
+                renderer = b'--main-window' in (proc/'cmdline').read_bytes().split(b'\0')
+                processes += int(renderer)
+                role = 'renderer' if renderer else 'resident'
+            elif exe == desktop.with_name('dzc-service'):
+                role = 'service'
+            else:
+                continue
+            # Per-process RSS helps locate growth but includes shared pages.
+            # Keep cgroup anon as the sole number used by the budget.
+            for line in (proc/'status').read_text().splitlines():
+                if line.startswith('RssAnon:'):
+                    rss[role] = round(rss.get(role, 0) + int(line.split()[1]) / 1024, 2)
+                    break
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             continue
     assert processes == 1, f'expected one retained renderer, found {processes}'
@@ -420,7 +434,7 @@ def quick_memory(desktop):
         anon = round(int(stats['anon']) / (1 << 20), 2)
     except (OSError, KeyError):
         anon = None
-    return {'anon': anon, 'renderers': processes}
+    return {'anon': anon, 'renderers': processes, 'rss_anon_mib': rss}
 
 
 def measure_quick(desktop, home, fixture):

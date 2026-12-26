@@ -4,14 +4,10 @@ import (
 	"log"
 	"runtime/debug"
 	"runtime/metrics"
-	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
-
-// MyGo releases its surface caches after two seconds without frames.
-const hiddenWorkingSetTrimDelay = 3 * time.Second
 
 const (
 	processMemoryPriority = 0 // PROCESS_INFORMATION_CLASS.ProcessMemoryPriority
