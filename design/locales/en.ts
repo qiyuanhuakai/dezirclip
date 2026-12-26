@@ -274,7 +274,7 @@ export const en = {
         updater_support_appimage: "This AppImage can update in place. The app restarts after installation.",
         updater_support_system_install: "Install the verified update with your system package manager. The system may ask for administrator approval. The app restarts after installation.",
         updater_support_readonly: "The AppImage or its directory is not writable. Move it to a writable location, or download the AppImage for your architecture from the release page.",
-        updater_support_package: "Update using your current deb, rpm or Flatpak method. Choose the matching package on the release page; the app will not replace it with an AppImage.",
+        updater_support_package: "Update through your package manager or choose the same package format and CPU on the release page. DezirClip keeps your current installation type.",
         updater_support_package_tools_missing: "In-app installation needs pkexec and a supported system package manager. You can get the matching package from the release page.",
         updater_support_package_signature_missing: "This release has no signature for your package format. You can get the matching package from the release page.",
         updater_support_portable: "Portable copies need manual updates. Get the full package for your platform from the release page, keep the data directory, then replace program files.",

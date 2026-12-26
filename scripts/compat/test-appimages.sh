@@ -8,6 +8,18 @@ if [[ ${1:-} == session ]]; then
     export GDK_BACKEND=x11 APPIMAGE_EXTRACT_AND_RUN=1
     openbox --sm-disable >openbox.log 2>&1 &
     gtk=4
+    # Use the actual AppImage entry and a path with spaces. These operations
+    # must finish without ever opening the user's clipboard profile.
+    (
+        export DEZIRCLIP_DB_PATH="$PWD/no-profile/clipboard.db"
+        "$image" --dzc theme init --template iris --directory -o "Iris project"
+        "$image" --dzc theme pack "Iris project" -o "Iris sample.dzctheme"
+        "$image" --dzc theme preview "Iris sample.dzctheme" --mode light --scene history \
+            --width 1050 --time-ms 2400 -o "Iris preview"
+        test -s "Iris preview/light-history.png"
+        test -s "Iris preview/preview.json"
+        test ! -e "$PWD/no-profile"
+    )
     # A fresh, ordinary launch must present the main window without input.
     # A working shortcut can otherwise mask a desktop that starts hidden.
     deadline=$((SECONDS + 30))
@@ -63,6 +75,6 @@ for variant in DezirClip-MyGo; do
         if grep -q 'GLIBC_ABI_DT_RELR' versions; then echo "DT_RELR requires glibc 2.36" >&2; exit 1; fi
         export HOME=$PWD/home XDG_RUNTIME_DIR=$PWD/run
         mkdir -m 700 "$HOME" "$XDG_RUNTIME_DIR"
-        timeout 45 xvfb-run -a dbus-run-session -- bash /test-appimages.sh session "$image"
+        timeout 90 xvfb-run -a dbus-run-session -- bash /test-appimages.sh session "$image"
     )
 done

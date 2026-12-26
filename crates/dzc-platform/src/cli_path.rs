@@ -174,7 +174,7 @@ fn linux_path_install_restriction(
         return Some("PATH setup is unavailable inside Flatpak. Run: flatpak run --command=dzc io.github.qiyuanhuakai.dezirclip");
     }
     if appimage.is_some_and(|value| !value.is_empty()) {
-        return Some("PATH setup is unavailable from an AppImage mount. Install the standalone dzc archive in a persistent directory, or extract dzc to a permanent location and add that directory to PATH.");
+        return Some("PATH setup is unavailable from an AppImage mount. Use ./DezirClip.AppImage --dzc with your AppImage filename, or install the standalone dzc archive in a persistent directory.");
     }
     None
 }

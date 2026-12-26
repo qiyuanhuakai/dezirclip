@@ -55,6 +55,11 @@ case "${1:-}" in
 set -eu
 base="$(dirname "$(readlink -f "$0")")"
 export XDG_DATA_DIRS="$base/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+# Preserve the mount until the CLI and its matching preview renderer exit.
+if [ "${1-}" = --dzc ]; then
+    shift
+    exec "$base/usr/lib/DezirClip-MyGo/dzc" "$@"
+fi
 exec "$base/usr/bin/dezirclip-mygo" "$@"
 RUN
         chmod +x AppRun
