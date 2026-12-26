@@ -5,6 +5,7 @@ use dzc_core::domain::theme::{archive, native, ThemePackage, MAX_THEME_BYTES};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
+#[cfg(not(target_os = "macos"))]
 mod installed;
 mod preview;
 mod project;
@@ -77,10 +78,13 @@ enum ThemeCommand {
     /// Open a synthetic Native preview or export fixed-time PNGs. No history is read.
     Preview(preview::Options),
     /// Restore the standard desktop layout without touching colors, history or user preferences.
+    #[cfg(not(target_os = "macos"))]
     ResetLayout,
     /// Install via the current Host, without selecting the theme.
+    #[cfg(not(target_os = "macos"))]
     Import { path: PathBuf },
     /// Copy the original installed file or explicitly request a compatibility copy.
+    #[cfg(not(target_os = "macos"))]
     Export {
         id: String,
         #[arg(short, long)]
@@ -335,6 +339,7 @@ pub(super) fn run_theme(args: ThemeCliArgs) -> Result<(), String> {
             strip_layout,
         } => project::pack(&directory, &output, strip_layout),
         ThemeCommand::Preview(options) => preview::run(options),
+        #[cfg(not(target_os = "macos"))]
         command => installed::run(command),
     }
 }

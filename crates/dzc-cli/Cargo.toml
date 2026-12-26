@@ -8,12 +8,18 @@ default-run = "dzc"
 publish = false
 
 [features]
+offline-tools = []
 native-screen = ["dzc-host/native-screen"]
 portable = ["dzc-core/portable", "dzc-platform/portable"]
 
 [[bin]]
 name = "dzc"
 path = "src/main.rs"
+
+[[bin]]
+name = "dzc-offline"
+path = "src/offline.rs"
+required-features = ["offline-tools"]
 
 [build-dependencies]
 tauri-winres = "0.3.6"

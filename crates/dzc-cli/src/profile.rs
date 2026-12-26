@@ -19,6 +19,7 @@ enum Command {
         directory: Option<PathBuf>,
     },
     /// Choose a listed installed directory when both editions have data.
+    #[cfg(not(target_os = "macos"))]
     Choose { directory: PathBuf },
     /// Check all files of an upgrade snapshot without replacing anything.
     Verify { snapshot: PathBuf },
@@ -48,8 +49,13 @@ pub(super) fn run(args: ProfileArgs) -> Result<(), String> {
             } else {
                 vec![]
             };
-            serde_json::json!({"database":db,"summary":api::inspect_profile(&db).ok(),"choices":dzc_host::profile_choice::candidates()?,"recovery":copies})
+            #[cfg(not(target_os = "macos"))]
+            let choices = dzc_host::profile_choice::candidates()?;
+            #[cfg(target_os = "macos")]
+            let choices = Vec::<String>::new();
+            serde_json::json!({"database":db,"summary":api::inspect_profile(&db).ok(),"choices":choices,"recovery":copies})
         }
+        #[cfg(not(target_os = "macos"))]
         Command::Choose { directory } => {
             dzc_host::profile_choice::choose(&directory)?;
             serde_json::json!({"selected":directory})

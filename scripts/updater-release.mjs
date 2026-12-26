@@ -1255,7 +1255,7 @@ function inspectDesktopArchives(tag, source, assets) {
     ['scripts/release_identity_packages.py', '--candidate-version', value, '--candidate-revision', source],
     { input: JSON.stringify(archives), encoding: 'utf8', timeout: 120_000 }));
   const targets = new Map(archives.map(asset => [asset.name, asset.target]));
-  requireArchiveReadback(inspection, targets, byName);
+  requireArchiveReadback(tag, inspection, targets, byName);
   return inspection;
 }
 
@@ -1311,7 +1311,7 @@ function stageRehearsedRuntime({ producerRun, producerAttempt, target, variant, 
     }
   }
   const targets = new Map(assets.filter(asset => !asset.name.endsWith('.sig') && !asset.name.endsWith('.zsync')).map(asset => [asset.name, target]));
-  requireArchiveReadback(receipt.archives.filter(archive => archive.target === target), targets, byName);
+  requireArchiveReadback(tag, receipt.archives.filter(archive => archive.target === target), targets, byName);
   if (readPublicKey(assets[0].rehearsalPublicKey).equals(readPublicKey(publicKey))) {
     throw new Error('Native rehearsal requires a disposable signing key');
   }
@@ -1328,11 +1328,13 @@ function stageRehearsedRuntime({ producerRun, producerAttempt, target, variant, 
   }
 }
 
-function requireArchiveReadback(inspection, targets, assets) {
+function requireArchiveReadback(tag, inspection, targets, assets) {
   if (!Array.isArray(inspection)) throw new Error('Missing desktop package inspection');
   requireExactNames(inspection.map(archive => archive?.name), [...targets.keys()], 'desktop package inspection');
   for (const archive of inspection) {
-    const roles = archive.target.startsWith('darwin-') ? ['desktop', 'helper'] : archive.name.endsWith('.src.tar.gz') ? [] : ['desktop', 'cli', 'service'];
+    const roles = archive.target.startsWith('darwin-')
+      ? nativeOnly(tag) ? ['desktop', 'helper', 'cli'] : ['desktop', 'helper']
+      : archive.name.endsWith('.src.tar.gz') ? [] : ['desktop', 'cli', 'service'];
     const asset = assets.get(archive.name);
     if (!asset || archive.target !== targets.get(archive.name) || archive.sha256 !== asset.sha256 ||
         !archive.members || typeof archive.members !== 'object' || Array.isArray(archive.members)) {
@@ -1658,7 +1660,7 @@ function verifyUploadReadbacks(release, tag, source, run, readbacks, transport, 
       }
     }
     if (kind === 'desktop') {
-      requireArchiveReadback(report.archives, archives, new Map(report.assets.map(asset => [asset.name, asset])));
+      requireArchiveReadback(tag, report.archives, archives, new Map(report.assets.map(asset => [asset.name, asset])));
       if (run.windows_candidate_gate) verifyWindowsCandidateReports(readbacks.windows, report, tag, source, run);
       if (run.linux_runtime_gate) verifyLinuxRuntimeReports(readbacks.linux, report, tag, source, run, transport);
     }

@@ -12,7 +12,8 @@ const target = values.target || host;
 if (!/^(x86_64|aarch64)-(pc-windows-msvc|unknown-linux-gnu|apple-darwin)$/.test(target)) throw Error('Unsupported desktop target');
 const mac = target.endsWith('apple-darwin');
 const profile = values.debug ? 'debug' : 'release';
-const flags = mac ? ['-p','dzc-host','--bin','dzc-darwin-host','--features','darwin-helper'] :
+const flags = mac ? ['-p','dzc-host','-p','dzc-cli','--bin','dzc-darwin-host','--bin','dzc-offline',
+  '--features','dzc-host/darwin-helper,dzc-cli/offline-tools'] :
   ['-p','dzc-cli','-p','dzc-service','--bin','dzc','--bin','dzc-service',
    '--no-default-features','--features','dzc-cli/native-screen,dzc-service/native-screen'];
 execFileSync(process.execPath, ['scripts/set-release-version.mjs','--check'], { stdio: 'inherit' });
@@ -28,6 +29,6 @@ if (!values['helpers-only']) {
       copyFileSync(join(metadata.target_directory,target,profile,filename),join(dest,filename));
     }
   } else {
-    console.log('Use scripts/bundle-macos.sh to sign the UI and helper together before launching.');
+    console.log('Use scripts/bundle-macos.sh to sign the UI, helper and offline tools together before launching.');
   }
 }

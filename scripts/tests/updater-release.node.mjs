@@ -606,7 +606,8 @@ function currentDualFixture(version, native = false, linux = false, options = {}
     expectedDesktopCandidateFiles(tag, target).filter(name => !name.endsWith('.sig') && !name.endsWith('.zsync')).map(name => ({
       name, target, sha256: readbacks.desktop.assets.find(asset => asset.name === name).sha256,
       members: name.endsWith('.src.tar.gz') ? {} : Object.fromEntries(
-        (target.startsWith('darwin-') ? ['desktop', 'helper'] : ['desktop', 'cli', 'service']).map(role =>
+        (target.startsWith('darwin-') ? compareVersions(tag, '0.4.0-0') >= 0 ? ['desktop', 'helper', 'cli'] : ['desktop', 'helper']
+          : ['desktop', 'cli', 'service']).map(role =>
         [role, { path: role, sha256: 'c'.repeat(64) }])),
     })));
   const bridge = compareVersions(tag, '0.4.0-0') >= 0;
@@ -2555,3 +2556,13 @@ for (const missing of ['Full source acceptance / Tauri backend (windows-x86_64)'
     });
   });
 }
+
+test('Native-only DMGs require a verified offline CLI on each architecture', () => {
+  for (const arch of ['aarch64', 'x86_64']) {
+    const f = sealFixture({ dmg: true, channel: 'published' }, '0.4.0-rc.1');
+    const dmg = f.readbacks.desktop.archives.find(a => a.target === 'darwin-' + arch);
+    assert.ok(dmg.members.cli);
+    delete dmg.members.cli;
+    assert.throws(() => f.attach(), new RegExp(arch + '[.]dmg'));
+  }
+});

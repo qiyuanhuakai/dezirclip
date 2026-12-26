@@ -41,10 +41,13 @@ fn binary() -> Result<PathBuf, String> {
     let parent = exe.parent().ok_or("cannot locate the CLI directory")?;
     let sibling = parent.join(format!("dzc-desktop{}", std::env::consts::EXE_SUFFIX));
     #[cfg(target_os = "macos")]
-    let sibling = if sibling.is_file() {
-        sibling
+    let sibling = if parent.ends_with("Contents/Helpers") {
+        parent
+            .parent()
+            .ok_or("invalid application bundle")?
+            .join("MacOS/DezirClip")
     } else {
-        PathBuf::from("/Applications/DezirClip.app/Contents/MacOS/DezirClip")
+        sibling
     };
     if !sibling.is_file() {
         return Err("Install the matching DezirClip Native desktop and use its bundled dzc for preview. Local validation works with the standalone CLI.".into());

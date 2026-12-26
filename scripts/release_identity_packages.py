@@ -165,6 +165,8 @@ def verify_mac_dmg(archive, target, version, revision):
         require(len(apps) == 1, 'Expected one app in the DMG')
         contents = apps[0] / 'Contents'
         paths = {'desktop': 'MacOS/DezirClip', 'helper': 'Helpers/dzc-darwin-host'}
+        if not version.startswith(('0.2.', '0.3.')):
+            paths['cli'] = 'Helpers/dzc'
         allowed = set(paths.values()) | {'Info.plist', 'Resources/DezirClip.icns', '_CodeSignature/CodeResources'}
         files = set()
         for path in contents.rglob('*'):

@@ -16,9 +16,11 @@ build_app() {
   mkdir -p "$app/Contents/"{MacOS,Helpers,Resources}
   cp packaging/icons/icon.icns "$app/Contents/Resources/DezirClip.icns"
   node scripts/build-surface.mjs --desktop --target "$target"
-  cargo build --locked --release -p dzc-host --features darwin-helper --bin dzc-darwin-host --target "$target"
+  cargo build --locked --release -p dzc-host -p dzc-cli --features dzc-host/darwin-helper,dzc-cli/offline-tools \
+    --bin dzc-darwin-host --bin dzc-offline --target "$target"
   cp "artifacts/dzc-desktop/$target/dzc-desktop" "$app/Contents/MacOS/DezirClip"
   cp "target/$target/release/dzc-darwin-host" "$app/Contents/Helpers/dzc-darwin-host"
+  cp "target/$target/release/dzc-offline" "$app/Contents/Helpers/dzc"
   python3 - "$app" "$version" "$source" <<'PY'
 import plistlib, sys
 app, version, revision = sys.argv[1:]
@@ -67,12 +69,22 @@ ditto "$mount/DezirClip.app" "$bundle"
 hdiutil detach "$mount"
 trap - EXIT
 codesign --verify --deep --strict "$bundle"
-for file in MacOS/DezirClip Helpers/dzc-darwin-host; do
+for file in MacOS/DezirClip Helpers/dzc-darwin-host Helpers/dzc; do
   test "$(lipo -archs "$bundle/Contents/$file")" = "$(uname -m)"
 done
 bin="$bundle/Contents/MacOS/DezirClip"
 "$bin" --build-info | jq -e --arg rev "$source" --arg ver "$version" --arg target "$target" \
   '.target == $target and .source_revision == $rev and .component_version == $ver and .source_state == "verified_checkout"'
+cli="$bundle/Contents/Helpers/dzc"
+"$cli" build-info --json | jq -e --arg rev "$source" --arg ver "$version" --arg target "$target" \
+  '.component == "cli" and .target == $target and .source_revision == $rev and .component_version == $ver and .source_state == "verified_checkout"'
+sample=$(mktemp -d "$RUNNER_TEMP/author.XXXXXXXX")
+"$cli" theme init --template iris --directory -o "$sample/src"
+"$cli" theme pack "$sample/src" -o "$sample/iris.dzctheme"
+"$cli" theme validate "$sample/iris.dzctheme" --json | jq -e '.valid == true'
+"$cli" theme preview "$sample/iris.dzctheme" --output "$sample/preview" --mode light --scene history --width 1024 --time-ms 2400
+test -s "$sample/preview/light-history.png"
+"$cli" profile list --directory "$sample" --json | jq -e '.recovery == []'
 saved=$(security default-keychain -d user | awk -F '"' '{print $2}')
 test -n "$saved"
 keychain="$RUNNER_TEMP/bundle.keychain-db"

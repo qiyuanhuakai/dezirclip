@@ -124,11 +124,11 @@ func copyMacUpdate(request mygoInstallRequest, candidate string) error {
 
 // An ad hoc signature is bound to one build. Once the installed app uses a
 // stable signer, an update must satisfy the existing designated requirement
-// of both the UI and the process that posts keystrokes.
+// of the UI and each bundled helper.
 func verifyMacSigningContinuity(installed, candidate string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	for _, member := range []string{"", "Contents/Helpers/dzc-darwin-host"} {
+	for _, member := range []string{"", "Contents/Helpers/dzc-darwin-host", "Contents/Helpers/dzc"} {
 		if err := verifyMacSigner(ctx, filepath.Join(installed, member), filepath.Join(candidate, member)); err != nil {
 			return err
 		}
@@ -183,7 +183,7 @@ func verifyMacBundle(ctx context.Context, app, version string) error {
 			return errUpdateVerification
 		}
 	}
-	for _, member := range []string{"MacOS/DezirClip", "Helpers/dzc-darwin-host"} {
+	for _, member := range []string{"MacOS/DezirClip", "Helpers/dzc-darwin-host", "Helpers/dzc"} {
 		path := filepath.Join(contents, member)
 		resolved, err := filepath.EvalSymlinks(path)
 		if err != nil || resolved != path || unix.Access(path, unix.X_OK) != nil {
