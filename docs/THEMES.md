@@ -1,6 +1,6 @@
 # DezirClip 0.4 主题指南
 
-[English quick start](#english) · [八套内置主题](../design/themes.json) · [Iris 工程](../design/iris) · [Deziro UI 0.9 包格式](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.9.0/docs/native-packages.md) · [交给 Agent 制作](../skills/dezirclip-theme/SKILL.md)
+[English quick start](#english) · [八套内置主题](../design/themes.json) · [Iris 工程](../design/iris) · [Deziro UI 0.9 包格式](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.9.1/docs/native-packages.md) · [交给 Agent 制作](../skills/dezirclip-theme/SKILL.md)
 
 ## 选择、导入和撤销
 
