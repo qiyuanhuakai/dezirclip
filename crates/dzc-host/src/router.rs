@@ -1183,6 +1183,13 @@ pub(crate) mod tests {
         assert_eq!(preferences["layout"], "ring");
         assert_eq!(preferences["full_sectors"], 12);
         assert_eq!(preferences["half_sectors"], 8);
+        assert_eq!(save(layout, "single-ring").result.unwrap()["performed"], true);
+        let single = read();
+        assert_eq!(single["layout"], "single-ring");
+        assert_eq!(single["full_sectors"], 12);
+        assert_eq!(single["half_sectors"], 8);
+        assert_eq!(save(layout, "other").error.unwrap().code, WireErrorCode::InvalidRequest);
+        assert_eq!(read()["layout"], "single-ring");
         assert_eq!(save(layout, "list").result.unwrap()["performed"], true);
         assert_eq!(read()["layout"], "list");
     }

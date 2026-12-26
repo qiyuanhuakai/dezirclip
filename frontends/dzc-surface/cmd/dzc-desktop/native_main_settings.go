@@ -683,6 +683,11 @@ func (n *nativeMain) settingsHelpLabel(label string) string {
 
 var nativeQuickPasteLayout = protocol.QuickPasteLayoutSetting()
 
+func (n *nativeMain) quickPasteUsesSectors() bool {
+	layout := n.displayedSetting(nativeQuickPasteLayout.Key, "list")
+	return layout == "ring" || layout == "single-ring"
+}
+
 func (n *nativeMain) toolsSettings(c *ui.Context) {
 	n.settingsForm().Row(c, patterns.FormRowOptions{}).Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
 		n.settingsForm().Label(c, n.text("capture_settings")).Style(s.Wrap(true))
@@ -834,7 +839,7 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context) {
 			layoutChoices = append(layoutChoices, controls.RadioOption{Value: value, Label: n.text(nativeQuickPasteLayout.OptionLabelKeys[value])})
 		}
 		n.settingChoices(c, nativeQuickPasteLayout.Key, n.text(nativeQuickPasteLayout.LabelKey), "list", layoutChoices)
-		ring := nativeSettingsValue(n, func() bool { return n.displayedSetting(nativeQuickPasteLayout.Key, "list") == "ring" })
+		ring := nativeSettingsValue(n, n.quickPasteUsesSectors)
 		ui.Show(ring, func() {
 			options := make([]controls.RadioOption, 0, 10)
 			for count := 3; count <= 12; count++ {

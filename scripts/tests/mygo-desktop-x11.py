@@ -1790,11 +1790,11 @@ def check_reset_settings(desktop, *, native_main=False):
                 wait(lambda: enabled('Privacy Protection'), 'Privacy Protection did not re-enable')
                 assert visible_main_window(resident.pid, desktop) == original
                 click(wait(lambda: enabled('Tools'), 'Tools rail item unavailable'))
-                for label, layout in [('Double ring', 'ring'), ('List', 'list')]:
+                for label, layout in [('Double ring', 'ring'), ('Single ring', 'single-ring'), ('List', 'list')]:
                     click(wait(lambda: enabled(label), f'{label} layout unavailable'))
                     wait(lambda: setting_is('app.quick_paste_layout', layout), f'{label} layout was not saved')
                     wait(lambda: any(name == 'Full ring sectors' or text == 'Full ring sectors'
-                                     for _, name, _, text in mygo_nodes(Atspi, desktop)) == (layout == 'ring'),
+                                     for _, name, _, text in mygo_nodes(Atspi, desktop)) == (layout in ('ring', 'single-ring')),
                          f'Sector settings did not follow the {label} layout')
                     assert visible_main_window(resident.pid, desktop) == original
                 click(wait(lambda: enabled('Appearance'), 'Appearance rail item unavailable'))

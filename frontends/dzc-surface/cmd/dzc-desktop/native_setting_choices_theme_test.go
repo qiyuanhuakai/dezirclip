@@ -101,6 +101,14 @@ func TestNativePortableSettingsChoicesRetainStateWhileSaving(t *testing.T) {
 		n.preferences[nativeQuickPasteLayout.Key] != "ring" || mounts != 1 || n.appearanceRevision != 0 {
 		t.Fatalf("acknowledging the layout rebuilt the settings or lost the selection: %+v", accepted)
 	}
+	n.applySavedSetting(nativeQuickPasteLayout.Key, "single-ring")
+	n.syncSettingsView()
+	view.Frame()
+	if !radio(layoutLabel("single-ring")).Checked || radio(layoutLabel("ring")).Checked ||
+		!view.HasText(n.text("quick_paste_full_sectors")) || !view.HasText(n.text("quick_paste_half_sectors")) ||
+		!n.quickPasteUsesSectors() || mounts != 1 {
+		t.Fatal("single ring selection must preserve the settings view and its sector counts")
+	}
 }
 
 func TestNativePasteMethodDropdown(t *testing.T) {
