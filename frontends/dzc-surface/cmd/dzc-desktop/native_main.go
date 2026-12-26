@@ -105,6 +105,7 @@ type nativeMain struct {
 	systemDark              bool
 	windows11               bool
 	focusSearch             bool
+	searchOnResume          uint64
 	temporarySearch         bool
 	showSettings            bool
 	showEmoji               bool
@@ -222,6 +223,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 		n.private, n.privateUntil = false, nil
 		n.notice = ""
 		n.temporarySearch = false
+		n.searchOnResume = 0
 	}
 	n.searchWheel, n.towardsTop = 0, time.Time{}
 	n.screenshot.Retire()
@@ -573,6 +575,7 @@ func (n *nativeMain) reveal(session context.Context, request uint64, state proto
 		}
 		if ok {
 			n.resume = 0
+			n.finishSearchResume(request)
 		} else if n.shell.dock.hidden && n.shell.lifecycle.PendingResume() == request {
 			n.shell.lifecycle.CancelResume()
 			n.resume = 0

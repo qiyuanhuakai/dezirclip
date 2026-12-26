@@ -77,12 +77,7 @@ func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwi
 				n.actions.target.Capture(ctx)
 			}
 			n.shell.requestShow(n.window, true, false, true)
-			n.showSettings, n.showEmoji = false, false
-			if n.tagLibrary != nil {
-				n.closeTagLibrary()
-			}
-			n.requestSearchFocus()
-			n.syncNativeView()
+			n.prepareSearchResume()
 		},
 		"app.privacy_session_hotkey": func() {
 			go func() {

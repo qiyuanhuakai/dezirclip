@@ -228,3 +228,41 @@ func TestPortableFormAndNumberUseRecipeInsteadOfBaseCSS(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchResumeWaitsForCurrentWindowAndOnlyFocusesOnce(t *testing.T) {
+	n := nativeMain{session: context.Background(), resume: 7, showSettings: true, mode: "light",
+		preferences: map[string]string{"app.show_search_box": "false"}}
+	bindings := n.clipboardSearch()
+	n.prepareSearchResume()
+	if !bindings.visible.Peek() || bindings.focus.Peek() {
+		t.Fatal("search was not prepared independently of input focus")
+	}
+	n.finishSearchResume(6)
+	if bindings.focus.Peek() {
+		t.Fatal("late reply from an earlier show moved the cursor")
+	}
+	var label string
+	view := ui.NewTester(func() {
+		c := ui.Current()
+		search := n.bindClipboardSearch(c)
+		label = search.Label
+		n.drawClipboardSearch(c, n.mainToolbar(), search)
+	}, 420, 180)
+	n.resume = 0
+	n.finishSearchResume(7)
+	view.Image()
+	if !view.Focused(label) {
+		t.Fatal("newly mounted search input did not get focus")
+	}
+	n.finishSearchResume(7)
+	if bindings.focus.Peek() {
+		t.Fatal("search focus was delivered more than once")
+	}
+	n.resume = 8
+	n.prepareSearchResume()
+	n.showSettings = true
+	n.finishSearchResume(8)
+	if bindings.focus.Peek() || n.searchOnResume != 0 {
+		t.Fatal("search request survived a change of destination")
+	}
+}

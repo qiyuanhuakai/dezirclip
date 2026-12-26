@@ -42,6 +42,33 @@ func (n *nativeMain) clipboardSearchVisible() bool {
 		(n.preferences["app.show_search_box"] != "false" || n.temporarySearch || n.query != "")
 }
 
+// Preparing a hidden window may replace the theme, toolbar and search field.
+// Make the field visible now, but deliver its single-use focus signal only
+// after the authorized session has completed Show and activated its window.
+func (n *nativeMain) prepareSearchResume() {
+	if n.resume == 0 || n.session == nil || n.profile.Locked() {
+		return
+	}
+	n.showSettings, n.showEmoji = false, false
+	if n.tagLibrary != nil {
+		n.closeTagLibrary()
+	}
+	n.searchOnResume = n.resume
+	n.temporarySearch = true
+	n.syncClipboardSearch()
+	n.syncNativeView()
+}
+
+func (n *nativeMain) finishSearchResume(request uint64) {
+	if request == 0 || request != n.searchOnResume {
+		return
+	}
+	n.searchOnResume = 0
+	if n.session != nil && n.clipboardSearchVisible() && !n.hasHistoryDialog() && !n.menuActive() && !n.profile.Locked() {
+		n.clipboardSearch().focus.Set(true)
+	}
+}
+
 func (n *nativeMain) requestSearchFocus() {
 	n.focusForInteraction()
 	if tags := n.tagLibrary; tags != nil {

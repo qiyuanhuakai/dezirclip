@@ -447,8 +447,7 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 				native.openSettings()
 				native.syncNativeView()
 			} else if destination == "search" {
-				native.requestSearchFocus()
-				native.syncNativeView()
+				native.prepareSearchResume()
 			}
 		}
 		physicalSize := func() desktopruntime.WindowSize {
@@ -594,12 +593,7 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 							shell.requestShow(win, reposition, false, keyboard)
 							// Wake preparation retires temporary search from the previous presentation.
 							if command == "search" {
-								native.showSettings, native.showEmoji = false, false
-								if native.tagLibrary != nil {
-									native.closeTagLibrary()
-								}
-								native.requestSearchFocus()
-								native.syncNativeView()
+								native.prepareSearchResume()
 							}
 						}
 					})
