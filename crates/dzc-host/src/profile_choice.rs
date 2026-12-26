@@ -86,9 +86,7 @@ pub fn choose(selected: &Path) -> Result<(), String> {
         .iter()
         .map(|x| data::reserve_profile(&x.directory))
         .collect::<std::io::Result<Vec<_>>>()
-        .map_err(|_| {
-            "ProfileInUse: exit both versions and their services before choosing a directory"
-        })?;
+        .map_err(reservation_error)?;
     let db = candidate.directory.join("clipboard.db");
     let summary = api::inspect_profile(&db)?;
     if Some(&summary) != candidate.summary.as_ref() {
@@ -104,6 +102,14 @@ pub fn choose(selected: &Path) -> Result<(), String> {
     filesystem::write_new(&current.join("datapath.txt"), path.as_bytes()).map_err(|e| e.to_string())
 }
 
+fn reservation_error(error: std::io::Error) -> &'static str {
+    if cfg!(target_os = "linux") && error.kind() != std::io::ErrorKind::AddrInUse {
+        "ProfileEndpointUnavailable: check the profile and runtime directory permissions"
+    } else {
+        "ProfileInUse: exit the previous desktop and Service before upgrading"
+    }
+}
+
 /// Do large copies outside the normal Service handshake timeout. Other
 /// versions see the same endpoint reservation until the database commits.
 pub fn prepare_upgrade(database: &Path) -> Result<(), String> {
@@ -116,8 +122,7 @@ pub fn prepare_upgrade(database: &Path) -> Result<(), String> {
     let directory = data::canonical_directory(database)?;
     let driver = io_driver()?;
     let _enter = driver.as_ref().map(tokio::runtime::Runtime::enter);
-    let _reserved = data::reserve_profile(&directory)
-        .map_err(|_| "ProfileInUse: exit the previous desktop and Service before upgrading")?;
+    let _reserved = data::reserve_profile(&directory).map_err(reservation_error)?;
     drop(HistoryService::open(database).map_err(|e| e.to_string())?);
     Ok(())
 }

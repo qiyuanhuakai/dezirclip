@@ -56,6 +56,27 @@ pub fn lock_private_profile(directory: &Path) -> io::Result<fs::File> {
     Ok(file)
 }
 
+const SOCKET_LIMIT: usize = 100;
+
+// Headless sessions may have no XDG_RUNTIME_DIR. Keep the existing address
+// whenever it fits, including upgraded profiles. A deeply nested data path
+// must not exceed sockaddr_un or be mistaken for a running desktop.
+#[cfg(target_os = "linux")]
+fn linux_endpoint_directory(root: &Path, name: &str) -> io::Result<PathBuf> {
+    let directory = root.join(name);
+    if directory.join("host.sock").as_os_str().as_encoded_bytes().len() <= SOCKET_LIMIT {
+        return Ok(directory);
+    }
+    // Use a stable, short parent for every participant in the session.
+    // in_directory still checks private ownership, mode and symlinks.
+    let temp = Path::new("/tmp");
+    let metadata = fs::symlink_metadata(temp)?;
+    if !metadata.is_dir() || metadata.uid() != 0 || metadata.mode() & 0o1000 == 0 {
+        return Err(denied());
+    }
+    Ok(temp.join(name))
+}
+
 #[derive(Debug, Clone)]
 pub struct Endpoint { path: PathBuf, identity: PeerIdentity }
 impl Endpoint {
@@ -67,14 +88,18 @@ impl Endpoint {
         // sticky system directory contains a private, per-user profile scope.
         #[cfg(target_os = "macos")]
         let root = Path::new("/private/tmp");
-        let directory = root.join(format!("dzc-{}", namespace(data_directory, &identity)));
+        let name = format!("dzc-{}", namespace(data_directory, &identity));
+        #[cfg(target_os = "linux")]
+        let directory = linux_endpoint_directory(&root, &name)?;
+        #[cfg(target_os = "macos")]
+        let directory = root.join(name);
         Self::in_directory(&directory)
     }
     /// Explicit private directory for isolated profiles and transport tests.
     pub fn in_directory(directory: &Path) -> io::Result<Self> {
         private_directory(directory)?;
         let path = directory.join("host.sock");
-        if path.as_os_str().as_encoded_bytes().len() > 100 { return Err(io::Error::new(io::ErrorKind::InvalidInput, "local endpoint path too long")); }
+        if path.as_os_str().as_encoded_bytes().len() > SOCKET_LIMIT { return Err(io::Error::new(io::ErrorKind::InvalidInput, "local endpoint path too long")); }
         Ok(Self { path, identity: current_identity()? })
     }
     pub fn address(&self) -> &Path { &self.path }
@@ -166,4 +191,25 @@ impl AsyncWrite for Stream {
     fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, data: &[u8]) -> Poll<io::Result<usize>> { Pin::new(&mut self.0).poll_write(cx, data) }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> { Pin::new(&mut self.0).poll_flush(cx) }
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> { Pin::new(&mut self.0).poll_shutdown(cx) }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod endpoint_path_tests {
+    use super::*;
+
+    #[test]
+    fn headless_upgrade_preserves_short_addresses_and_bounds_long_utf8_paths() {
+        let user = current_identity().unwrap();
+        let name = format!("dzc-{}", namespace(Path::new("/some/profile"), &user));
+        let short = Path::new("/run/user/1000");
+        assert_eq!(linux_endpoint_directory(short, &name).unwrap(), short.join(&name));
+        let limit = SOCKET_LIMIT - short.join(&name).join("host.sock").as_os_str().as_encoded_bytes().len();
+        let boundary = PathBuf::from(format!("{}{}", short.display(), "x".repeat(limit)));
+        assert_eq!(linux_endpoint_directory(&boundary, &name).unwrap(), boundary.join(&name));
+        for root in [boundary.join("x"), short.join("测试".repeat(12))] {
+            let directory = linux_endpoint_directory(&root, &name).unwrap();
+            assert_eq!(directory, Path::new("/tmp").join(&name));
+            assert!(directory.join("host.sock").as_os_str().as_encoded_bytes().len() <= SOCKET_LIMIT);
+        }
+    }
 }

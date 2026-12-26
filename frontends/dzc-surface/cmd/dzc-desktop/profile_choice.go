@@ -35,7 +35,7 @@ func openProfile(ctx context.Context, version string, start bool) (*client.Clien
 	}
 	if err != nil && start {
 		var reason string
-		for _, code := range []string{"ProfileKeyUnavailable", "ProfileInUse", "ProfileUpgradeNeedsSpace", "ProfileChoiceRequired"} {
+		for _, code := range []string{"ProfileKeyUnavailable", "ProfileInUse", "ProfileEndpointUnavailable", "ProfileUpgradeNeedsSpace", "ProfileChoiceRequired"} {
 			if strings.Contains(err.Error(), code) {
 				reason = code
 				break
@@ -70,10 +70,11 @@ func profileRunDialog(callback func(nativeLanguage) error) error {
 func showProfileError(code string) {
 	_ = profileRunDialog(func(language nativeLanguage) error {
 		msg := map[string][2]string{
-			"ProfileKeyUnavailable":    {"Unlock this account’s key store and reopen DezirClip. Your original data is unchanged.", "请解锁原账户的密钥存储，再打开 DezirClip。原记录未更改。"},
-			"ProfileInUse":             {"Quit both editions, including the tray and background service, then reopen DezirClip.", "请先退出两个版本的托盘及后台服务，再打开 DezirClip。"},
-			"ProfileUpgradeNeedsSpace": {"Free enough space for a copy of the database and attachments, then reopen DezirClip.", "请为数据库和附件的备份腾出磁盘空间，再打开 DezirClip。"},
-			"ProfileChoiceRequired":    {"Reopen DezirClip to choose the history directory.", "请重新打开 DezirClip 选择记录目录。"},
+			"ProfileKeyUnavailable":      {"Unlock this account’s key store and reopen DezirClip. Your original data is unchanged.", "请解锁原账户的密钥存储，再打开 DezirClip。原记录未更改。"},
+			"ProfileEndpointUnavailable": {"Check your account’s access to the data and runtime directories. Reopen DezirClip to retry.", "请检查当前账户对数据目录和运行时目录的访问权限，再打开 DezirClip 重试。"},
+			"ProfileInUse":               {"Quit both editions, including the tray and background service, then reopen DezirClip.", "请先退出两个版本的托盘及后台服务，再打开 DezirClip。"},
+			"ProfileUpgradeNeedsSpace":   {"Free enough space for a copy of the database and attachments, then reopen DezirClip.", "请为数据库和附件的备份腾出磁盘空间，再打开 DezirClip。"},
+			"ProfileChoiceRequired":      {"Reopen DezirClip to choose the history directory.", "请重新打开 DezirClip 选择记录目录。"},
 		}[code]
 		label := msg[0]
 		if language != "en" {
