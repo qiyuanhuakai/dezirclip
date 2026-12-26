@@ -32,7 +32,7 @@ func TestNativeHistoryUsesResponsiveAttachmentGallery(t *testing.T) {
 		{Id: 1, Timestamp: 1, SourceApp: "Fixture", ContentType: "files", Preview: "Test attachment group", Tags: []string{}},
 	})
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 160, 96)))
-	load := window.cardMedia.Begin(t.Context(), nativeCardKey{1, 1})
+	load := window.cardMedia.Begin(t.Context(), window.cardKey(window.history.Row(0)))
 	window.cardMedia.Complete(load, nativeCardMedia{attachments: []patterns.PreviewAttachment{
 		{Name: "First.png", Bitmap: bitmap}, {Name: "Second.png", Bitmap: bitmap},
 		{Name: "Notes.pdf"}, {Name: "Archive.zip"}, {Name: "Planning.xlsx"},
@@ -386,7 +386,7 @@ func TestNativeHistoryRendersCachedRichTextOnlyForVisibleContent(t *testing.T) {
 	row := protocol.DesktopEntry{Id: 1, Timestamp: 1, ContentType: "rich_text", SourceApp: "Editor",
 		Preview: "Short clipboard summary", Tags: []string{}}
 	setHistoryRows(&window.history, []protocol.DesktopEntry{row})
-	key := nativeCardKey{row.Id, row.Timestamp}
+	key := window.cardKey(row)
 	window.cardMedia.Complete(window.cardMedia.Begin(t.Context(), key), nativeCardMedia{rich: patterns.ParseItemCardRichText(richText)})
 	view := ui.NewTester(window.windowContent(), 400, 350)
 	if !view.HasText("Details from the original entry") {
@@ -738,7 +738,7 @@ func TestNativeTagBatchPreservesVisiblePreviews(t *testing.T) {
 		{Id: 1, Timestamp: 1, ContentType: "files", Preview: "Example attachment", Tags: []string{"Work"}},
 	})
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 160, 96)))
-	load := n.cardMedia.Begin(t.Context(), nativeCardKey{1, 1})
+	load := n.cardMedia.Begin(t.Context(), n.cardKey(n.history.Row(0)))
 	n.cardMedia.Complete(load, nativeCardMedia{attachments: []patterns.PreviewAttachment{
 		{Name: "Picture.png", Bitmap: bitmap}, {Name: "Notes.pdf"},
 	}})

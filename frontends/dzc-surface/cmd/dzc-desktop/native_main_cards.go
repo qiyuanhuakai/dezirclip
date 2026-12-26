@@ -20,6 +20,89 @@ import (
 
 type nativeCardKey struct {
 	id, timestamp int64
+	service, kind string
+	epoch         uint64
+	scale         uint16
+	dimension     uint32
+}
+
+const (
+	cardPixelBudget = 16 << 20
+	iconPixelBudget = 2 << 20
+)
+
+func (n *nativeMain) updateCardScale(scale float64) {
+	if !(scale > 0) {
+		return
+	}
+	value := uint16(math.Round(min(4, max(.5, scale)) * 100))
+	if n.cardScale == value {
+		return
+	}
+	previous := n.cardScale
+	n.cardScale = value
+	if previous == 0 && value == 100 {
+		return
+	}
+	n.invalidateCardMedia(nil)
+	if n.presentation != nil {
+		for _, row := range n.presentation.rows {
+			row.Notify()
+		}
+	}
+}
+
+// Service, authorization and content identity are part of every cache key.
+// Quantize the target by display density and card style, so dragging a
+// window does not schedule a decode on every single pixel of movement.
+func (n *nativeMain) cardKey(row protocol.DesktopEntry) nativeCardKey {
+	state := n.history.State()
+	scale := n.cardScale
+	if scale == 0 {
+		scale = 100
+	}
+	key := nativeCardKey{id: row.Id, timestamp: row.Timestamp, kind: row.ContentType, service: state.ServiceInstanceId, epoch: state.PrivacyEpoch, scale: scale, dimension: historyRichImageDimension}
+	if row.ContentType == "image" {
+		key = key.thumbnail(n.preferences["app.compact_mode"] == "true")
+	}
+	return key
+}
+
+func (k nativeCardKey) thumbnail(compact bool) nativeCardKey {
+	points := uint32(288)
+	if compact {
+		points = 144
+	}
+	k.dimension = min(512, max(96, (points*uint32(k.scale)+99)/100))
+	return k
+}
+
+func (n *nativeMain) iconKey(row protocol.DesktopEntry) nativeCardKey {
+	k := n.cardKey(row)
+	k.dimension = max(16, (16*uint32(k.scale)+99)/100)
+	return k
+}
+
+func imageCost(src ui.ImageSource) int {
+	if b, ok := src.(*ui.Bitmap); ok && b != nil {
+		w, h := b.Size()
+		return w * h * 4
+	}
+	if src != nil {
+		return 384 << 10
+	}
+	return 0
+}
+
+func (m nativeCardMedia) byteCost() int {
+	total := len(m.summary) + imageCost(m.image)
+	for _, a := range m.attachments {
+		total += len(a.Name)
+		if a.Bitmap != nil {
+			total += imageCost(a.Bitmap)
+		}
+	}
+	return total
 }
 
 func nativeConcealed(row protocol.DesktopEntry) bool {
@@ -142,11 +225,19 @@ func (n *nativeMain) retainCardThumbnails() {
 			if row.Id <= 0 || row.ContentType != "image" || row.IsExternal || nativeConcealed(row) {
 				continue
 			}
-			key := nativeCardKey{row.Id, row.Timestamp}
-			media, _ := n.cardMedia.Lookup(key)
-			bitmap, _ := media.image.(*ui.Bitmap)
-			if bitmap == nil && previous.matches(state) {
-				bitmap = previous.images[key]
+			key := n.cardKey(row)
+			var bitmap *ui.Bitmap
+			// An opt-in layout can prefer compact cards at a narrow width.
+			for _, candidate := range []nativeCardKey{key, key.thumbnail(n.preferences["app.compact_mode"] != "true")} {
+				media, _ := n.cardMedia.Lookup(candidate)
+				bitmap, _ = media.image.(*ui.Bitmap)
+				if bitmap == nil && previous.matches(state) {
+					bitmap = previous.images[candidate]
+				}
+				if bitmap != nil {
+					key = candidate
+					break
+				}
 			}
 			if bitmap == nil {
 				continue
@@ -167,7 +258,6 @@ func (n *nativeMain) retainCardThumbnails() {
 }
 
 const (
-	historyImageDimension     = 384
 	historyImageEncodedLimit  = 1024 * 1024
 	historyRichImageDimension = 480
 )
@@ -229,7 +319,7 @@ func (n *nativeMain) imageCardBody(c *ui.Context, cards *patterns.Cards, row pro
 		if protected != nil {
 			options.Source, loaded = protected.image, true
 		} else {
-			preview, ready := n.mediaForCard(row)
+			preview, ready := n.mediaForKey(row, n.cardKey(row).thumbnail(compact))
 			options.Source, loaded = preview.image, ready
 		}
 		if options.Source == nil && loaded {
@@ -254,12 +344,23 @@ func (n *nativeMain) invalidateCardMedia(affected map[int64]struct{}) {
 			return changed
 		}
 	}
+	for key := range n.cardThumbnails.images {
+		if match == nil || match(key) {
+			delete(n.cardThumbnails.images, key)
+		}
+	}
 	n.cardMedia.Invalidate(match)
 	n.cardIcons.cache.Invalidate(match)
 }
 
 func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, bool) {
-	key := nativeCardKey{row.Id, row.Timestamp}
+	return n.mediaForKey(row, n.cardKey(row))
+}
+
+func (n *nativeMain) mediaForKey(row protocol.DesktopEntry, key nativeCardKey) (nativeCardMedia, bool) {
+	if nativeConcealed(row) {
+		return nativeCardMedia{}, false
+	}
 	preview, loaded := n.cardMedia.Lookup(key)
 	if !loaded && row.Id > 0 && row.ContentType == "image" && !row.IsExternal && !nativeConcealed(row) &&
 		!n.private && n.cardThumbnails.matches(n.history.State()) {
@@ -273,22 +374,27 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 	session, state, language, library := n.session, n.history.State(), n.language(), n.library
 	load := n.cardMedia.Begin(session, key)
 	if load == nil {
+		// Only a still-mounted row subscribes for the next available slot.
+		// A read already in flight will notify its own row on completion.
+		if !n.cardMedia.Pending(key) {
+			if n.cardCapacity == nil {
+				n.cardCapacity = ui.NewSignal(uint64(0))
+			}
+			n.cardCapacity.Get()
+		}
 		return nativeCardMedia{}, false
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(load.Context(), 4*time.Second)
 		defer cancel()
-		size := uint32(historyRichImageDimension)
-		if row.ContentType == "image" {
-			size = historyImageDimension
-		}
+		size := key.dimension
 		omitText := true
-		result, _, err := library.reader().Entry(ctx, protocol.DesktopEntryParams{
+		result, returned, err := library.reader().Entry(ctx, protocol.DesktopEntryParams{
 			Id: key.id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
 			ThumbnailDimension: &size, OmitOcrText: &omitText,
 		})
 		preview := nativeCardMedia{failed: true}
-		if err == nil && ctx.Err() == nil && result.Id == key.id && result.Timestamp == key.timestamp &&
+		if err == nil && ctx.Err() == nil && returned.ServiceInstanceId == key.service && returned.PrivacyEpoch == key.epoch && result.Id == key.id && result.Timestamp == key.timestamp &&
 			result.ContentType == row.ContentType && !nativeConcealed(result) {
 			preview.failed = false
 			if nativeTextPreviewKind(row.ContentType) {
@@ -304,8 +410,15 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 				preview.attachments = parsePreviewAttachments(*result.HtmlContent, result.Preview)
 			}
 		}
+		cost := preview.byteCost()
+		if cost > cardPixelBudget {
+			preview, cost = nativeCardMedia{failed: true}, 0
+		}
 		n.updateIfChanged(session, func() bool {
-			if n.cardMedia.Complete(load, preview) && !n.historyCovered() {
+			if n.cardMedia.CompleteSized(load, preview, cost, cardPixelBudget) && !n.historyCovered() {
+				if n.cardCapacity != nil {
+					n.cardCapacity.Notify()
+				}
 				n.syncHistoryRow(row.Id)
 			}
 			return false

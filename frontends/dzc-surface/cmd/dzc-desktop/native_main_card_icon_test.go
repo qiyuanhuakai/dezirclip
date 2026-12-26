@@ -51,7 +51,7 @@ func TestNativeHistorySourceIconPaint(t *testing.T) {
 				n.preferences["app.compact_mode"] = "true"
 			}
 			setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 42, Timestamp: tc.timestamp, SourceApp: marker, Preview: "Fixture", Tags: tc.tags, ContentType: "text"}})
-			key := nativeCardKey{42, 17}
+			key := n.iconKey(protocol.DesktopEntry{Id: 42, Timestamp: 17, ContentType: "text"})
 			n.cardIcons.cache.Complete(n.cardIcons.cache.Begin(t.Context(), key), sourceIconBitmap())
 			v := ui.NewTester(n.windowContent(), 360, 440)
 			count := sourceIconPixelCount(v.Image())
@@ -70,7 +70,7 @@ func TestNativeCardIconArrivesAfterFirstPaint(t *testing.T) {
 	n := nativeMain{session: t.Context(), library: &Library{}}
 	setHistoryInstance(&n.history, "icons")
 	row := protocol.DesktopEntry{Id: 43, Timestamp: 19, ContentType: "text", SourceApp: "Editor", Tags: []string{}}
-	key := nativeCardKey{row.Id, row.Timestamp}
+	key := n.iconKey(row)
 	// Reserve the actual read slot before mounting. The slot is completed on
 	// the UI thread below, without starting another request or a live service.
 	load := n.cardIcons.cache.Begin(t.Context(), key)

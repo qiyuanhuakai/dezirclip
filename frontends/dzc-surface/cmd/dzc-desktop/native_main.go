@@ -59,6 +59,8 @@ type nativeMain struct {
 	stop                    context.CancelFunc
 	resume                  uint64
 	history                 history.Controller
+	cardScale               uint16
+	cardCapacity            *ui.Signal[uint64]
 	cardMedia               preview.Cache[nativeCardKey, nativeCardMedia]
 	cardIcons               nativeCardIcons
 	cardThumbnails          nativeCardThumbnails
@@ -197,6 +199,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.resetScrollOnRead = false
 	n.cardIcons.cache.Invalidate(nil)
 	n.cardIcons = nativeCardIcons{}
+	n.cardCapacity = nil
 	n.cardMedia.Invalidate(nil)
 	n.cardMedia = preview.Cache[nativeCardKey, nativeCardMedia]{}
 	n.ocr.Reset()

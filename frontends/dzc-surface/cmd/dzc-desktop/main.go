@@ -354,6 +354,7 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 			focusChanged.Emit(win, true)
 		})
 		win.OnShow(func() {
+			native.updateCardScale(mainWindowScale(win))
 			fmt.Fprintln(os.Stdout, "visible")
 			shell.lifecycle.CancelIdle()
 			dock.hidden = false
@@ -442,7 +443,9 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 		}
 		physicalSize := func() desktopruntime.WindowSize {
 			width, height := win.ContentSize()
-			size := platform.ScaledSize(width, height, mainWindowScale(win))
+			scale := mainWindowScale(win)
+			native.updateCardScale(scale)
+			size := platform.ScaledSize(width, height, scale)
 			return desktopruntime.WindowSize{Width: size.Width, Height: size.Height}
 		}
 		lastSize := physicalSize()

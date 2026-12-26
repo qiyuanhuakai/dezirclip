@@ -16,6 +16,15 @@ func PreviewImage(source string) ui.ImageSource {
 }
 
 func DecodePreviewImage(source string, maxEncoded int) ui.ImageSource {
+	return decodePreview(source, maxEncoded, 0)
+}
+
+// PreviewIcon bounds the resident pixel buffer by the rendered icon size.
+func PreviewIcon(source string, side int) ui.ImageSource {
+	return decodePreview(source, 384*1024, max(16, min(side, 64)))
+}
+
+func decodePreview(source string, maxEncoded, side int) ui.ImageSource {
 	header, encoded, ok := strings.Cut(source, ",")
 	if !ok || !strings.HasPrefix(header, "data:image/") || !strings.HasSuffix(header, ";base64") || len(encoded) > maxEncoded {
 		return nil
@@ -39,6 +48,13 @@ func DecodePreviewImage(source string, maxEncoded int) ui.ImageSource {
 	dimensions, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil || dimensions.Width <= 0 || dimensions.Height <= 0 || dimensions.Width > 512 || dimensions.Height > 512 {
 		return nil
+	}
+	if side > 0 {
+		bitmap, err := ui.DecodeBitmapScaled(raw, side)
+		if err != nil {
+			return nil
+		}
+		return bitmap
 	}
 	if format == "png" {
 		// DecodeBitmap retains its input to restore released GPU textures.

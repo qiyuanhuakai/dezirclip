@@ -211,13 +211,14 @@ func (n *nativeMain) readProtectedRow(row protocol.DesktopEntry, generation uint
 		return
 	}
 	session, language := n.session, n.language()
+	thumbnailSize := n.cardKey(row).dimension
 	n.notice = ""
 	go func() {
 		ctx, cancel := request.ReadContext()
 		defer cancel()
 		params := request.Parameters()
 		if row.ContentType == "image" {
-			size := uint32(historyImageDimension)
+			size := thumbnailSize
 			omitText := true
 			params.ThumbnailDimension = &size
 			params.OmitOcrText = &omitText

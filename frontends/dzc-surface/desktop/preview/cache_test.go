@@ -66,3 +66,36 @@ func TestPreviewReadersRetireWithThePresentation(t *testing.T) {
 		t.Fatal("reopened presentation failed to accept its own result")
 	}
 }
+
+func TestByteBudgetEvictsOldestAndAccountsForRetiredReads(t *testing.T) {
+	var c Cache[int, string]
+	load := func(k, cost int) {
+		t.Helper()
+		r := c.Begin(t.Context(), k)
+		if !c.Pending(k) || !c.CompleteSized(r, "image", cost, 10) || c.Pending(k) {
+			t.Fatal("incorrect load state")
+		}
+	}
+	load(1, 5)
+	load(2, 4)
+	c.Lookup(1)
+	load(3, 3)
+	if _, ok := c.Lookup(2); ok || c.bytes != 8 {
+		t.Fatal("visible item was evicted or bytes were not released")
+	}
+	load(3, 4)
+	load(4, 11)
+	if _, ok := c.Lookup(4); ok || c.bytes != 9 {
+		t.Fatal("oversized result evicted unrelated entries")
+	}
+	retired := c.Begin(t.Context(), 7)
+	c.Invalidate(func(k int) bool { return k == 3 || k == 7 })
+	c.CompleteSized(retired, "retired", 7, 10)
+	if c.bytes != 5 {
+		t.Fatal("incorrect cost after invalidation")
+	}
+	c.Invalidate(nil)
+	if c.bytes != 0 || len(c.recent) != 0 {
+		t.Fatal("cache not released")
+	}
+}

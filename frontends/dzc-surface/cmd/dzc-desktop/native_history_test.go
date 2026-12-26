@@ -13,6 +13,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/disclosure"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
@@ -59,7 +60,7 @@ func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
 			row.IsExternal = true
 		}
 		setHistoryRows(&n.history, append(historyFixtureRows(&n.history), row))
-		load := n.cardMedia.Begin(t.Context(), nativeCardKey{row.Id, row.Timestamp})
+		load := n.cardMedia.Begin(t.Context(), n.cardKey(row))
 		n.cardMedia.Complete(load, nativeCardMedia{image: bitmap})
 	}
 	rows := append([]protocol.DesktopEntry(nil), historyFixtureRows(&n.history)...)
@@ -108,7 +109,7 @@ func TestNativePreviewRecoversReadableTextAndKeepsProtectedRowsHidden(t *testing
 	}
 	n.session, n.library = context.Background(), &Library{}
 	setHistoryInstance(&n.history, "preview-fixture")
-	key := nativeCardKey{row.Id, row.Timestamp}
+	key := n.cardKey(row)
 	load := n.cardMedia.Begin(t.Context(), key)
 	if _, placeholder := n.cardPresentation(row, nil); placeholder != n.text("clipboard_preview_loading") {
 		t.Fatalf("pending card: %q", placeholder)
@@ -639,4 +640,70 @@ func seedProtectedBody(t *testing.T, n *nativeMain, row protocol.DesktopEntry, b
 		t.Fatal("failed to complete the reveal fixture")
 	}
 	return n.protectedContext(row)
+}
+
+func TestNativeCardThumbnailIdentityAndPressure(t *testing.T) {
+	state := protocol.RuntimeState{ServiceInstanceId: "cards", PrivacyEpoch: 3, HistoryRevision: 12}
+	n := nativeMain{preferences: map[string]string{}}
+	n.history.Reset(state, history.Filter{})
+	row := protocol.DesktopEntry{Id: 51, Timestamp: 31, ContentType: "image", Tags: []string{}}
+	setHistoryRows(&n.history, []protocol.DesktopEntry{row})
+	k := n.cardKey(row)
+	if k.thumbnail(true).dimension >= k.dimension || n.iconKey(row).dimension != 16 {
+		t.Fatalf("bad target dimensions %+v", k)
+	}
+	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 64, 64)))
+	n.cardMedia.Complete(n.cardMedia.Begin(t.Context(), k), nativeCardMedia{image: bitmap})
+	n.retainCardThumbnails()
+	if _, ready := n.mediaForCard(row); !ready {
+		t.Fatal("missing cached row")
+	}
+	for _, update := range []protocol.RuntimeState{{ServiceInstanceId: "other", PrivacyEpoch: 3}, {ServiceInstanceId: "cards", PrivacyEpoch: 4}} {
+		setHistoryState(&n.history, update)
+		if _, ready := n.mediaForCard(row); ready {
+			t.Fatal("reused a different authorization")
+		}
+	}
+	setHistoryState(&n.history, state)
+	n.preferences["app.compact_mode"] = "true"
+	if _, ready := n.mediaForCard(row); ready {
+		t.Fatal("reused a different dimension")
+	}
+	n.preferences["app.compact_mode"] = "false"
+	n.updateCardScale(2)
+	if n.cardKey(row).dimension != 512 || n.iconKey(row).dimension != 32 || len(n.cardThumbnails.images) != 0 {
+		t.Fatal("scale change kept stale image")
+	}
+	n.session, n.library = t.Context(), &Library{}
+	for i := range 3 {
+		saved := k
+		saved.id = int64(i + 1)
+		n.cardMedia.Begin(t.Context(), saved)
+	}
+	refreshed := 0
+	v := ui.NewTester(func() {
+		ui.Dynamic(func() {
+			if _, ready := n.mediaForCard(row); ready {
+				refreshed++
+			}
+		})
+	}, 300, 300)
+	v.Frame()
+	if n.cardCapacity == nil || refreshed != 0 {
+		t.Fatal("fourth card did not subscribe to capacity")
+	}
+	n.cardMedia.Invalidate(nil)
+	n.cardMedia = preview.Cache[nativeCardKey, nativeCardMedia]{}
+	load := n.cardMedia.Begin(t.Context(), n.cardKey(row))
+	n.cardMedia.Complete(load, nativeCardMedia{image: bitmap})
+	n.cardCapacity.Notify()
+	v.Frame()
+	if refreshed != 1 {
+		t.Fatalf("mounted row refreshed %d times", refreshed)
+	}
+	n.retainCardThumbnails()
+	n.invalidateCardMedia(map[int64]struct{}{row.Id: {}})
+	if len(n.cardThumbnails.images) != 0 {
+		t.Fatal("evicted image still available on reopen")
+	}
 }
