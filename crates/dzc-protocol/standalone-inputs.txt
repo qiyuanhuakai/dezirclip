@@ -3,6 +3,7 @@ Cargo.lock
 crates
 packaging/icons
 design/themes
+design/minimal.theme.json
 design/contract
 design/iris
 integrations/shell
