@@ -195,6 +195,7 @@ func (a previewAppearance) panel(c *ui.Context, liveOpacity ...func() int) ui.El
 }
 
 func (a previewAppearance) windowPanel(c *ui.Context, control *previewOpacityControl) ui.Element {
+	a.Frame.Observe(c, control.window, a.viewerMode(), "preview", nil)
 	if !windowappearance.SystemGlass(a.Frame.Kind) {
 		return a.Frame.Panel(a.renderPanel(c, control.displayed, nil), control.window, a.viewerMode(), control.displayed)
 	}
@@ -226,6 +227,9 @@ func (a previewAppearance) renderPanel(c *ui.Context, opacity func() int, tint f
 	}
 	waylandTint := platform.NativeWayland() && !a.custom
 	return controls.FloatingPanelShade(c, frame, func() style.Color {
+		if prefs := c.Preferences(); prefs.ReduceTransparency || prefs.HighContrast {
+			return background.Alpha(1)
+		}
 		if tint != nil {
 			return style.Transparent
 		}

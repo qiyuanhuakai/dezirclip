@@ -96,12 +96,13 @@ func (s *sampleTheme) window(o sampleOptions, frame *sampleFrame) (*nativeMain, 
 			n.preferences["app.custom_background_opacity"] = "100"
 			n.background = nativeBackground{key: n.backgroundKey(state), bitmap: previewWallpaper()}
 		}
-		env := desktop.Environment{Image: frame.Background, ImageBlur: frame.Background && !skin.UsesWindowTint(o.mode), Tint: frame.Background, ReduceTransparency: o.noBlur}
-		material, err := skin.ResolveMaterial(o.mode, env)
-		if err != nil {
-			return nil, err
+		surface := s.active.frame(o.mode)
+		if historyWindow {
+			surface = n.windowFrame()
+		} else if o.scene == "ring" || o.scene == "single-ring" {
+			surface = surface.Contour()
 		}
-		frame.Material = material
+		frame.Material = surface.Report(nil, o.mode, ui.Preferences{ReduceTransparency: o.noBlur}, n.authorizedBackground() != nil)
 	} else {
 		frame.Material = desktop.MaterialReport{Requested: s.active.base, Effective: "tint", Status: "approximate", Reason: "legacy-palette"}
 	}

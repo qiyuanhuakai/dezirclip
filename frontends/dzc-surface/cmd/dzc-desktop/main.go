@@ -354,6 +354,7 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 			focusChanged.Emit(win, true)
 		})
 		win.OnShow(func() {
+			native.pauseTheme(false)
 			native.updateCardScale(mainWindowScale(win))
 			fmt.Fprintln(os.Stdout, "visible")
 			shell.lifecycle.CancelIdle()

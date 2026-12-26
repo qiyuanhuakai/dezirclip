@@ -7,6 +7,7 @@ import (
 	"log"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/skinlayout"
@@ -24,6 +25,7 @@ import (
 const maxImportedThemes = 32
 
 type nativeTheme struct {
+	asleep                atomic.Bool
 	layout                *skinlayout.Layout
 	base                  string
 	light, dark           presets.Preset
@@ -84,6 +86,8 @@ func compileDesktopThemeWithOptions(entry *protocol.DesktopThemePackage, opts pa
 		if entry.Native == nil {
 			return nil, fmt.Errorf("theme %q has no native skin", entry.Id)
 		}
+		hostActive := opts.Active
+		opts.Active = func() bool { return !t.asleep.Load() && (hostActive == nil || hostActive()) }
 		skin, err := nativerecipes.CompileSkin(compiled, *entry.Native, opts)
 		if err != nil {
 			return nil, err
@@ -206,7 +210,7 @@ func (n *nativeMain) windowFrame() windowappearance.Frame {
 		frame := t.frame(n.mode)
 		if shape := n.layoutShape(); shape != nil {
 			if shape.Kind == "path" {
-				return windowappearance.Frame{Kind: "contour"}
+				return frame.Contour()
 			}
 			frame.Radius = shape.Radius
 		}

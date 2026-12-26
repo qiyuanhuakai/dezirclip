@@ -54,9 +54,16 @@ func (n *nativeMain) clearBackground() {
 	n.background = nativeBackground{}
 }
 
+func (n *nativeMain) supportsCustomBackground() bool {
+	if t := n.importedTheme; t != nil && t.skin != nil {
+		return t.skin.Material() != "opaque"
+	}
+	return model.BuiltinSupportsCustomBackground(n.themeBase())
+}
+
 func (n *nativeMain) backgroundKey(state protocol.RuntimeState) nativeBackgroundKey {
 	path := n.preferences[backgroundSetting]
-	if path != "" && state.ServiceInstanceId != "" && model.BuiltinSupportsCustomBackground(n.themeBase()) {
+	if path != "" && state.ServiceInstanceId != "" && n.supportsCustomBackground() {
 		return nativeBackgroundKey{path: path, instance: state.ServiceInstanceId, epoch: state.PrivacyEpoch}
 	}
 	return nativeBackgroundKey{}
@@ -211,7 +218,7 @@ func (n *nativeMain) animateBackground() {
 }
 
 func (n *nativeMain) backgroundSettings(c *ui.Context) {
-	if !model.BuiltinSupportsCustomBackground(n.themeBase()) {
+	if !n.supportsCustomBackground() {
 		return
 	}
 	path := nativeSettingsValue(n, func() string { return n.displayedSetting(backgroundSetting, "") })

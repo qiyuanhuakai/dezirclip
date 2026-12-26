@@ -37,6 +37,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/desktop"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
@@ -85,6 +86,7 @@ type nativeMain struct {
 	theme, mode             string
 	importedThemes          []protocol.DesktopThemePackage
 	importedTheme           *nativeTheme
+	materialInfo            *ui.Memo[desktop.MaterialReport]
 	activating              *stagedTheme
 	gridColumns             int
 	historyAnchor           int64
@@ -180,7 +182,12 @@ type nativeMain struct {
 	qrZoom                  *qrZoomBounds
 }
 
-func (n *nativeMain) stopSession() { n.retireSession(false) }
+func (n *nativeMain) pauseTheme(paused bool) {
+	if t := n.importedTheme; t != nil {
+		t.asleep.Store(paused)
+	}
+}
+func (n *nativeMain) stopSession() { n.pauseTheme(true); n.retireSession(false) }
 
 func (n *nativeMain) retireSession(keepView bool) {
 	n.cancelNativeFileDrag()
@@ -295,6 +302,7 @@ func (n *nativeMain) startPresentation(request uint64, keepView bool) {
 		return
 	}
 	n.retireSession(keepView)
+	n.pauseTheme(false)
 	session, cancel := context.WithCancel(context.Background())
 	n.session, n.stop, n.resume = session, cancel, request
 	n.history.StartLoading()

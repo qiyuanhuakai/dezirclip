@@ -174,12 +174,22 @@ func (p *Panel) drawScene(scene panelScene) {
 		t = ui.DarkTheme()
 	}
 	theme.Apply(t, tokens)
+	frame := p.frame
+	if scene.ring || p.outline != nil && p.outline.Kind == "path" {
+		frame = frame.Contour()
+	}
+	frame.Observe(ui.Current(), p.window, p.mode, "quick-paste", nil)
 	background := t.Background.Alpha(float32(p.opacity))
+	pref := ui.Current().Preferences()
+	solid := pref.HighContrast || pref.ReduceTransparency
+	if solid {
+		background = t.Background.Alpha(1)
+	}
 	t.Inverse, t.InverseText = t.Text, background
 	t.Inverse.A, t.InverseText.A = 255, 255
 	t.Background = style.Transparent
 	panel := func(padding, gap float32) ui.Element {
-		if !scene.ring && windowappearance.SystemGlass(p.windowFrame().Kind) {
+		if !scene.ring && !solid && windowappearance.SystemGlass(p.windowFrame().Kind) {
 			windowappearance.TintGlass(p.window, background, int(p.opacity*100))
 			return ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(padding), style.Gap(gap))
 		}

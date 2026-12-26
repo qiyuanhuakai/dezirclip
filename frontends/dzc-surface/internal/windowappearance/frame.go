@@ -21,7 +21,7 @@ type Frame struct {
 	skin          *desktop.Skin
 }
 
-// Builtin resolves names received over the surface and WebView bridges.
+// Builtin resolves names received over the desktop surface bridge.
 // Only the local, versioned catalogue can supply geometry over these paths.
 func Builtin(id, mode string) Frame {
 	if skin, ok := nativerecipes.Skin(id); ok {
@@ -38,7 +38,7 @@ func Resolve(base, mode string, skin *desktop.Skin) Frame {
 		}
 		return Frame{Kind: Blur, Radius: w.Radius, Sigma: w.BackdropBlur, skin: skin}
 	}
-	return Frame{Kind: base}
+	return Frame{Kind: base, skin: skin}
 }
 
 // SameGeometry ignores recipes that differ only in paint. Changing a color

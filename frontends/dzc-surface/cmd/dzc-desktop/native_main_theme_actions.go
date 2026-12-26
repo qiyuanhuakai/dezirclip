@@ -82,6 +82,50 @@ func (n *nativeMain) themeSettings(c *ui.Context, width func() float32) {
 		},
 	}
 	n.settingsForm().ChoiceLibrary(c, width, options)
+	if material := n.materialInfo; material != nil {
+		ui.DynamicOn(material.Get, func(r desktop.MaterialReport) {
+			if r.Requested == "" {
+				return
+			}
+			name := func(token string) string {
+				switch token {
+				case "mica":
+					return n.text("theme_mica")
+				case "acrylic":
+					return n.text("theme_acrylic")
+				case "liquid-glass":
+					return n.text("theme_liquid_glass")
+				case "opaque":
+					return n.text("material_opaque")
+				case "blur":
+					return n.text("material_blur")
+				case "image-blur":
+					return n.text("material_image_blur")
+				case "tint":
+					return n.text("material_tint")
+				case "vibrancy":
+					return n.text("material_vibrancy")
+				default:
+					return token
+				}
+			}
+			text := n.text("material_history") + " · " + name(r.Requested)
+			if r.Requested != r.Effective {
+				text += " → " + name(r.Effective)
+				switch r.Reason {
+				case "window-shape":
+					text += " · " + n.text("material_contour")
+				case "accessibility":
+					text += " · " + n.text("material_accessibility")
+				case "image-background", "image-blur-unavailable":
+					text += " · " + n.text("material_image")
+				case "material-unavailable", "appkit-material":
+					text += " · " + n.text("material_unavailable")
+				}
+			}
+			n.platformHint("material-current", text)
+		})
+	}
 	n.layoutSetting(c)
 }
 

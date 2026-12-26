@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -159,5 +160,71 @@ func TestThemePreviewInspector(t *testing.T) {
 	}
 	if hit := frame.inspect(70, 35, box); hit != "" {
 		t.Fatal("letterbox hit", hit)
+	}
+}
+
+func TestThemeVisibilityPausesTheNativeRenderer(t *testing.T) {
+	entry, archive := irisProject(t)
+	o := sampleOptions{scene: "history", mode: "light", width: 820, height: 470, timeMS: -1}
+	sample, err := o.compile(&entry, archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := sample.window(o, new(sampleFrame))
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := ui.NewTester(n.windowContent(), 820, 470)
+	view.Advance(460 * time.Millisecond)
+	if !view.FrameRequested() {
+		t.Fatal("no animation on a visible custom card")
+	}
+	if r := n.materialInfo.Peek(); r.Status != "supported" || r.Effective != "image-blur" || r.Fallback[3] != 255 {
+		t.Fatalf("history material %+v", r)
+	}
+	n.pauseTheme(true)
+	view.Advance(640 * time.Millisecond)
+	if view.FrameRequested() {
+		t.Fatal("hidden theme kept requesting frames")
+	}
+	// Reopening invalidates the visible content and resumes the per-window clock.
+	n.pauseTheme(false)
+	view.MoveTo(ui.Point{X: 365, Y: 200})
+	view.Advance(450 * time.Millisecond)
+	if !view.FrameRequested() {
+		t.Fatal("motion failed to resume")
+	}
+	view.SetPreferences(ui.Preferences{ReduceMotion: true, ReduceTransparency: true})
+	view.Advance(700 * time.Millisecond)
+	if r := n.materialInfo.Peek(); r.Status != "fallback" || r.Effective != "opaque" || r.Reason != "accessibility" {
+		t.Fatalf("reduced transparency: %+v", r)
+	}
+	if view.FrameRequested() {
+		t.Fatal("reduce motion did not settle")
+	}
+}
+
+func TestWindowMaterialPerSurfaceAndMode(t *testing.T) {
+	for _, id := range []string{"macos", "retro", "liquid-glass", "scifi", "mica", "acrylic", "cove", "folio"} {
+		skin, err := compileDesktopTheme(resolveThemePackage(nil, id))
+		if err != nil || skin == nil || skin.skin == nil {
+			t.Fatal(id, err)
+		}
+		for _, mode := range []string{"light", "dark"} {
+			frame := skin.frame(mode)
+			main := frame.Report(nil, mode, ui.Preferences{}, true)
+			panel := frame.Report(nil, mode, ui.Preferences{}, false)
+			ring := frame.Contour().Report(nil, mode, ui.Preferences{}, false)
+			accessible := frame.Report(nil, mode, ui.Preferences{HighContrast: true}, true)
+			if main.Requested != skin.skin.Material() || panel.Effective == "image-blur" || ring.Effective != "opaque" || accessible.Effective != "opaque" || main.Fallback[3] != 255 || ring.Fallback[3] != 255 {
+				t.Fatalf("%s/%s: %+v %+v %+v %+v", id, mode, main, panel, ring, accessible)
+			}
+			if id == "cove" && main.Effective != "image-blur" {
+				t.Fatal("Cove lost its own diffusion", main)
+			}
+			if id == "folio" && main.Effective != "opaque" {
+				t.Fatal("Folio became transparent")
+			}
+		}
 	}
 }

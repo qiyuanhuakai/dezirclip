@@ -181,6 +181,7 @@ func nativePopupStyleChanged(previous, current map[string]string) bool {
 func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *quickpaste.Panel, startup map[string]string, previewChanged func(nativeSurfaceAppearance), settingsChanged func(map[string]string)) func() {
 	var latest map[string]string
 	var previousSystemDark bool
+	var resolved nativeSurfaceAppearance
 	applied := false
 	apply := func(settings map[string]string) {
 		previous := latest
@@ -193,9 +194,12 @@ func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *qu
 			return
 		}
 		applied, previousSystemDark = true, systemDark
-		resolved := resolveNativeSurfaceAppearance(settings, systemDark)
 		if popupChanged {
+			resolved = resolveNativeSurfaceAppearance(settings, systemDark)
 			panel.SetAppearance(resolved.quickPaste, resolved.preset.Picker(), nativeInterfaceFont(settings), resolved.pickerKit, resolved.frame)
+		} else {
+			// Opacity alone does not invalidate the compiled recipe or its artwork.
+			resolved.preview.Opacity = float64(opacityPreference(settings["app.preview_opacity"])) / 100
 		}
 		previewChanged(resolved)
 	}

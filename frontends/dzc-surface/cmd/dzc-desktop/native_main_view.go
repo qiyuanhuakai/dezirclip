@@ -94,12 +94,14 @@ func (n *nativeMain) drawWindow() {
 			if runtime.GOOS == "linux" && appearance.base != "retro" {
 				radius = float32(tokens.Radius)
 			}
-			glass := windowappearance.SystemGlass(appearance.base)
+			frame := n.windowFrame()
+			n.materialInfo = frame.Observe(c, n.window, n.mode, "history", func() bool { return presentation.surface.Get().bitmap != nil })
+			glass := n.window != nil && windowappearance.SystemGlass(frame.Kind)
 			waylandTint := platform.NativeWayland() &&
 				(appearance.base == "mica" || appearance.base == "acrylic")
 			hasMaterial := glass || preset.SurfaceTint() != ""
 			if active := n.importedTheme; active != nil && active.skin != nil {
-				window, _ := active.skin.Window(n.mode, windowappearance.Active(n.window, appearance.base))
+				window, _ := active.skin.Window(n.mode, windowappearance.Active(n.window, frame.Kind))
 				radius = window.Radius
 				border = style.Color{R: window.Border[0], G: window.Border[1], B: window.Border[2], A: window.Border[3]}
 				hasMaterial = active.skin.Material() != "opaque"
@@ -128,7 +130,7 @@ func (n *nativeMain) drawWindow() {
 				if glass && state.bitmap == nil {
 					return style.Transparent
 				}
-				if n.windows11 && state.bitmap == nil {
+				if n.windows11 && state.bitmap == nil && windowappearance.Available(frame.Kind) {
 					return preset.SystemBackdropBackground(state.opacity)
 				}
 				if waylandTint && state.bitmap == nil {
@@ -170,10 +172,10 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 				return style.BorderWidth(0)
 			}))
 		if active := n.importedTheme; active != nil && active.skin != nil && !active.skin.UsesWindowTint(n.mode) && n.windowFrame().Kind != "contour" {
-			if backdrop, err := active.skin.Backdrop(n.mode, windowappearance.Active(n.window, n.windowFrame().Kind)); err == nil {
+			if backdrop, err := active.skin.Backdrop(n.mode, n.window != nil && windowappearance.Active(n.window, n.windowFrame().Kind)); err == nil {
 				main.MaterialFunc(func() ui.Material {
 					state := presentation.surface.Get()
-					if windowappearance.SystemGlass(active.frame(n.mode).Kind) && state.bitmap == nil && !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
+					if n.window != nil && windowappearance.SystemGlass(active.frame(n.mode).Kind) && state.bitmap == nil && !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
 						return nil
 					}
 					current := backdrop
