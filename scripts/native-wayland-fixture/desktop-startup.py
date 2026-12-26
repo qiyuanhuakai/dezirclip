@@ -738,7 +738,7 @@ def activate_mapped_native(resident, label, trace, pointer, *, ring_rect=None):
     return wait(resident, try_activate, f"Missing mapped native action: {label}")
 
 
-def activate_native_keyboard(resolve, env):
+def activate_native_keyboard(resolve, env, *, tree=None):
     # Some controls inside scroll views can be reached by keyboard even when
     # their virtual geometry cannot identify an exposed pointer target.
     keyboard_env = {**env, "WAYLAND_DEBUG": ""}
@@ -750,8 +750,11 @@ def activate_native_keyboard(resolve, env):
             try:
                 node = resolve()
                 if node is not None:
-                    node.clear_cache()
-                    focused = node.get_state_set().contains(Atspi.StateType.FOCUSED)
+                    if tree is None:
+                        node.clear_cache()
+                        focused = node.get_state_set().contains(Atspi.StateType.FOCUSED)
+                    else:
+                        focused = tree.state(node, Atspi.StateType.FOCUSED)
             except GLib.Error as error:
                 if not retired_accessible(error):
                     raise
@@ -2208,25 +2211,106 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                         (FIXTURE / f"{identity}-service.log").write_bytes(lifecycle.read_bytes())
 
 
-def native_file_chooser(title, window):
-    if window is None:
-        return None
-    for app in descendants(Atspi.get_desktop(0)):
-        if app.get_role() != Atspi.Role.APPLICATION or app.get_process_id() != window["pid"]:
-            continue
-        for index in range(app.get_child_count()):
-            node = app.get_child_at_index(index)
-            if node is None or node.get_name() != title or not node.get_state_set().contains(Atspi.StateType.SHOWING):
+class ProfileTree:
+    """Query AT-SPI directly during the profile restart.
+
+    libatspi can dispose a live application's cache as GTK drops its sizing
+    window or replaces a folder chooser. Read the registry and the rendered
+    tree on the private bus instead. Never repeat a dispatched action.
+    """
+
+    accessible = "org.a11y.atspi.Accessible"
+
+    def __init__(self):
+        session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        address, = session.call_sync("org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress",
+                                     None, None, Gio.DBusCallFlags.NONE, 1500, None).unpack()
+        self.bus = Gio.DBusConnection.new_for_address_sync(address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT |
+                                                         Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+
+    def read(self, node, method, args=None, interface=accessible):
+        return self.bus.call_sync(*node, interface, method, args, None,
+                                  Gio.DBusCallFlags.NONE, 1500, None).unpack()[0]
+
+    def roots(self, pid=None):
+        for app in self.read(("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root"), "GetChildren"):
+            try:
+                owner = self.read(("org.freedesktop.DBus", "/org/freedesktop/DBus"), "GetConnectionUnixProcessID",
+                                  GLib.Variant("(s)", (app[0],)), "org.freedesktop.DBus")
+                if pid is not None:
+                    if pid != owner:
+                        continue
+                elif os.readlink(f"/proc/{owner}/exe") != str(FIXTURE / "dzc-desktop"):
+                    continue
+                yield from self.read(app, "GetChildren")
+            except (OSError, GLib.Error):
                 continue
-            if node.get_role() == Atspi.Role.FILE_CHOOSER or (
-                    node.get_role() == Atspi.Role.DIALOG and visible_control("Cancel", exact=True, root=node)):
-                # GTK4 exposes its native chooser as a top-level dialog. Match
-                # the exact mapped window so the app's embedded form cannot qualify.
+
+    def nodes(self, root):
+        # GTK replaces its virtual rows while the focus moves. Read each
+        # branch anew and discard retired nodes between requests.
+        pending = list(self.roots()) if root is None else [root]
+        while pending:
+            node = pending.pop()
+            try:
+                props = self.read(node, "GetAll", GLib.Variant("(s)", (self.accessible,)),
+                                  "org.freedesktop.DBus.Properties")
+                if props.get("ChildCount", 0):
+                    pending.extend(reversed(self.read(node, "GetChildren")))
+                yield node, props.get("Name", "")
+            except GLib.Error:
+                continue
+
+    def state(self, node, state):
+        bits = self.read(node, "GetState")
+        return bool(bits[int(state) // 32] & (1 << (int(state) % 32)))
+
+    def find(self, label, *, root=None, button=False, include_offscreen=False):
+        for node, name in self.nodes(root):
+            if (name != label if button else label not in name):
+                continue
+            if not include_offscreen and not self.state(node, Atspi.StateType.SHOWING):
+                continue
+            if button and (self.read(node, "GetRole") != Atspi.Role.PUSH_BUTTON
+                           or not self.state(node, Atspi.StateType.SENSITIVE)):
+                continue
+            return node
+        return None
+
+    def chooser(self, title, window):
+        if window is None:
+            return None
+        for node in self.roots(window["pid"]):
+            name = self.read(node, "Get", GLib.Variant("(ss)", (self.accessible, "Name")),
+                             "org.freedesktop.DBus.Properties")
+            if name != title or not self.state(node, Atspi.StateType.SHOWING):
+                continue
+            role = self.read(node, "GetRole")
+            if role == Atspi.Role.FILE_CHOOSER or (
+                    role == Atspi.Role.DIALOG and self.find("Cancel", root=node, button=True)):
                 return node
-    return None
+
+    def location(self, chooser):
+        for node, _ in self.nodes(chooser):
+            if (self.read(node, "GetRole") in (Atspi.Role.TEXT, Atspi.Role.ENTRY)
+                    and self.state(node, Atspi.StateType.FOCUSED)
+                    and "org.a11y.atspi.Text" in self.read(node, "GetInterfaces")):
+                return self.read(node, "GetText", GLib.Variant("(ii)", (0, -1)), "org.a11y.atspi.Text")
+        return ""
 
 
-def check_profile_migration(executable, pointer):
+def check_profile_migration(executable):
+    tree = ProfileTree()
+
+    def observe(process, condition, message):
+        def read_current_tree():
+            try:
+                return condition()
+            except GLib.Error as error:
+                if not retired_accessible(error):
+                    raise
+        return wait(process, read_current_tree, message, accessibility=False)
+
     profile = FIXTURE / ("profile-migration-" + executable)
     data = profile / "data"
     source = data / "io.github.qiyuanhuakai.dezirclip"
@@ -2259,16 +2343,16 @@ def check_profile_migration(executable, pointer):
         def click(*labels, include_offscreen=False, root=None):
             def sensitive_button():
                 for label in labels:
-                    button = visible_control(label, exact=True, include_offscreen=include_offscreen,
-                                             role=Atspi.Role.PUSH_BUTTON, root=root)
-                    if button and button.get_state_set().contains(Atspi.StateType.SENSITIVE):
-                        return button
+                    node = tree.find(label, root=root, button=True, include_offscreen=include_offscreen)
+                    if node:
+                        return node
+                return None
 
-            button = wait(resident, sensitive_button, f"{executable} did not expose {labels}")
-            if root is None and native_component(button):
-                activated = activate_native_keyboard(sensitive_button, env)
+            button = observe(resident, sensitive_button, f"{executable} did not expose {labels}")
+            if root is None:
+                activated = activate_native_keyboard(sensitive_button, env, tree=tree)
             else:
-                activated = activate_control(button, trace, pointer)
+                activated = tree.read(button, "DoAction", GLib.Variant("(i)", (0,)), "org.a11y.atspi.Action")
             if not activated:
                 raise RuntimeError(f"{executable} did not activate {labels}")
 
@@ -2276,10 +2360,10 @@ def check_profile_migration(executable, pointer):
             confirmation = f"move the data to {destination}"
             def mapped():
                 window = compositor_window(title)
-                chooser = native_file_chooser(title, window)
+                chooser = tree.chooser(title, window)
                 return (window, chooser) if chooser is not None else None
 
-            window, chooser = wait(resident, mapped, f"{executable} could not locate the native directory selector")
+            window, chooser = observe(resident, mapped, f"{executable} could not locate the native directory selector")
             window_id = int(window["id"])
 
             def focused():
@@ -2289,28 +2373,16 @@ def check_profile_migration(executable, pointer):
             if not focused():
                 subprocess.run(["/fixture/swaymsg", f"[con_id={window_id}] focus"],
                                check=True, capture_output=True, timeout=4)
-            wait(resident, focused, f"{executable} directory selector did not gain focus")
+            observe(resident, focused, f"{executable} directory selector did not gain focus")
             keyboard_env = {**env, "WAYLAND_DEBUG": ""}
 
-            def location():
-                for node in descendants(chooser):
-                    state = node.get_state_set()
-                    if (node.get_role() in (Atspi.Role.TEXT, Atspi.Role.ENTRY)
-                            and state.contains(Atspi.StateType.FOCUSED) and "Text" in node.get_interfaces()):
-                        return node
-                return None
-
             def entered_destination():
-                entry = location()
-                if entry is not None:
-                    value = Atspi.Text.get_text(entry, 0, Atspi.Text.get_character_count(entry))
-                    return Path(value) == destination
-                return False
+                return Path(tree.location(chooser)) == destination
 
             # GTK3 needs a browsed folder before Select will accept a path.
             # Navigate with one virtual keyboard so focus stays in the chooser.
             keys = ["/fixture/wtype", "-s", "120"]
-            if chooser.get_role() == Atspi.Role.FILE_CHOOSER:
+            if tree.read(chooser, "GetRole") == Atspi.Role.FILE_CHOOSER:
                 keys += ["-M", "alt", "-k", "Home", "-m", "alt", "-s", "350"]
             keys += ["-M", "ctrl", "-k", "l", "-m", "ctrl", "-s", "120",
                      "-M", "ctrl", "-k", "a", "-m", "ctrl", str(destination),
@@ -2318,21 +2390,20 @@ def check_profile_migration(executable, pointer):
             if not focused():
                 raise RuntimeError("The private directory selector lost focus")
             with subprocess.Popen(keys, env=keyboard_env) as keyboard:
-                wait(resident, entered_destination, f"{executable} did not enter the destination directory")
+                observe(resident, entered_destination, f"{executable} did not enter the destination directory")
                 if keyboard.wait(timeout=5):
                     raise RuntimeError("The private virtual keyboard failed")
 
             def path_committed():
-                if visible_control(confirmation) or compositor_window(title) is None:
+                if tree.find(confirmation) or compositor_window(title) is None:
                     return True
                 for label in ("Select", "Open"):
-                    button = visible_control(label, exact=True, role=Atspi.Role.PUSH_BUTTON, root=chooser)
-                    if button and button.get_state_set().contains(Atspi.StateType.SENSITIVE):
+                    if tree.find(label, button=True, root=chooser):
                         return True
                 return False
 
-            wait(resident, path_committed, f"{executable} did not accept the directory path")
-            if not visible_control(confirmation) and compositor_window(title) is not None:
+            observe(resident, path_committed, f"{executable} did not accept the directory path")
+            if not tree.find(confirmation) and compositor_window(title) is not None:
                 click("Select", "Open", root=chooser)
 
         def layer_restored(offset):
@@ -2347,40 +2418,32 @@ def check_profile_migration(executable, pointer):
             return len(changes) >= 2 and changes[0] == b"1" and changes[-1] == b"3"
 
         try:
-            # The initial full-screen sizing layer is unmounted before the
-            # history surface. Subscribing to its registry makes libatspi
-            # discard the renderer along with that temporary layer.
+            # Only inspect the settled history, never the transient sizing layer.
             wait_for_native_frame(resident, trace, f"{executable} did not map the source profile")
-            connect_accessibility(live_tree=True)
-            wait(resident, lambda: visible_control(source_marker), f"{executable} did not open the source profile")
+            observe(resident, lambda: tree.find(source_marker), f"{executable} did not open the source profile")
             click("Settings")
-            heading = wait(resident, lambda: visible_control("Data Management", exact=True, include_offscreen=True),
-                           f"{executable} did not expose Data Management")
-            if "Action" in heading.get_interfaces():
-                Atspi.Component.scroll_to(heading, Atspi.ScrollType.ANYWHERE)
-            if not activate_control(heading, trace, pointer):
-                raise RuntimeError(f"{executable} did not open Data Management")
-            wait(resident, lambda: visible_control(str(source), include_offscreen=True),
+            click("Data Management", include_offscreen=True)
+            observe(resident, lambda: tree.find(str(source), include_offscreen=True),
                  f"{executable} did not display its original data directory")
             backup = "Import Clipboard History"
             click(backup, backup.upper(), include_offscreen=True)
             offset = trace.stat().st_size
             click("Browse File...", "BROWSE FILE...", include_offscreen=True)
-            chooser = wait(resident, lambda: native_file_chooser(backup, compositor_window(backup)),
+            chooser = observe(resident, lambda: tree.chooser(backup, compositor_window(backup)),
                            f"{executable} did not map its native backup picker")
             click("Cancel", root=chooser)
-            wait(resident, lambda: compositor_window(backup) is None and layer_restored(offset),
+            observe(resident, lambda: compositor_window(backup) is None and layer_restored(offset),
                  f"{executable} did not restore the history layer after cancelling the backup picker")
             click("Cancel", "CANCEL")
             click("Change", "CHANGE", include_offscreen=True)
             select_directory("Change Data Path")
-            wait(resident, lambda: visible_control(f"move the data to {destination}"),
+            observe(resident, lambda: tree.find(f"move the data to {destination}"),
                  f"{executable} did not confirm the selected directory")
             redirect = source / "datapath.txt"
             assert not redirect.exists() and not (destination / "clipboard.db").exists()
             click("Confirm")
-            wait(resident, lambda: visible_control("Data moved successfully.")
-                 or visible_control("Data moved. Reconnect to the new Service to continue."),
+            observe(resident, lambda: tree.find("Data moved successfully.")
+                 or tree.find("Data moved. Reconnect to the new Service to continue."),
                  f"{executable} did not complete the migration")
             assert Path(redirect.read_text().strip()) == destination
             assert (destination / "clipboard.db").is_file()
@@ -2388,8 +2451,8 @@ def check_profile_migration(executable, pointer):
             click("OK", "Ok", "Confirm")
             if resident.wait(timeout=15) != 0:
                 raise RuntimeError(f"{executable} could not exit for restart")
-            wait(None, lambda: visible_control(source_marker), f"{executable} did not recover its original history")
-            wait(None, lambda: visible_control(destination_marker), f"{executable} did not start on the destination profile")
+            observe(None, lambda: tree.find(source_marker), f"{executable} did not recover its original history")
+            observe(None, lambda: tree.find(destination_marker), f"{executable} did not start on the destination profile")
             return {"backup_picker_cancel": True, "profile_restart": True}
         finally:
             try:
@@ -2401,8 +2464,8 @@ def check_profile_migration(executable, pointer):
             except subprocess.TimeoutExpired:
                 resident.kill()
                 resident.wait(timeout=5)
-            if executable == "dzc-desktop":
-                stop_fixture_service(cli, env, log)
+            tree.bus.close_sync(None)
+            stop_fixture_service(cli, env, log)
 
 
 class ScreenshotPortal:
@@ -2620,7 +2683,7 @@ if __name__ == "__main__":
         pointer_log = scenario + "-pointer.stderr.log"
 
         def exercise(pointer):
-            return check_profile_migration(edition, pointer)
+            return check_profile_migration(edition)
     elif sys.argv[1:] == ["--screenshot-launchers"]:
         scenario, exercise, pointer_log = "screenshot-launchers", screenshot_launcher_results, "screenshot-pointer.stderr.log"
     elif (len(sys.argv) == 4 and sys.argv[1] == "--startup" and sys.argv[2] in ("dzc-desktop",)
