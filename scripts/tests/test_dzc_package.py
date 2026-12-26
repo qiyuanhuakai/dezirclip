@@ -96,7 +96,7 @@ class PackageTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.repo = self.root / "repo"
-        for name in ("LICENSE", "docs/dzc-standalone.md", "docs/data-safety.md", "docs/cli.md", "docs/LINUX_INSTALL.md",
+        for name in ("LICENSE", "docs/dzc-standalone.md", "docs/data-safety.md", "docs/cli.md", "docs/THEMES.md", "docs/LINUX_INSTALL.md",
                      "integrations/README.md", "integrations/dzc-integrations.py",
                      "integrations/dzc_integrations/__main__.py",
                      "integrations/dzc_integrations/client.py",
@@ -190,6 +190,22 @@ class PackageTests(unittest.TestCase):
         with patch.dict(os.environ, {"CARGO_TARGET_DIR": str(target_directory)}):
             actual = package.default_binary("linux-aarch64", "aarch64-unknown-linux-gnu")
         self.assertEqual(actual, target_directory.resolve() / "aarch64-unknown-linux-gnu" / "release" / "dzc")
+
+    def test_guides_keep_packaged_links_and_version_missing_sources(self):
+        guide = self.repo / "docs/dzc-standalone.md"
+        guide.write_text("[Tools](./cli.md#quick) [Skill](../skills/dzc-cli/SKILL.md) "
+                         "[Example](../design/iris/theme.json) [Web](https://example.com)", encoding="utf-8")
+        for platform in ("linux-x86_64", "windows-x86_64"):
+            archive = package.package(platform, self.binary(platform), "0.4.0-rc.1", self.root / "out", self.repo)
+            dest = self.root / platform
+            verify.extract_archive(archive, dest)
+            top = (dest / "README.md").read_text(encoding="utf-8")
+            self.assertIn("[Tools](docs/cli.md#quick)", top)
+            self.assertIn("[Skill](skills/dzc-cli/SKILL.md)", top)
+            self.assertIn("[Web](https://example.com)", top)
+            self.assertIn("github.com/qiyuanhuakai/dezirclip/blob/v0.4.0-rc.1/design/iris/theme.json", top)
+            self.assertIn("[Tools](cli.md#quick)", (dest / "docs/dzc-standalone.md").read_text(encoding="utf-8"))
+            self.assertTrue((dest / "docs/THEMES.md").is_file())
 
     def test_archive_layout_checksum_and_linux_executable_mode(self):
         for platform in ("linux-x86_64", "windows-x86_64"):

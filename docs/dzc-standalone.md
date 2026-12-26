@@ -1,6 +1,6 @@
 # dzc 独立命令行工具
 
-本压缩包包含 DezirClip 的完整 CLI、匹配版本的可选适配器和 Agent Skill。无需启动桌面主程序即可管理本地 SQLite 历史。`dzc` 不联网，不自动同步其他机器的历史，也不在 CLI 运行时启动桌面捕获服务。
+本压缩包含 Windows 或 Linux 的完整 `dzc`、匹配的可选集成和创作指南。使用本地 SQLite，无需启动桌面即可管理历史。打开旧数据前请先备份，阅读[0.3 升级和回退](./data-safety.md#recovery)。只有明确连接运行中服务的命令才会使用桌面会话。
 
 本说明的 glibc 2.28 基线适用于 `v0.1.21-beta.1` 起的 Linux 独立包，包内附 `COMPATIBILITY.json`。已发布的资产保持原样：`v0.1.20` / `v0.1.20-alpha.3` Linux 包仍要求 glibc 2.35+，`v0.1.20-alpha.1` / `alpha.2` 仍要求 glibc 2.39+；alpha.1 / alpha.2 旧 Windows 包仍有原来的运行库要求。
 
@@ -17,17 +17,11 @@ dzc add "hello"
 dzc get latest --raw
 ```
 
-同一用户的普通安装与桌面端共享默认数据库；CLI 也遵循桌面端默认数据目录里的 `datapath.txt` 自定义目录指向。若 CLI 可执行文件旁存在 `data/` 目录，则优先使用其中的 `clipboard.db`，形成该解压目录独立的可携式数据。`DEZIRCLIP_DB_PATH` 显式指定数据库时优先级最高，旧别名 `TIEZ_DB_PATH` 仅在前者未设置时使用。重复解压多个 CLI 不会自动合并多份数据库。完整位置与命令语义见 [CLI 文档](./docs/cli.md)。
+同一用户的普通安装与桌面端共享默认数据库。CLI 也遵循桌面端默认数据目录里的 `datapath.txt` 自定义目录指向。若 CLI 可执行文件旁存在 `data/` 目录，则优先使用其中的 `clipboard.db`，形成该解压目录独立的可携式数据。`DEZIRCLIP_DB_PATH` 显式指定数据库时优先级最高，旧别名 `TIEZ_DB_PATH` 仅在前者未设置时使用。重复解压多个 CLI 不会自动合并多份数据库。完整位置与命令语义见 [CLI 文档](./cli.md)。
 
 使用匹配版本的桌面端与 CLI。遇到由更新版本创建、超出当前支持范围的数据库结构时，程序会拒绝打开并要求升级，不会尝试降级或覆盖原数据。
 
-Flatpak 沙箱的数据目录不同于宿主机独立 CLI 的默认目录，两者不会自动共享历史。访问 Flatpak 应用的历史时，使用其沙箱内附带的 CLI，例如：
-
-```bash
-flatpak run --command=dzc io.github.qiyuanhuakai.dezirclip list --metadata --json
-```
-
-AppImage 内的 CLI 位于临时挂载目录，不适合作为永久 `PATH` 软链接；需要稳定终端、Shell 插件或 MCP 路径时，使用本压缩包并解压到固定目录。
+旧 Flatpak 的数据与宿主机隔离，请从旧应用导出后再导入。AppImage 0.4 可用 `./your.AppImage --dzc theme --help` 调用随包工具。请勿把临时挂载点加入 PATH。长期使用终端、Shell 插件或 MCP 时，将本压缩包解压到固定目录。
 
 Windows 当前会话示例：
 
@@ -37,9 +31,9 @@ $env:DZC_BIN = 'C:\Tools\dzc\dzc.exe'
 dzc pick
 ```
 
-原生 `dzc pick`、`dzc tui`、`dzc mcp` 和 `dzc bash/zsh/fish/nu/pwsh` 已内置于 CLI，无需 Python 或单独的脚本目录。默认选择界面和 Ctrl-G 插件使用内置 TUI；只有 `--backend fzf/dmenu/rofi` 需要对应的外部选择器。Shell 加载与 MCP 设置见 [集成指南](./integrations/README.md)。这些原生入口自 `v0.1.20-alpha.2` 起提供；旧包应使用自己的随包说明。
+原生 `dzc pick`、`dzc tui`、`dzc mcp` 和 `dzc bash/zsh/fish/nu/pwsh` 已内置于 CLI，无需 Python 或单独的脚本目录。默认选择界面和 Ctrl-G 插件使用内置 TUI。只有 `--backend fzf/dmenu/rofi` 需要对应的外部选择器。Shell 加载与 MCP 设置见 [集成指南](../integrations/README.md)。这些原生入口自 `v0.1.20-alpha.2` 起提供。旧包应使用自己的随包说明。
 
-包内提供两个 Agent Skill：[CLI 工作流](./skills/dzc-cli/SKILL.md)和[主题构建](./skills/dezirclip-theme/SKILL.md)。将需要的整个目录复制到 Agent 的 skills 目录；Codex 例如使用 `~/.codex/skills/dezirclip-theme/`。用 `$dezirclip-theme` 描述材质、布局和风格，生成 V3 原生主题、V2 可移植配方或 V1 兼容 CSS 主题包，再从桌面应用的「设置 → 外观 → 导入主题」导入。[森林示例](./skills/dezirclip-theme/assets/forest.theme.json)可直接试用，导入前可运行 `dzc theme validate FILE --json` 校验。用 `dzc theme init --template cove --output my.theme.json` 创建原生主题副本。兼容旧版时，使用 `dzc theme compile my.theme.json --target v2 --id my-cove-v2 --output my-cove-v2.theme.json`。
+压缩包包含 [CLI 工作流](../skills/dzc-cli/SKILL.md)、[主题创作](../skills/dezirclip-theme/SKILL.md)和[旧主题样例](../skills/dezirclip-theme/assets/forest.theme.json)。要交给 Agent 使用，请复制整个对应目录。独立 CLI 支持离线创建、校验、迁移和打包。预览使用同一发行版桌面附带的 CLI。导入、导出和布局重置需连接运行中的匹配服务。详见[主题指南](./THEMES.md)。
 
 自 `v0.1.21-beta.1` 起，Linux 独立 CLI 在对应 x86_64 / aarch64 架构的 AlmaLinux 8 容器中原生编译、链接，目标为 glibc 2.28+。CI 在 AlmaLinux 8（glibc 2.28）、Ubuntu 22.04 与 Debian 12 的干净容器中运行解压后的实际压缩包。构建不启用桌面依赖，压缩包与桌面构建使用独立目录。本机直接运行 Cargo 构建时，运行库要求取决于本机工具链和链接环境，不自动获得此基线。
 

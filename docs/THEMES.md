@@ -1,157 +1,104 @@
-# 主题选择与导入
+# DezirClip 0.4 主题指南
 
-在「设置 → 界面设置」选择八套内置主题之一，或导入自己的主题。科幻在 MyGo Native 和 Tauri 上都有网格顶栏、切角卡片和 0/1 开关。澄湾和折页使用 MyGo Native 专属控件，Tauri 可以显示它们的配色和兼容窗口材质。
+[English quick start](#english) · [八套内置主题](../design/themes.json) · [Iris 工程](../design/iris) · [Deziro UI 0.9 包格式](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.9.0/docs/native-packages.md) · [交给 Agent 制作](../skills/dezirclip-theme/SKILL.md)
 
-「导入主题」读取本地 `.theme.json`，成功后选中该主题。「导出主题」生成可分享的同格式文件。「删除主题」删除导入文件的本地副本；正在使用时切回云母。内置主题不会被导入文件覆盖。
+## 选择、导入和撤销
 
-可以先导入[森林示例](../skills/dezirclip-theme/assets/forest.theme.json)。它包含亮暗模式、渐变标题栏、非对称卡片形状、阴影、表单和选中/悬停/焦点状态。相同 ID 的导入会报错，不静默覆盖；更新时使用新 ID，或先导出备份并删除旧的导入主题。
+在**设置 → 界面设置**里选择主题与明暗模式。可从本地导入文件。首次尝试带布局的主题时，建议先预览窄窗和宽窗。想保留颜色与控件、只恢复熟悉的排列时，请切回标准布局。切换布局不修改历史、隐私规则或粘贴方案。要回到原来的设计，可重新选用该主题的布局。
 
-![主题选择与导入](./images/theme-import.png)
-
-## 选择版本
-
-每个主题都是一个离线 UTF-8 JSON 文件，最大 256 KiB。三个版本合计最多保存 32 个导入主题。
-
-| 格式 | 适用场景 | 示例 |
+| 文件 | 适合的内容 | 示例 |
 | --- | --- | --- |
-| V3 | MyGo Native 原生控件、窗口材质与交互绘制层 | [澄湾](../design/themes/cove.theme.json)采用磨砂背景、圆形工具键、胶囊搜索和双位开关。[折页](../design/themes/folio.theme.json)采用不透明纸面、无底工具键、下划线搜索和方形勾选框。 |
-| V2 | 两端使用可移植配方，适合 beta.17 | 用下方命令导出兼容副本，保留原 V3 文件。 |
-| V1 | 保留已有 CSS 主题 | [森林](../skills/dezirclip-theme/assets/forest.theme.json) |
+| `.theme.json`，V3 | 无外部资源的配色、组件、原生绘制，可选布局 | [最小主题](../design/minimal.theme.json)、[澄湾](../design/themes/cove.theme.json)、[折页](../design/themes/folio.theme.json) |
+| `.dezirotheme` | 可跨应用分享的 V3 控件及本地资源。在 DezirClip 中沿用标准布局 | 下面的 `iris.dezirotheme` |
+| `.dzctheme` | 控件、本地资源、DezirClip 的布局和快贴外形 | 下面的 `iris.dzctheme` |
+| `.theme.json`，V2 或 V1 | 兼容已发布的可移植配方或旧 CSS 主题 | [V1 森林](../skills/dezirclip-theme/assets/forest.theme.json) |
 
-## 制作 MyGo Native 主题
+最多保存 32 个导入主题。导入遇到已有 ID 时会拒绝覆盖。试做新版本请分配新 ID，确认效果后再处理旧版本。保留原始工程与授权说明，删除前先导出。V1 的 CSS 会走受限的兼容转换，浏览器专用选择器和特效可能没有等价画法。
 
-使用支持 V3 的新版 `dzc`。以下命令只访问指定文件，输出路径须尚不存在。修改副本后再次校验即可。
+## 用随包工具开始
 
-```sh
-dzc theme init --template cove --output my.theme.json
-dzc theme validate my.theme.json --json
-dzc theme compile my.theme.json --id my-cove --output my-cove.theme.json
-dzc theme compile my.theme.json --target v2 --id my-cove-v2 --output my-cove-v2.theme.json
-```
-
-也可用 `--template folio` 或 `--template scifi` 起步。[科幻模板](../design/themes/scifi.theme.json)演示了不透明窗口、切角和独立的选中刻度。自定义主题的 `name` 是显示名称，`id` 与已导入主题不能重复。编辑时保留来源说明，确认配方所用的颜色角色在明暗模式里都存在。V2 兼容副本会省略 V3 专属的控件形状、绘制层、密度和动效时长。原始 CSS 不会自动转成原生控件。
-
-V3 顶层包含 `format`、`version`、`id`、`name`、可选的作者和说明、`recipe` 与 `native`。`recipe` 使用 Deziro UI 编译后的明暗配方。窗口和交互由 `native` 决定，不需要指定顶层 `base`。
-
-| `native` 字段 | 可选值与效果 |
-| --- | --- |
-| `material` | 必填，可选 `opaque`、`blur`、`mica`、`liquid-glass`。缺少系统效果时可回退到实色，应用内背景图可使用本地模糊。 |
-| `extends` | 可省略。可从 `retro`、`mica`、`acrylic`、`macos`、`liquid-glass`、`scifi` 继承控件尺寸，不决定材质。 |
-| `controls` | `toggle` 支持 switch、split、check、binary（0/1 开关）。`toolbar` 支持 button、circle、bare、console（网格顶栏）。`search` 支持 field、capsule、underline。`tabs` 支持 segment、pill、line。`cards` 支持 card、floating、ruled。 |
-| `density` 与 `transitionMs` | 密度可选 compact、regular、relaxed。动效时长为 0 至 500 毫秒。 |
-| `layers` | 最多 32 层。可使用 stroke 分边描线、corners 独立圆角、shadow 阴影。卡片和设置分组还支持 chamfer 切角，`size` 为 1 至 16，`color` 指定刻度颜色角色。卡片和工具键支持默认、悬浮、按下、选中，标签和设置分组支持默认与选中，搜索框支持默认。 |
-
-### 澄湾和 `blur` 材质
-
-[澄湾](../design/themes/cove.theme.json)的窗口、悬停预览、固定预览和卡片共用 16 DIP 圆角。卡片省略 `corners` 图层时，四角跟随卡片配方。调整窗口圆角时，预览和列表式快贴的底色、边框及窗后模糊会沿同一轮廓裁切。环形快贴只绘制扇区。
-
-在支持窗后合成的 Windows 11 上，`blur` 使用合成器提供的柔化背景，由主题绘制高光和色调。即使兼容调色板为 `acrylic`，也不会启用系统亚克力。应用无法从合成层读取桌面像素。配方中的模糊半径作用于应用内的自定义背景图。MyGo 在图像上执行高斯预滤波和五点扩散，Tauri 使用窗口内的模糊和饱和度滤镜。改变底色不透明度不会使文字和按钮变淡。
-
-没有可用的窗后合成且未设背景图时，窗口使用 `opaqueFill` 实色。系统要求减少透明度时也会切换到实色。
-
-在源码目录中运行 `pnpm run theme:preview -- my-cove.theme.json preview-cove` 可用模拟数据渲染 MyGo 的亮暗模式截图。需要 Rust、Go 和项目依赖，输出目录须尚不存在。离屏预览用于检查控件和排版，窗后模糊效果以实际桌面为准。
-
-## V1 文件格式
-
-CSS 随包保存，无需解压图片或安装字体。
-
-| 字段 | 约定 |
-| --- | --- |
-| `format` / `version` | `"dezirclip-theme"` / `1` |
-| `id` | 1–48 个小写字母、数字或连字符；连字符不能开头、结尾或连续出现 |
-| `name` | 1–80 个可打印 Unicode 字符 |
-| `author` / `description` | 可选，分别最多 80 / 240 字符 |
-| `base` | `mica`、`acrylic`、`liquid-glass`、`retro`、`macos`、`scifi`，选择原生窗口材质 |
-| `css` | 完整的非空 CSS 样式表字符串 |
-
-在 Tauri 版中，`base` 选择原生窗口材质，导入 CSS 提供主题的视觉规则。MyGo Native 从 `base` 取得默认预设，再读取它支持的 CSS 变量和控件样式。`macos` 是平白（FlatWhite）的主题文件 ID。
-
-用 JSON 序列化程序生成文件，避免 CSS 的引号和换行造成错误。例如：
-
-```json
-{
-  "format": "dezirclip-theme",
-  "version": 1,
-  "id": "my-theme",
-  "name": "My theme",
-  "base": "mica",
-  "css": ":root.theme-custom { --dc-radius: 12px; }\n.theme-custom .history-item { border-radius: 4px 12px; }"
-}
-```
-
-以上仅演示文件结构；完整主题应同时检查亮暗模式、材质和所有控件状态。
-
-## CSS 契约
-
-运行时给 `html`、`body` 添加 `.theme-custom`，并保留 `.light-mode` 或 `.dark-mode`。使用 `:root.theme-custom` 定义变量，`.theme-custom.dark-mode` 提供暗色值；组件规则以 `.theme-custom` 为作用域。切回内置主题时移除导入样式表。
-
-公共 token 是共享控件的语义接口，不限制主题只能修改颜色：
-
-| 用途 | token |
-| --- | --- |
-| 表面 | `--dc-surface-window`、`--dc-surface-panel`、`--dc-surface-raised`、`--dc-surface-input`、`--dc-surface-hover`、`--dc-surface-active` |
-| 文字 | `--dc-text-primary`、`--dc-text-secondary`、`--dc-text-muted`、`--dc-text-on-accent` |
-| 边框 | `--dc-border`、`--dc-border-strong` |
-| 强调 | `--dc-accent`、`--dc-accent-hover`、`--dc-accent-soft` |
-| 状态 | `--dc-success`、`--dc-warning`、`--dc-danger`、`--dc-info` |
-| 圆角 | `--dc-radius`，CSS 长度 |
-
-旧控件继续使用 `--bg-window`、`--text-primary`、`--border-dark`、`--accent-color`、`--icon-btn-*` 等变量。示例给出映射；主题可继续定义材质、渐变、阴影、边框、排版、布局与状态。透明度使用现有的 `--surface-opacity`；标签独立颜色属于数据，应保留 `data-tag` 元素的用户配色。
-
-禁止外部资源。解析器拒绝 `@import`、`@font-face`、`@namespace`、`@document`，以及 `url()`、`src()`、`image-set()` 和对应前缀形式；转义与注释不能绕过。远程、本地和 data URL 均不接受。渐变、CSS 图形、阴影、变量、`calc()`、媒体/容器规则和状态选择器可正常使用。
-
-导入主题只改变界面，不改变内置主题文件、剪贴板内容和数据库结构。CSS 会在前后端分别解析验证；未知元数据、超限或资源引用会被拒绝。
-
-## 将旧主题用于可移植配方
-
-先在设置中导出原始 `.theme.json`。用与应用所用 Deziro UI 版本匹配的审查工具生成单独的报告。报告会列出可转换的配色和尺寸，以及需要保留或手工迁移的布局、选择器和值。将报告里的 `recipe` 对象另存为作者描述，再用 `node scripts/compile-theme.mjs AUTHOR.json OUTPUT.json` 编译。 [转换说明](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.6.2/docs/legacy-theme-migration.md)
-
-应用内的可移植主题包使用 `format: "dezirclip-theme"` 与 `version: 2`，保留第一版包的 `id`、`name`、`base` 等元数据。在 `recipe` 中放入完整的 `deziro-compiled-theme` 编译结果，`css` 留空或省略。包 ID 使用与已有主题不同的值，便于在同一个目录里保留原始 CSS 主题和转换副本。编译结果中的作者、许可和配方 ID 随包保留。
-
-两版的「导入主题」都会先展示配方的浅色和深色效果。确认后才写入并选中，取消会保留当前主题。配方验证失败或预览后原文件改变时会拒绝导入。原始 CSS 文件和现有导入主题都保留。可移植配方单独保存，因此切回较早版本后仍能读取原有 CSS 主题。
-
-## 给 Agent 编写主题
-
-仓库提供 [dezirclip-theme Skill](../skills/dezirclip-theme/SKILL.md) 和完整示例。安装包和独立 CLI 压缩包均包含 `skills/dezirclip-theme/`；应用内可从「设置 → 工具 → Agent Skill → 主题构建」打开该目录。将整个目录复制到 Codex 的 `~/.codex/skills/dezirclip-theme/`，或让 Agent 直接阅读其中的 `SKILL.md`。安装后可用 `$dezirclip-theme` 指定材质、布局和风格，生成完整主题包，再从「设置 → 界面设置 → 导入主题」导入。
-
-用相同的原生解析器校验文件，无需导入或打开历史数据库：
-
-```text
-dzc theme validate /absolute/path/to/my.theme.json --json
-```
-
-此命令在本次改造后的版本提供。旧 CLI 请使用匹配的新发布包或源码构建。校验通过不等于视觉质量合格，仍需检查历史、标签、设置、菜单、确认框、Quick Paste、窄窗口以及亮暗模式。
-
-公共变量及派生材质位于 [DezirClip 的语义变量](../src/styles/tokens/semantic.css)。内置主题保持各自的材质/装饰，新的控件消费共享契约。优先完善共享控件变量，不继续为每个新控件复制六套覆盖规则。性能和 `!important` 审计范围见[验证记录](./tag-theme-performance.md)。
-
-## 桌面样式的归属和验证
-
-[主题目录](../design/themes.json) 包含六套共用主题和两套 Native 主题。六套共用主题从 Deziro UI v0.8.1 读取，网页端通过同一份
-`preset-semantic.css` 选择配色，窗口背景和透明度由宿主控制。更新设计数据后，
-运行 `pnpm run surface:tokens` 生成产品的 CSS 变量及 Rust、Go、TypeScript 主题目录。
-
-澄湾和折页使用 [Deziro UI v0.8.1 的 Native 配方](https://github.com/qiyuanhuakai/deziro-ui/tree/v0.8.1/packages/ui-native/themes)。DezirClip 对原生模块和原创主题选择 [GPLv3 授权](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.8.1/LICENSE.md)。Rust 和 Tauri 可以直接使用仓库内快照。MyGo Native 的 `TestNativeThemeSnapshotsMatchPresets` 会核对快照与锁定版本的配方和控件定义。
-
-在仓库根目录执行下列命令可以只读核对快照。更新时去掉 `--check`，检查生成的文件后再提交。
+整个示例可以离线操作。请在可写的空目录中执行，所有输出均使用新文件或新目录。独立 CLI 能创建、校验和打包，**预览需要同一次构建的桌面程序和随包 CLI**。
+- Windows 默认工具为 `%LOCALAPPDATA%\Programs\DezirClip-MyGo\dzc.exe`。可在「设置 → 工具」配置命令行。
+- Linux 系统包的工具为 `/usr/lib/DezirClip-MyGo/dzc`。AppImage 可用 `./your.AppImage --dzc`，见[安装指南](./LINUX_INSTALL.md)。
+- macOS 请把 `dzc` 换成 `"/Applications/DezirClip.app/Contents/Helpers/dzc"`。该工具只提供离线创作和数据恢复。用桌面设置导入、导出和切换布局。
 
 ```sh
-node scripts/generate-surface-tokens.mjs --native-source "$(go -C frontends/dzc-surface list -m -f '{{.Dir}}' github.com/qiyuanhuakai/deziro-ui/packages/ui-native)/themes" --check
+dzc theme init --template minimal -o lake.theme.json
+dzc theme validate lake.theme.json --json
+dzc theme preview lake.theme.json --language zh --watch
 ```
 
-`node scripts/audit-theme-css.mjs --check` 检查产品源码的公共入口、六个主题两种模式的
-语义变量、未定义的颜色和选择器。组件库内的作者源与编译输出由组件库的
-`compile-builtin-themes.mjs --check` 核对。
+预览使用合成的历史、账户、图片和背景。保存修改后，预览会重新读取文件。若文件损坏，保留上次成功的画面并显示错误。关闭预览后再继续。`--watch` 监视的是输出文件，编辑工程目录后需要重新打包。预览不会导入、开启捕获或读取真实记录。
 
-- [窗口外壳](../src/styles/shell) 和 [桌面变量](../src/styles/tokens) 随 DezirClip 分发。
-  剪贴板、设置和字符面板的页面布局分别在对应的 `src/features/*/styles` 中。
-- [旧主题样式](../src/styles/legacy) 供导入 CSS 的兼容页面使用。保留原文件、类名及用户样式的优先级。
-  旧页面的全局样式不具备局部主题隔离保证。
-- 公共组件与配方继续使用 Deziro UI。桌面按需使用独立的按钮、选择框、顶栏、预览工具栏和快捷键样式。
-  主题审核覆盖产品消费的样式，不再统计依赖包内未使用的旧主题和演示页面。跨范围的历史总数不可直接比较。
+## 从同一工程生成两类包
 
-上述页面、窗口和兼容样式来自
-[Deziro UI React v0.6.5](https://github.com/qiyuanhuakai/deziro-ui/tree/v0.6.5/packages/ui-react/src/styles)，
-最初从 DezirClip 提取，沿用 GPL-3.0-only 和
-[上游署名](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.6.5/packages/ui-react/NOTICE)。
-平白、液态玻璃、科幻由 qiyuanhuakai 原创，复古、Mica、Acrylic 包含
-[tiez-clipboard](https://github.com/jimuzhe/tiez-clipboard) 的派生样式。
+```sh
+dzc theme init --template iris --directory -o studio
+dzc theme pack studio -o iris.dzctheme
+dzc theme pack studio -o iris.dezirotheme --strip-layout
+dzc theme validate iris.dzctheme --json
+dzc theme validate iris.dezirotheme --json
+dzc theme preview iris.dzctheme --width 1050 --time-ms 2400 --language zh -o wide
+dzc theme preview iris.dzctheme --width 392 --height 560 --scale 1.5 --compact --no-blur --reduce-motion --dock top --time-ms 0 -o narrow
+```
+
+Iris 没有继承内置主题。修改 [theme.json](../design/iris/theme.json) 控制画法，修改 [layout.json](../design/iris/layout.json) 控制重排，`assets/` 中包含离线图标与纹理。`--strip-layout` 明确同意移除应用专用布局，通用包可交给独立的 Deziro UI 消费者。两个示例共用 `iris` ID，同时安装请先修改其中一个工程的外层 `id` 并重新打包。请勿改动上游署名来规避 ID 冲突。
+
+不指定场景和模式的 PNG 导出会生成两种模式下的十个场景。可以再用 `--scene` 单独检查 `history`、`search`、`tags`、`settings`、`menu`、`dialog`、`quick`、`ring`、`single-ring` 或 `preview`。交互窗口每次显示一个场景和一种模式，默认英文浅色历史。`--language` 支持 `en`、`zh`、`tw`。尺寸用 DIP，宽 320–1600、高 320–1200，缩放 0.75–2，时间 0–60000 毫秒。`--dock left|right|top` 模拟朝向。截图便于比较控件、布局和动画帧。系统合成、桌面权限、真实背景模糊和 GPU 表现需要在目标桌面另行观察。
+
+Windows 和 Linux 可在运行匹配版本的桌面后执行以下命令。命令行导入只入库，在界面中选择后才生效。导出 ID 使用裸 ID，默认保留完整原件。收到连接中断的提示时先看已安装列表和输出路径，避免二次提交。
+
+```sh
+dzc theme import iris.dzctheme
+dzc theme export iris -o iris-copy.dzctheme
+dzc theme reset-layout
+```
+
+## 自定义控件和材质
+
+1. 轻量文件使用 `format: "dezirclip-theme"`、`version: 3`。`id` 为 1–48 个小写英文字母和数字，可用单个连字符分段。`recipe.modes` 里同时保留明暗配方。改动 `recipe` 时保留名称、作者、许可与来源。模板名还可使用 `retro`、`mica`、`acrylic`、`liquid-glass`、`macos`（平白）、`scifi`、`cove`、`folio`。内置与导入的 V3 主题共享编译和控件绘制入口。
+2. `native.material` 可选 `opaque`、`blur`、`mica`、`acrylic` 或 `liquid-glass`。`native.extends` 是可选的外观继承，与窗口材质分开。请提供可读的实色回退。澄湾的 `blur` 使用可用的窗后合成或应用内图片处理。减少透明度或无法提供背景时使用实色。调整底色不透明度应保持文字和按钮清晰。
+3. `native.controls` 控制开关、工具栏、搜索、选项卡和卡片的形态。`native.typography` 描述文字角色。`native.layers` 中每层指定 `target`、`state` 和 `paint`。卡片和设置分区可用轮廓、渐变、阴影、纹理、网格与图标。搜索、选项卡、工具栏仅支持各自列出的状态及角、线和阴影。完整枚举、参数及必需能力见[绘制合同](../design/contract/native.json)。`native.requires` 中声明的未知能力会阻止加载。
+4. 一项设计最多 32 层。单条路径最多 256 条指令，单个渐变最多 16 个色标，关键帧最多 32 个，表达式最多 64 个节点。只可读取尺寸、时间和控件状态。隐藏时停止采样，减少动态效果时检查静态帧。不能通过主题发起网络请求、运行脚本或修改剪贴板。
+
+## 布局可以改到哪里
+
+`layout.breakpoint` 为 520–1600 DIP。`narrow` 使用纵列，`wide` 可使用横排并分配 84–256 DIP 的侧栏。`navigation` 和 `history` 各出现一次。宽布局可用 `grid`，最大列数 2–6、最小列宽 220–560、列间距 0–32 DIP。空间不足时实际列数减少。窄布局可用 `list` 或 `compact`。
+
+- 卡片槽位为 `leading`、`heading`、`body`、`detail`、`badges`、`actions`。若指定顺序，必须各出现一次。
+- 工具栏可分组、排序及直接显示 1–5 个操作。置顶、清空、标签、表情和设置都要保留。折叠只影响入口位置，确认、隐私保护和授权由应用处理。
+- 设置页支持 `single`，宽布局可选 `columns` 或 `rail`。`quickPaste.mode` 可选 `list`、`ring` 或 `single-ring`，全环允许 3–12 扇，半环允许 3–8 扇。环形使用扇区轮廓。自定义快贴窗口轮廓只适用于列表。
+- [布局校验代码](../crates/dzc-core/src/domain/theme_layout.rs)列出槽位、尺寸、形状和嵌套限制。更改后检查窄宽切换、键盘顺序、滚动和未保存文本。
+
+## 包内资源和错误定位
+
+用 `pack` 生成清单和 SHA-256 摘要。每包包含 `theme.json`，可单列 `components.json` 中的 `controls`、`typography`、`layers`，同一字段只能定义一次。应用包可有 `layout.json`。`assets/` 下使用小写英文、数字、下划线和连字符命名，支持 PNG、WebP 和受限 SVG。封面可用 `preview.webp`。请参照 [iris.svg](../design/iris/assets/iris.svg) 的闭合路径。禁止脚本、外部引用、链接文件、设备文件、路径穿越、重名或未声明的资源。
+
+| 项目 | 限制 |
+| --- | --- |
+| 单 JSON 或一包内全部 JSON 合计 | 256 KiB |
+| 压缩包、展开后总量、条目数 | 8 MiB、32 MiB、128 项 |
+| 位图 | 单边最多 4096 像素，全包最多 16,777,216 像素 |
+| SVG | 64 KiB，最多 256 条路径指令，限定 `M L Q C Z` |
+
+用 `validate --json` 查看 `minimumClient`、`capabilities`、`fallbacks` 或出错字段。先修复报告的文件、资源或布局字段再重试。校验时不会向系统申请背景权限，实际材质取决于平台和用户偏好。
+
+## 保留旧主题并迁移
+
+先从旧版本导出原件。`migrate` 不带输出时只报告转换范围。CSS 的任意选择器和浏览器特效可能丢失。保留源文件，逐项核对报告和浅深色截图后再安装新副本。
+
+```sh
+dzc theme migrate forest.theme.json --json
+dzc theme migrate forest.theme.json --material mica --id forest-native -o forest-native.theme.json
+dzc theme compile lake.theme.json --target v2 --id lake-v2 -o lake-v2.theme.json
+```
+
+V2 副本保留可移植配方，省略原生材质、变体、布局和动效。含资源的主题需要先把引用替换为不依赖资源的画法。不能将包直接改名为 JSON。遇到署名放不下的错误时请先整理说明并保留所有许可信息。
+
+<a id="english"></a>
+
+## English quick start
+
+In **Settings → Appearance**, pick a built-in theme or import a file. Keep the source and export a copy before removing a design. Restore the standard layout independently of its colors. Legacy CSS is imported on a best-effort basis. Run `dzc theme migrate FILE --json` to review losses before writing a separate V3 copy.
+
+Use the desktop bundle’s `dzc` for preview. On macOS run `"/Applications/DezirClip.app/Contents/Helpers/dzc"` and manage installed themes through Settings. The [Iris commands above](#从同一工程生成两类包) work offline. Choose `--language en` for English samples. `.dzctheme` includes app layout, while `.dezirotheme` works with other Native consumers. Use distinct IDs for side-by-side installs. A preview only uses synthetic history. Keep every output separate from the input directory. See the [authoring guide](../skills/dezirclip-theme/SKILL.md) for format, fallback and packaging details.

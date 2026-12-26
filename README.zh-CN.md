@@ -2,11 +2,11 @@
 
 # DezirClip
 
-**桌面版迁移** · v0.3.3 是最后一个 Tauri 版本。MyGo Native 用户请先升级到 v0.3.3，以继续接收应用内更新。Tauri 用户可按[迁移说明](./docs/releases/v0.3.3.md)自行决定是否切换。
+**试用 [0.4.0 RC 1](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.0-rc.1)** · 三个平台统一使用 MyGo Native。首次用 0.4 打开旧数据前，请先阅读[升级步骤](#从-03-升级)。
 
 [English](./README.md) · **简体中文**
 
-DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Native** 和 **Tauri** 两个桌面版本，macOS 提供 **MyGo Native**。复制过的文字、图片、链接和文件可以从历史中搜索、置顶、加标签，再粘贴回正在使用的应用。
+DezirClip 是一款适用于 Windows、Linux 和 macOS 的本地剪贴板管理器。复制过的文字、图片、链接和文件可以从历史中搜索、置顶、加标签，再粘贴回正在使用的应用。
 
 [下载正式版](https://github.com/qiyuanhuakai/dezirclip/releases/latest) · [查看所有版本和预览版](https://github.com/qiyuanhuakai/dezirclip/releases) · [Linux 安装指南](./docs/LINUX_INSTALL.md)
 
@@ -16,22 +16,23 @@ DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Na
 
 在 **设置 → 界面设置 → 语言** 中可以切换到简体中文、繁体中文或 English，随时可改回「跟随系统」。更改系统语言后请退出并重新启动 DezirClip。Linux 按 `LC_ALL`、`LC_MESSAGES`、`LANG` 的顺序读取第一个非空值。
 
-## 选择桌面版本
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/iris-dark-zh.png">
+  <img src="./docs/images/iris-light-zh.png" width="830" alt="Iris 主题的中文剪贴板历史，带搜索框、侧边导航和三列卡片">
+</picture>
 
-| | MyGo Native | Tauri |
-| --- | --- | --- |
-| 界面预览 | ![MyGo Native 版的剪贴板历史](./docs/images/readme-mygo-native.png) | ![Tauri 版的剪贴板历史](./docs/images/readme-tauri.png) |
-| 桌面界面 | 使用 Go 原生绘制 | 使用系统 WebView |
-| 下载时怎么认 | 文件名含 `MyGo`，Arch 包名为 `dezirclip-mygo-bin` | 文件名为 `DezirClip`，Arch 包名为 `dezirclip-bin` |
-| Windows | x64、ARM64 的 NSIS 安装包 | x64、ARM64 的 NSIS 安装包 |
-| Linux | x64、ARM64 的 AppImage、DEB 和 RPM | x64、ARM64 的 AppImage、DEB 和 RPM |
-| macOS | Apple 芯片和 Intel 各有一个 DMG | 暂未提供 |
+*上图是可选的 [Iris 示例主题](./docs/THEMES.md)，使用示例条目和模拟背景。默认布局按列表显示历史。*
 
-上图使用同一主题和示例数据。两个版本都可以访问当前系统用户的同一份本地剪贴板历史。选择一个适合系统环境的版本安装即可。
+## 从 0.3 升级
+
+1. **先备份。** 在「设置 → 数据管理」导出备份，记下当前数据目录，保留原文件和系统密钥。从托盘或菜单栏完全退出旧版。
+2. **MyGo Native** 用户先安装 [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3)，在「设置 → 关于」切换到 Preview 即可接收 RC 1。日常使用可留在 Stable 等待正式版。
+3. **Tauri** 最后一版为 [0.3.3](./docs/releases/v0.3.3.md)。退出前先关闭旧版登录自启，手动安装同系统和架构的 **MyGo** 包。Tauri 不会自动换装 Native。请勿同时运行两版。
+4. 若提示选择数据目录，先核对路径和条目数。打开后检查受保护条目、附件、标签、快捷键和设置。请保留升级前的副本。**0.3 无法读取升级后的数据库**，回退前请先[恢复到新目录](./docs/data-safety.md#recovery)。
 
 ## 下载与安装
 
-日常使用可选正式版。想体验新功能时，在发布页选择标有 **Pre-release** 的预览版。展开发布页的 **Assets**，按系统、架构和桌面版本选择安装包。`amd64`、`x86_64` 和 `x64` 指同一架构，`aarch64` 和 `arm64` 也指同一架构。
+日常使用可选正式版。想体验新功能时，在发布页选择标有 **Pre-release** 的预览版。展开发布页的 **Assets**，按系统、架构选择文件名含 `MyGo` 的桌面安装包。`amd64`、`x86_64` 和 `x64` 指同一架构，`aarch64` 和 `arm64` 也指同一架构。
 
 | 系统 | 下载内容 | 安装方式 |
 | --- | --- | --- |
@@ -48,26 +49,24 @@ DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Na
 
 ## 兼容性
 
-- **Windows** 提供 x64、ARM64 安装包。Tauri 需要 Microsoft Edge WebView2。系统缺少运行库时可从微软下载安装。 [WebView2 下载](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/)
-- **Linux AppImage** 推荐 Ubuntu 22.04 和 Debian 12 用户按架构下载 **v0.3.1 或更新版本**。两种桌面版都以 glibc 2.35 为基线。MyGo Native 自带 GTK 4.14 和 GLib 2.80，Tauri 自带 GTK 3 和 WebKitGTK 4.1，无需替换系统库。
-- **Linux DEB、RPM 和 Arch 包**使用发行版的图形库。MyGo Native 需要 **GTK 4.14 或更高版本**，Tauri 需要 GTK 3 和 WebKitGTK 4.1。[独立 CLI](./docs/dzc-standalone.md) 的 glibc 基线仍为 2.28。
+- **Windows** 提供 x64、ARM64 安装包，使用原生界面，无需 WebView2。
+- **Linux AppImage** 要求 glibc 2.35 或更高版本，自带 GTK 4.14 和 GLib 2.80。Ubuntu 22.04 和 Debian 12 推荐使用此格式，无需替换系统库。
+- **Linux DEB、RPM 和 Arch 包**使用发行版的图形库，需要 **GTK 4.14 或更高版本**。[独立 CLI](./docs/dzc-standalone.md) 的 glibc 基线为 2.28。
 - **macOS** 编译目标为 macOS 13 及以上。macOS 13 仍待实机验证。应用使用临时签名，未经 Apple 公证，系统可能阻止打开。
 - **其他平台** 暂无移动端和 32 位系统安装包。
 
 ### macOS 使用说明
 
-以下操作适用于当前代码构建的 MyGo Native 版本。
-
 - **显示历史**　左键点菜单栏图标，或按 `⌘⇧V`。再次点击可隐藏。右键或按住 Control 点击可打开设置、快速粘贴或退出。菜单文字跟随应用语言。
 - **粘贴到其他应用**　选中输入框后，可以先在 DezirClip 里搜索。即使搜索框拿到了焦点，点卡片也会回到原应用粘贴。若在点卡片前主动切到其他应用，则以新应用为目标。自动粘贴需要「隐私与安全性 → 辅助功能」授权，可从菜单栏打开。未授权或没有可用目标时，点卡片会复制内容，可手动按 `⌘V` 粘贴。
-- **预览与快速粘贴**　悬停卡片可查看详情，也可以固定预览。快速粘贴支持列表和双环，在「设置 → 工具」中切换布局和快捷键。
+- **预览与快速粘贴**　悬停卡片可查看详情，也可以固定预览。快速粘贴支持列表、单环和双环，在「设置 → 工具」中切换布局和快捷键。
 - **截图与文字识别**　在「工具」中截取选区或主屏幕，按提示允许屏幕录制。Apple Vision 在本机识别图片文字，仅保存在内存里的图片也能识别。剪贴板支持文本、带纯文本的 HTML、PNG、JPEG、TIFF 和本地文件地址。
 
 首次启动时可能出现钥匙串访问提示。关闭窗口后应用会继续记录剪贴板。液态玻璃主题在 macOS 26 上使用系统玻璃材质，旧系统回退到系统模糊效果。
 
 macOS 无法可靠确认哪个应用写入了系统剪贴板。普通复制记录不显示来源应用或图标，也不提供按应用排除的设置。若旧配置中有按应用忽略或保护的规则，自动记录会暂停。可从历史页查看旧规则或清除旧名单。仅在接受所有应用的复制内容都可能被记录时恢复。
 
-macOS 上请使用键盘全局快捷键。导入的鼠标中键绑定会保留，但不会触发。数据目录固定，可通过备份导出和导入迁移。当前 DMG 未包含 `dzc` 命令行工具或 Agent Skill 安装器。
+macOS 上请使用键盘全局快捷键。导入的鼠标中键绑定会保留，但不会触发。数据目录固定，可通过备份导出和导入迁移。DMG 内含[离线主题和恢复工具](#命令行)。完整 CLI、终端选择器、MCP 服务及自动安装创作指南的功能目前限 Windows 和 Linux。
 
 从 beta.13 及更早的 ZIP 版升级时，先退出应用并手动替换一次。DMG 版在「设置 → 关于」中支持自动检查和确认安装。请使用可写的 `/Applications` 或 `~/Applications` 目录，不要从挂载的 DMG 内更新。
 
@@ -77,11 +76,11 @@ macOS 上请使用键盘全局快捷键。导入的鼠标中键绑定会保留�
 
 ### Linux X11 与 Wayland
 
-两个桌面版本均支持 X11 和原生 Wayland。Wayland 下的部分操作取决于你的桌面环境。
+DezirClip 支持 X11 和原生 Wayland。Wayland 下的部分操作取决于你的桌面环境。
 
 #### Wayland 上需要另装什么？
 
-先在「设置 → 关于 → 构建详情」查看当前桌面提供的能力。以下适用于 **v0.3.0-beta.15 起的 MyGo Native 和 Tauri**。大部分桌面已预装门户和辅助功能服务，缺哪项再补哪项。
+先在「设置 → 关于 → 构建详情」查看当前桌面提供的能力。大部分桌面已预装门户和辅助功能服务，缺哪项再补哪项。
 
 | 想使用的功能 | 需要安装或启用的内容 | 怎样验证或替代 |
 | --- | --- | --- |
@@ -89,7 +88,7 @@ macOS 上请使用键盘全局快捷键。导入的鼠标中键绑定会保留�
 | GNOME 顶栏托盘 | 安装并启用 [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/)。已有托盘的桌面通常无需另装。 | 查看右上角，并确认「常规设置 → 隐藏托盘图标」已关闭。 |
 | 全局快捷键、区域和全屏截图 | 需要 `xdg-desktop-portal` 和适合当前桌面的后端，按系统提示授权。见下方列表。 | 在「工具」试一次截图。若桌面不提供全局快捷键，可把设置页所示命令绑定到系统快捷键。 |
 | 自动粘贴、顺序粘贴 | 精简桌面可能要补装 `at-spi2-core` 并启用辅助功能。目标输入框也要支持 AT-SPI。 | 先选中目标输入框再点卡片。目标不可用时，按提示手动粘贴。 |
-| 双环半环、贴边收起、跟随鼠标 | 需要桌面支持 [Layer Shell](https://github.com/wmww/gtk4-layer-shell)。MyGo 和 Tauri AppImage 随包提供所需库。Tauri 的 DEB 依赖 `libgtk-layer-shell0`，RPM 依赖 `gtk-layer-shell`。 | GNOME 默认不提供这一协议，单装库不能开启贴边。仍可用全环和列表。 |
+| 双环半环、贴边收起、跟随鼠标 | 需要桌面支持 [Layer Shell](https://github.com/wmww/gtk4-layer-shell)。Native 安装包随附 GTK 4 Layer Shell 库。 | GNOME 默认不提供这一协议，单装库不能开启贴边。仍可用全环和列表。 |
 | OCR 文字识别 | Fedora 安装 `tesseract`、`tesseract-langpack-eng`、`tesseract-langpack-chi_sim`。Debian／Ubuntu 安装 `tesseract-ocr`、`tesseract-ocr-eng`、`tesseract-ocr-chi-sim`。 | 在「设置 → 工具 → OCR 引擎状态」重试。X11 也使用这些包。 |
 | 视频缩略图 | 安装提供 `ffmpeg` 命令且支持相应视频格式的 FFmpeg 包。 | 无法解码时，可用播放器打开原文件。 |
 | 打开文件、文件夹和链接 | 精简桌面可能需要补装 `xdg-utils`，并设置对应的默认应用。 | 先在桌面中试着打开相同的文件或链接。 |
@@ -101,7 +100,7 @@ macOS 上请使用键盘全局快捷键。导入的鼠标中键绑定会保留�
 
 **应用排除与来源图标**　Wayland 下无法可靠识别复制来源，不能自动显示来源图标或按来源匹配规则。为避免误记，「隐私设置」中的应用排除列表非空时会暂停自动记录。仅在愿意记录所有应用时清空列表。安装托盘或剪贴板扩展不会改变这项限制。
 
-**Fedora Workstation 等 GNOME 桌面** · 在 GNOME Shell 46–51 上，点击主窗口的「自动记录 → 安装并启用」。两个版本都内置扩展，无需终端、额外下载或管理员权限。扩展可以读取其他应用中新复制的内容，默认关闭。
+**Fedora Workstation 等 GNOME 桌面** · 在 GNOME Shell 46–51 上，点击主窗口的「自动记录 → 安装并启用」。桌面版已内置扩展，无需终端、额外下载或管理员权限。扩展可以读取其他应用中新复制的内容，默认关闭。
 
 如果显示「待重新登录」，请先保存工作，再注销并重新登录 GNOME。连接成功前仍可点「保存当前剪贴板」。在「设置 → 剪贴板设置 → GNOME 后台记录」中可以取消启用或停用扩展。[启用说明与 AppImage 更新](./docs/wayland-experimental.md#gnome-扩展)
 
@@ -113,12 +112,12 @@ macOS 上请使用键盘全局快捷键。导入的鼠标中键绑定会保留�
 
 1. 打开 DezirClip，然后照常复制内容。新配置默认显示主窗口，升级时会保留已有的「静默启动」设置。
 2. 从托盘打开历史，或在 Windows 和 Linux 上按 `Ctrl+Alt+V`，在 macOS 上按 `⌘⇧V`。用搜索框查找记录，常用内容可以置顶或加标签。
-3. 按 `Alt+C`（macOS 上为 `⌥C`）打开快速粘贴。列表中用方向键选择，按 `Enter` 确认，按 `Esc` 关闭。可以在设置中修改快捷键或切换双环布局。
+3. 按 `Alt+C`（macOS 上为 `⌥C`）打开快速粘贴。列表中用方向键选择，按 `Enter` 确认，按 `Esc` 关闭。可以在设置中修改快捷键或切换列表和环形布局。
 4. 在设置中调整主题、隐私规则或导出备份。更换电脑时，可以先导出备份，再到新电脑导入。历史保存在本机。
 
 要把文字或链接分享为二维码，右键点击记录，选择「二维码」。扫码得到的内容保留原文和大小写。点击二维码即可放大，密集的二维码可能临时扩大窗口。再次点击或按 `Esc` 返回。也可以复制 SVG 放大显示。
 
-下一版 MyGo Native 将在原有六套主题上新增两套。**澄湾**使用磨砂背景和圆形工具键，**折页**使用不透明纸面、分隔线和方形勾选框。Tauri 沿用原有控件并适配这两套配色。
+可以切换八套内置主题，也可导入离线主题。**澄湾**使用磨砂背景和圆形工具键，**折页**使用不透明纸面、分隔线和方形勾选框。喜欢某套主题的配色时，可以单独把布局恢复为标准样式。
 
 [自定义主题](./docs/THEMES.md) · [隐私与数据安全](./docs/data-safety.md)
 
@@ -144,14 +143,18 @@ macOS 用户可在 **设置 → 常规设置 → 闲置释放渲染线程** 中�
 
 Windows NSIS、可写的 Linux AppImage 和从 DMG 安装到可写「应用程序」目录的 macOS 版支持应用内安装更新。DEB 和 RPM 通过系统包管理器安装。在支持的版本中，可以从应用内发起更新，再由系统请求授权。Arch 和其他手动安装场景可以从发布页下载对应版本的同类安装包更新。
 
+**AppImageUpdate** 按 AppImage 内嵌的更新信息工作。正式版跟踪同架构正式版，RC 跟踪 Native 预览版。配套的 `.zsync` 文件供更新工具读取。切换应用内通道不会改写内嵌信息。
+
 ## 命令行
 
-桌面版附带 `dzc`，也可在发布页下载独立 CLI。想在终端查找剪贴板历史，可以从这两条命令开始。
+**Windows 和 Linux** 桌面版附带完整的 `dzc` 命令行工具，发布页也提供[独立 CLI](./docs/dzc-standalone.md)。使用 AppImage 时，将 `./your.AppImage --dzc theme --help` 中的文件名换成实际名称即可调用随包工具。在终端查找历史可以运行以下任一命令。
 
 ```bash
 dzc search "关键词"
 dzc pick
 ```
+
+**macOS** 应用内附有离线主题创作和数据恢复工具。运行 `"/Applications/DezirClip.app/Contents/Helpers/dzc" theme --help` 查看命令。已安装主题的导入导出请使用桌面设置页。
 
 [CLI 用法](./docs/cli.md) · [Shell、SSH 和 Agent 集成](./integrations/README.md)
 

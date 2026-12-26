@@ -1,6 +1,31 @@
 # 数据安全、备份与升级
 
-本页说明本轮改造后的源码和新构建行为；已发布的旧包不会因此改变。完整命令见 [CLI 手册](./cli.md#导出导入和手动迁移)。
+0.4 使用 MyGo Native 和 Rust 后端。完整历史命令见 [CLI 手册](./cli.md#导出导入和手动迁移)。
+
+<a id="recovery"></a>
+
+## 从 0.3.3 升级和回退
+
+**先导出加密备份，记下数据目录，保留密钥。** 退出旧桌面、托盘和后台服务后再启动 0.4。两个已安装目录都有历史且未指定数据位置时，Windows 和 Linux 会先让你选择。根据路径和计数核对，保留两份原数据。不要用两版同时打开同一目录。
+
+0.4 从数据库格式 24 升到 25 时，先检查受保护记录的密钥、剩余空间和附件，生成一致性快照，再在事务中升级。快照在数据目录内以 `.dzc-recovery-` 开头，含 `recovery.json`、数据库、托管的附件、表情收藏和原有的 `profile-id`。主题与快捷键等设置随数据库保留。保管副本时请按原库的敏感程度处理。系统密钥、文件引用指向的外部文件仍需单独保留。更早的数据库先升级到 [0.3.3](./releases/v0.3.3.md) 并打开核对。全新安装没有旧库快照。
+
+以下命令使用 **0.4 随包工具**。macOS 把 `dzc` 换成 `"/Applications/DezirClip.app/Contents/Helpers/dzc"`。将示例目录换成实际路径。输出目录必须尚不存在，父目录须可写。
+
+```sh
+dzc profile list --json
+dzc profile list --directory "/path/to/profile" --json
+dzc profile verify "/path/to/profile/.dzc-recovery-REPLACE" --json
+dzc profile recover "/path/to/profile/.dzc-recovery-REPLACE" --output "/path/to/new-recovery"
+```
+
+- `verify` 核对文件集合、内容摘要、数据库和设置。校验失败时请保留原件，检查可用空间和其他备份。`.dzc-incomplete-` 开头的临时目录不能用于回退。
+- `recover` 只写入新目录，不切换活动库。需要回退时，先导出升级后新增的记录，退出所有版本和服务，并将当前目录完整移到另一处留存。把恢复出的目录放回原数据位置，再用 **0.3.3** 打开。macOS 的数据库位于 `~/Library/Application Support/DezirClip/profile`，请保留整个应用数据根目录及登录钥匙串。不要把两个目录中的 SQLite 日志或附件混放。旧客户端会拒绝已升级的库。
+- Windows 和 Linux 如提示选择已安装的历史，也可用 `dzc profile choose "/path/from/list"` 指定列出的目录。选择前先退出所有旧进程。该命令会打开并升级所选库，保留另一份数据。已明确选择过目录或指定了数据路径时无需执行。
+
+### Returning to 0.3.3
+
+Export an encrypted backup, keep your OS key and quit all clients before upgrading. The schema 24 to 25 migration makes a verified snapshot next to the original database. Use the 0.4 commands above to list, verify and restore it to a **new** directory. On macOS use `"/Applications/DezirClip.app/Contents/Helpers/dzc"`. Recovery leaves the active profile untouched. Before rollback, export newer entries, quit every client and service, move the complete current profile aside and put the restored directory in its place. Keep external files and the original system key. Only then reopen 0.3.3.
 
 ## 备份能保留什么
 
@@ -52,7 +77,7 @@ P0-A 阶段拒绝敏感外部附件和含 OCR 正文的敏感恢复；后续 P0-
 
 成功切换后当前桌面连接保持只读，界面随即要求重启，避免重启前继续写入旧库。保存、删除和收藏文件命令在文件操作前检查该状态，排队的请求不会先删除附件再因 SQL 只读而失败。源副本不会自动清理，可在确认新目录和备份后自行处理。迁移时应关闭其他 CLI、TUI 或旧版客户端；SQLite 锁仅覆盖本次迁移，其他进程若在锁释放后继续使用旧路径，其后续写入只留在保留的源目录。目录不能互相包含，附件符号链接被拒绝；该操作不是断电可回滚的全文件系统事务。Portable 使用可执行文件旁的 `data` 目录，不能通过全局重定向迁移，应退出后搬动完整便携目录。
 
-去重重采集继承原记录的标签，包含手动添加的敏感标签；自动检测关闭或规则变化不会因此降级保护。密钥可用时继续加密保存并更新原 ID；保护失败仍停止捕获分发。已有 ID 的读取和验证增加了开销；性能基线比较将在 Core 阶段完成，当前没有新的延迟测量结论。
+去重重采集继承原记录的标签，包含手动添加的敏感标签；自动检测关闭或规则变化不会因此降级保护。密钥可用时继续加密保存并更新原 ID；保护失败仍停止捕获分发。
 
 P0-A 是 [v0.2 执行规范](./specs/v0.2-execution.md) 的首个独立补丁。标签事务、HTML 附件、已有 OCR、当前搜索索引及缓存由下述 P0-B 接续完成。两项补丁均不会自动修复已经泄露或写入的旧明文副本。
 
@@ -86,19 +111,9 @@ MCP 使用当前用户的数据库，或显式的 `DEZIRCLIP_DB_PATH`。若只�
 
 ## 验证范围
 
-Rust 回归覆盖升级失败回滚、同时升级、未来数据库保护、跨连接缓存、长正文/富文本/图片往返、恢复失败保留原附件，以及 MCP 的搜索/分页/指定 ID 过滤。运行：
+在隔离的开发环境运行以下测试。它们覆盖升级失败回滚、并发升级、拒绝未来版本、备份与附件往返、跨连接缓存和敏感记录过滤。密钥库不可用时验证的是拒绝写入路径。真实的加密往返需要在密钥库解锁的系统上另行验证。
 
-```bash
-cargo test --manifest-path src-tauri/Cargo.toml --all-targets
+```sh
+cargo test --locked -p dzc-core --lib
+cargo test --locked -p dzc-cli --lib --bin dzc
 ```
-
-测试使用临时数据库，不操作用户历史。事务和回归测试提高可预测性，但不能恢复已经损坏或丢失且没有备份的数据。
-
-无可用系统密钥库的 Linux 环境也会执行敏感保存和恢复回归：收到 `KeyUnavailable` 后，检查没有新增历史、标签关联或全文索引，Replace 恢复保留原有历史及索引。有可用系统密钥的平台仍验证实际密文和正文、摘要、HTML 往返；无密钥环境通过不代表已经验证该平台的密钥库成功路径。可独立运行 Core 与 CLI 全量测试：
-
-```bash
-cargo test --manifest-path src-tauri/Cargo.toml --no-default-features --lib
-cargo test --manifest-path src-tauri/Cargo.toml --no-default-features --bin dzc
-```
-
-2026-10-19 本轮实测：WSL Ubuntu 的上述全量 lib 测试为 290 通过、1 项既有文件计时测试忽略，dzc 为 4 通过；系统密钥库处于锁定状态，定向运行确认实际执行了 `KeyUnavailable` 拒绝分支。Windows 的 `sensitive_` 定向测试 45 通过、`text_dedup` 2 通过，覆盖真实 DPAPI 保存及往返。没有为测试启用全局替代密钥；这组结果不代表已经验收 Linux 密钥库解锁后的成功路径或完成完整 Phase 0。

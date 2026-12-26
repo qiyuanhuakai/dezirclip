@@ -2,7 +2,7 @@
 
 # DezirClip
 
-**Switching desktops** · v0.3.3 is the last Tauri release. MyGo Native users should install v0.3.3 first to keep receiving in-app updates. Tauri users can [migrate at their own pace](./docs/releases/v0.3.3.md).
+**Try [0.4.0 RC 1](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.0-rc.1)** · MyGo Native is now the desktop app on all three platforms. If you use 0.3, [read the upgrade steps](#upgrade-from-03) before opening your history in 0.4.
 
 <a id="english"></a>
 
@@ -18,22 +18,23 @@ DezirClip defaults to **Follow system**. Chinese locales use Simplified or Tradi
 
 Open **Settings → Appearance → Language** to choose English, 简体, 繁體, or Follow system. If you change your system language, quit and reopen DezirClip. On Linux, the first nonempty value of `LC_ALL`, `LC_MESSAGES`, and `LANG` determines the language.
 
-## Choose a desktop edition
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/iris-dark-en.png">
+  <img src="./docs/images/iris-light-en.png" width="830" alt="English clipboard history in the optional Iris layout, with a search field, side navigation and three columns of cards">
+</picture>
 
-| | MyGo Native | Tauri |
-| --- | --- | --- |
-| Preview | ![Clipboard history in MyGo Native](./docs/images/readme-mygo-native.png) | ![Clipboard history in Tauri](./docs/images/readme-tauri.png) |
-| Interface | Drawn natively in Go | Uses the system WebView |
-| Download name | Contains `MyGo`. Arch package `dezirclip-mygo-bin` | Starts with `DezirClip` without `MyGo`. Arch package `dezirclip-bin` |
-| Windows | x64 and ARM64 NSIS installers | x64 and ARM64 NSIS installers |
-| Linux | x64 and ARM64 AppImage, DEB, and RPM | x64 and ARM64 AppImage, DEB, and RPM |
-| macOS | Separate DMGs for Apple silicon and Intel | Unavailable |
+*The optional [Iris sample](./docs/THEMES.md) shows sample entries over a simulated background. The standard history opens as a list.*
 
-The screenshots show the same theme and sample data. Both editions use the same local history for your account. You only need to install one.
+## Upgrade from 0.3
+
+1. **Back up first.** Export a backup under Settings → Data Management, record the current data folder and keep the original files and system key. Quit the older app from the tray or menu bar.
+2. **MyGo Native** users can install [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3) and choose **Preview** under Settings → About for RC 1. Stable users can stay on 0.3.3 until the next stable release.
+3. **Tauri** ends at [0.3.3](./docs/releases/v0.3.3.md). Disable its auto-start before quitting. Manually install the matching **MyGo** package. Tauri will never download Native as an update. Run only one edition at a time.
+4. If prompted, compare folders and counts before selecting your history. Check protected entries, attachments, tags, shortcuts and settings. Keep the pre-upgrade copy. **0.3 cannot open the upgraded database.** [Recover into a new directory](./docs/data-safety.md#recovery) before going back.
 
 ## Download and install
 
-Choose the stable release for everyday use, or a **Pre-release** to try new features. Expand **Assets** and choose your operating system, processor, and edition. The names `amd64`, `x86_64`, and `x64` refer to the same architecture, as do `aarch64` and `arm64`.
+Choose the stable release for everyday use, or a **Pre-release** to try new features. Expand **Assets** and choose your operating system and processor. Desktop downloads include `MyGo` in the filename. The names `amd64`, `x86_64`, and `x64` refer to the same architecture, as do `aarch64` and `arm64`.
 
 | System | Download | Installation |
 | --- | --- | --- |
@@ -50,19 +51,17 @@ ZIP and TAR.GZ downloads starting with `dzc-` contain the standalone command-lin
 
 ## Compatibility
 
-- **Windows** supports x64 and ARM64. Tauri requires [Microsoft Edge WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
-- **Linux AppImage** users on Ubuntu 22.04 or Debian 12 should download **v0.3.1 or newer** for their architecture. Both editions target glibc 2.35 or later. MyGo Native includes GTK 4.14 and GLib 2.80. Tauri includes GTK 3 and WebKitGTK 4.1. You can keep your system libraries.
-- **Linux DEB, RPM and Arch** packages use the distribution's libraries. MyGo Native needs **GTK 4.14 or later** and Tauri needs GTK 3 and WebKitGTK 4.1. The [standalone CLI](./docs/dzc-standalone.md) has a separate glibc 2.28 baseline.
+- **Windows** has x64 and ARM64 installers. The native UI runs without WebView2.
+- **Linux AppImages** target glibc 2.35 or newer and include GTK 4.14 and GLib 2.80. Use this format on Ubuntu 22.04 or Debian 12 to keep the distribution libraries intact.
+- **Linux DEB, RPM and Arch packages** use the distribution's libraries and require **GTK 4.14 or newer**. The [standalone CLI](./docs/dzc-standalone.md) has a separate glibc 2.28 baseline.
 - **macOS** targets macOS 13 and later. macOS 13 still needs testing on hardware. The app is ad hoc signed and has not been notarized by Apple. Gatekeeper may block it.
 - **Other platforms** have no mobile or 32-bit packages.
 
 ### Using DezirClip on macOS
 
-These instructions apply to MyGo Native builds from the current source.
-
 - **Show history** with a left click on the menu bar icon or `⌘⇧V`. Click again to hide it. Right-click or Control-click for settings, Quick Paste and Quit. Menu labels follow the app language.
 - **Paste into an app** by selecting its input field and clicking a history card. You can search in DezirClip first. If search takes focus, the selection goes back to the original app. Selecting another app before clicking a card changes the destination. Automatic paste needs **Privacy & Security → Accessibility**, available from the menu bar. If permission or a target is missing, the card is copied for manual paste with `⌘V`.
-- **Preview and reuse** entries by hovering over a card or pinning its preview. Quick Paste offers a list and a two-ring layout. Change its layout and shortcut in **Settings → Tools**.
+- **Preview and reuse** entries by hovering over a card or pinning its preview. Quick Paste offers a list, a single ring and a double ring. Change its layout and shortcut in **Settings → Tools**.
 - **Capture a region or the main display** from Tools. Allow Screen Recording when prompted. Apple Vision recognizes text locally, including images kept only in memory. Clipboard formats include text, HTML with a text alternative, PNG, JPEG, TIFF and local file URLs.
 
 You may see a Keychain prompt at first launch. Closing the window keeps capture running. Liquid Glass uses the system glass material on macOS 26 and falls back to system blur on earlier releases.
@@ -71,7 +70,7 @@ You may see a Keychain prompt at first launch. Closing the window keeps capture 
 
 macOS cannot reliably identify which app wrote to the clipboard. Ordinary copies have no source app label or icon, and app exclusions are hidden. If an older profile contains rules to ignore or protect copies from specific apps, automatic recording pauses. Review the rules or clear the previous list from history. Resume only if you accept that copies from any app may be recorded.
 
-Use keyboard shortcuts on macOS. Imported middle-click bindings stay in your profile but are inactive. The data folder is fixed. Move your data with backup export and import. The current DMG does not include the `dzc` CLI or the Agent Skill installer.
+Use keyboard shortcuts on macOS. Imported middle-click bindings stay in your profile but are inactive. The data folder is fixed. Move your data with backup export and import. The DMG includes [offline authoring and recovery commands](#command-line). The full CLI, terminal picker, MCP server and automatic skill installer are available on Windows and Linux.
 
 When upgrading from beta.13 or an older ZIP build, quit the app and replace it manually once. The DMG builds support automatic checks and confirmed installation in Settings → About. Install in a writable `/Applications` or `~/Applications` folder before updating.
 
@@ -79,11 +78,11 @@ If the history key is unavailable after updating, keep the original data folder 
 
 ### Linux X11 and Wayland
 
-Both editions run on X11 and native Wayland. Some Wayland features depend on your desktop environment.
+DezirClip runs on X11 and native Wayland. Some Wayland features depend on your desktop environment.
 
 #### What do I need to install on Wayland?
 
-Check **Settings → About → Build details** first. This guide applies to **MyGo Native and Tauri from v0.3.0-beta.15**. Most desktops already include portals and accessibility services. Install only what you need.
+Check **Settings → About → Build details** first. Most desktops already include portals and accessibility services. Install only what you need.
 
 | Feature | What to install or enable | How to check or work around a limitation |
 | --- | --- | --- |
@@ -91,7 +90,7 @@ Check **Settings → About → Build details** first. This guide applies to **My
 | GNOME top bar icon | Install and enable [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/). Desktops with a tray usually need nothing extra. | Check the top right corner and turn off **Hide tray icon** in General Settings. |
 | Global shortcuts and screenshots | Use `xdg-desktop-portal` with the backend for your desktop listed below. Approve the desktop prompts. | Try a screenshot in Tools. If global shortcuts are unavailable, bind the commands shown in Settings to desktop shortcuts. |
 | Automatic and sequential paste | Minimal desktops may need `at-spi2-core` and accessibility enabled. The target editor must support AT-SPI. | Focus the destination field before clicking a card. Paste manually if prompted. |
-| Half rings, docking and following the pointer | Requires [Layer Shell](https://github.com/wmww/gtk4-layer-shell) support. MyGo and the Tauri AppImage include the library. Tauri DEB packages depend on `libgtk-layer-shell0`, RPM packages on `gtk-layer-shell`. | Stock GNOME lacks the protocol. Installing a library alone cannot add it. Use a full ring or the list. |
+| Half rings, docking and following the pointer | Requires [Layer Shell](https://github.com/wmww/gtk4-layer-shell) support. The Native package includes the GTK 4 Layer Shell library. | Stock GNOME lacks the protocol. Installing a library alone cannot add it. Use a full ring or the list. |
 | OCR | Fedora uses `tesseract`, `tesseract-langpack-eng` and `tesseract-langpack-chi_sim`. Debian and Ubuntu use `tesseract-ocr`, `tesseract-ocr-eng` and `tesseract-ocr-chi-sim`. | Retry the OCR engine check in **Settings → Tools**. The same packages apply on X11. |
 | Video thumbnails | Install an FFmpeg package that provides the `ffmpeg` command and a decoder for the video format. | If a frame cannot be decoded, open the file in a video player. |
 | Open files, folders and links | Minimal sessions may need `xdg-utils` and a default app for the file type. | Check that the desktop can open the same file or link. |
@@ -103,7 +102,7 @@ Check **Settings → About → Build details** first. This guide applies to **My
 
 **App exclusions and icons.** On Wayland, DezirClip cannot reliably identify the source app, show its icon or match rules by source. To prevent unintended recording, any entry in the app exclusion list under Privacy pauses automatic capture. Clear that list only if you want to capture from all apps. Neither the tray nor the clipboard extension changes this limitation.
 
-**Fedora Workstation and other GNOME desktops** · On GNOME Shell 46–51, choose **Auto-record → Install and enable** in the main window. Both editions include the extension. It can read new copies from other apps and is off by default. No terminal, downloads or administrator access are needed.
+**Fedora Workstation and other GNOME desktops** · On GNOME Shell 46–51, choose **Auto-record → Install and enable** in the main window. The desktop app includes the extension. It can read new copies from other apps and is off by default. No terminal, downloads or administrator access are needed.
 
 If you see **Sign-in needed**, save your work and sign out of GNOME, then sign back in. You can still use **Save current clipboard** until DezirClip connects. Manage the extension in **Settings → Clipboard → GNOME background capture**. [Setup and AppImage updates](./integrations/gnome-shell/README.md)
 
@@ -115,14 +114,14 @@ If you see **Sign-in needed**, save your work and sign out of GNOME, then sign b
 
 1. Open DezirClip and copy as usual. New profiles show the main window by default. Upgrades preserve your **Silent Start** setting.
 2. Open history from the tray or press `Ctrl+Alt+V` on Windows and Linux, or `⌘⇧V` on macOS. Search for an entry, pin it, or add a tag.
-3. Press `Alt+C` (`⌥C` on macOS) for Quick Paste. Use the arrow keys to select, `Enter` to confirm, and `Esc` to dismiss. Change the shortcut or switch to the double-ring layout in Settings.
+3. Press `Alt+C` (`⌥C` on macOS) for Quick Paste. Use the arrow keys to select, `Enter` to confirm, and `Esc` to dismiss. Change the shortcut or switch between the list and ring layouts in Settings.
 4. Use Settings to change themes, configure privacy rules, or export a backup. History stays on your computer. Export a backup and import it on another computer to move your data.
 
 To share text or a link as a QR code, right-click the entry and choose **QR code**. The code preserves the original text, including case. Click the code to enlarge it. Dense codes may temporarily expand the window. Click again or press `Esc` to return. You can also copy the SVG and display it at a larger size.
 
-The next MyGo Native build adds two themes to the existing six. Choose **Cove** for frosted panels and round controls, or **Folio** for an opaque page with ruled rows and square checkboxes. Tauri uses their colors with its existing controls.
+Choose among eight built-in themes or import an offline theme. **Cove** has frosted panels and round controls. **Folio** uses opaque surfaces, ruled rows and square checkboxes. You can restore the standard layout while keeping a theme’s colors.
 
-[Custom themes](./docs/THEMES.md) · [Privacy and data safety](./docs/data-safety.md)
+[Custom themes](./docs/THEMES.md#english) · [Privacy and data safety](./docs/data-safety.md)
 
 The shortcuts above apply to new installations and reset settings. Upgrading preserves your saved bindings, including previous defaults.
 
@@ -146,14 +145,18 @@ Choose **Stable** or **Preview** under **Settings → About**. Stable offers off
 
 Windows NSIS installations, writable Linux AppImages and macOS apps copied from the DMG to a writable Applications folder support in-app updates. DEB and RPM updates use the system package manager. Supported builds can start that process in the app and ask for system authorization. For Arch and other manual installations, download a matching package from Releases.
 
+**AppImageUpdate** reads the update information embedded in the AppImage. Stable AppImages follow stable releases for the same CPU. The RC follows the Native preview feed. The companion `.zsync` file is for update tools. Changing the in-app channel leaves the embedded information unchanged.
+
 ## Command line
 
-The desktop app includes `dzc`. You can also download it separately. To find an entry in your terminal, try these commands.
+**Windows and Linux** ship the full `dzc` tool. You can also download the [standalone CLI](./docs/dzc-standalone.md). AppImage users can run `./your.AppImage --dzc theme --help` with the actual filename. To find an entry in your terminal, run either command.
 
 ```bash
 dzc search "keyword"
 dzc pick
 ```
+
+**macOS** includes offline theme authoring and profile recovery in the app bundle. For example, run `"/Applications/DezirClip.app/Contents/Helpers/dzc" theme --help`. Import and export installed themes in the desktop settings.
 
 [CLI guide](./docs/cli.md) · [Shell, SSH, and agent integrations](./integrations/README.md)
 

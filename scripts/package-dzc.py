@@ -5,6 +5,8 @@ import argparse
 import io
 import json
 import os
+import posixpath
+import re
 from pathlib import Path
 import stat
 import struct
@@ -71,6 +73,7 @@ def archive_files(binary, platform, repository):
         "docs/cli.md": repository / "docs" / "cli.md",
         "docs/dzc-standalone.md": repository / "docs" / "dzc-standalone.md",
         "docs/data-safety.md": repository / "docs" / "data-safety.md",
+        "docs/THEMES.md": repository / "docs" / "THEMES.md",
         "docs/LINUX_INSTALL.md": repository / "docs" / "LINUX_INSTALL.md",
     }
     integrations = repository / "integrations"
@@ -93,10 +96,27 @@ def archive_files(binary, platform, repository):
     return files
 
 
+def document_bytes(name, source, files, version):
+    """Keep the root README and nested guides usable in either extracted archive."""
+    base = posixpath.dirname("docs/dzc-standalone.md" if name == "README.md" else name)
+    def link(match):
+        target = posixpath.normpath(posixpath.join(base, match[1]))
+        if target in files and target != "README.md":
+            dest = posixpath.relpath(target, posixpath.dirname(name) or ".")
+        else:
+            dest = f"https://github.com/qiyuanhuakai/dezirclip/blob/v{version}/{target}"
+        return "](" + dest + (match[2] or "") + ")"
+
+    return re.sub(r"\]\((\.\.?/[^)#\s]+)(#[^)]*)?\)", link,
+                  source.read_text(encoding="utf-8")).encode("utf-8")
+
+
 def package(platform, binary, version, output_directory, repository=ROOT):
     binary = Path(binary).absolute()
     compatibility = json.dumps(validate_binary(binary, platform), indent=2).encode("utf-8") + b"\n"
     files = archive_files(binary, platform, Path(repository))
+    documents = {name: document_bytes(name, source, files, version)
+                 for name, source in files.items() if name == "README.md" or name.startswith("docs/") and name.endswith(".md")}
     output_directory = Path(output_directory).resolve()
     output_directory.mkdir(parents=True, exist_ok=True)
     extension = ".zip" if platform.startswith("windows-") else ".tar.gz"
@@ -113,7 +133,7 @@ def package(platform, binary, version, output_directory, repository=ROOT):
                     mode = 0o755 if name in ("dzc", "dzc.exe") else 0o644
                     info.external_attr = (stat.S_IFREG | mode) << 16
                     info.compress_type = zipfile.ZIP_DEFLATED
-                    output.writestr(info, source.read_bytes())
+                    output.writestr(info, documents[name] if name in documents else source.read_bytes())
                 output.writestr("COMPATIBILITY.json", compatibility)
         else:
             with tarfile.open(staging, "w:gz") as output:
@@ -122,8 +142,12 @@ def package(platform, binary, version, output_directory, repository=ROOT):
                     info.mode = 0o755 if name == "dzc" else 0o644
                     info.uid = info.gid = 0
                     info.uname = info.gname = ""
-                    with source.open("rb") as stream:
-                        output.addfile(info, stream)
+                    if name in documents:
+                        info.size = len(documents[name])
+                        output.addfile(info, io.BytesIO(documents[name]))
+                    else:
+                        with source.open("rb") as stream:
+                            output.addfile(info, stream)
                 info = tarfile.TarInfo("COMPATIBILITY.json")
                 info.mode = 0o644
                 info.size = len(compatibility)

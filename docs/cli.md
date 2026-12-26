@@ -2,6 +2,8 @@
 
 `dzc` 是 DezirClip 的本地数据与剪贴板接口，支持 Windows、Linux X11 和原生 Wayland。历史命令可直接访问共用的 SQLite 数据库，GUI 未运行时仍可使用。原生剪贴板命令需要可访问的图形会话，OSC52 文本写入可使用 SSH 控制终端。`dzc` 本身不发起网络请求。
 
+**macOS** 应用包中的 `"/Applications/DezirClip.app/Contents/Helpers/dzc"` 提供 `build-info`、离线 `theme init/validate/compile/migrate/pack/preview` 和 `profile list/verify/recover`。导入、导出已安装主题和布局重置由桌面设置处理。下文的历史、TUI、MCP 和本地 Service 接口适用于 Windows 和 Linux。
+
 记录 ID 是当前数据库内的整数标识，`timestamp` 是毫秒级 Unix 时间戳。`list`、`search` 按置顶顺序、时间和 ID 排序；`get latest` 按时间和 ID 取最新记录，不受置顶顺序影响。导入替换、删除或更换数据库后，应重新查询 ID。
 
 TUI、fzf/dmenu/rofi 选择器、Shell 输入行插入和只读 MCP 内置于同一份 `dzc`，不需要 Python。**这些原生入口自 `v0.1.20-alpha.2` 起提供。** 使用前先查看 `dzc --help`，并选择包含相应命令的构建。原有 [Python 适配器](../integrations/README.md) 保留为兼容入口。Shell 插入将选中内容放入编辑缓冲区，供用户确认；复制到系统剪贴板与发送粘贴按键是不同操作。
@@ -14,29 +16,21 @@ Windows 裸 CLI 不依赖 WebView2。带 `COMPATIBILITY.json` 的新 CI 制品�
 
 自 `v0.1.21-beta.1` 起，Linux 独立包在对应 x86_64 / aarch64 架构的 AlmaLinux 8 中编译、链接，面向 glibc 2.28+，并在 AlmaLinux 8、Ubuntu 22.04、Debian 12 的干净环境验证实际包。仍需要 D-Bus 和 GCC 运行库，不提供 musl 或 Alpine 原生兼容。桌面随附的 CLI 跟随[桌面包的兼容基线](./LINUX_INSTALL.md)。更早版本的要求见[独立 CLI 说明](./dzc-standalone.md)。
 
-AppImage 运行时的临时挂载目录会随退出而失效，不要把其中的 `dzc` 永久软链接到 `PATH`。终端、Shell 插件或 MCP 需要稳定路径时，使用独立 CLI 压缩包并解压到固定目录。
+AppImage 0.4 可用 `./your.AppImage --dzc theme --help` 直接调用随包工具，请替换为实际文件名。临时挂载目录会随进程退出而失效。终端、Shell 插件或 MCP 需要稳定路径时，使用独立 CLI 压缩包并解压到固定目录。
 
 Linux 普通安装的“加入 PATH”会在 `~/.local/bin/dzc` 创建链接；如果当前 Shell 的 PATH 不含 `~/.local/bin`，请自行加入该目录。程序不会修改 Shell 启动文件。设置页会提示 PATH 命中另一份 CLI 的情况，已有独立可执行文件或链接不会被覆盖。
 
-Flatpak 的沙箱数据目录与宿主机独立 CLI 的默认目录不同，两者不会默认共享同一份历史。要访问 Flatpak 应用使用的环境和历史，可运行沙箱内附带的 CLI：
+旧 Flatpak 的配置与宿主机用户目录独立。请先在旧版导出备份，退出后再导入 Native。
 
-```bash
-flatpak run --command=dzc io.github.qiyuanhuakai.dezirclip list --metadata --json
-```
-
-沙箱权限、图形会话和自定义目录设置仍然适用。不要把宿主机独立 CLI 的默认数据库误认为 Flatpak 数据库；检查各自数据路径，或在对应环境内明确指定 `DEZIRCLIP_DB_PATH`。
-
-Shell 插件和 MCP 在宿主机运行时应使用独立 CLI 的稳定路径；沙箱内的 `/app/bin/dzc` 不能直接作为宿主机启动命令。
-
-Windows 当前用户安装通常位于 `%LOCALAPPDATA%\DezirClip\dzc.exe`，以实际安装目录为准。当前 PowerShell 会话可临时加入路径：
+Windows 当前用户安装通常位于 `%LOCALAPPDATA%\Programs\DezirClip-MyGo\dzc.exe`，以实际安装目录为准。当前 PowerShell 会话可临时加入路径：
 
 ```powershell
-$env:Path += ";$env:LOCALAPPDATA\DezirClip"
+$env:Path += ";$env:LOCALAPPDATA\Programs\DezirClip-MyGo"
 dzc --version
 dzc --help
 ```
 
-应用和独立包附带 `skills/dzc-cli/`（CLI 工作流）及 `skills/dezirclip-theme/`（完整 CSS 主题构建）。工具设置提供各自的目录入口；复制整个 Skill 目录到 Agent 的 skills 目录即可使用。`dzc-cli` 中的安装脚本只链接技能文档，不安装 CLI 二进制。源码构建与 Linux 依赖见 [安装指南](./LINUX_INSTALL.md)。
+Windows 和 Linux 应用及独立包附带 `skills/dzc-cli/`（CLI 工作流）及 `skills/dezirclip-theme/`（原生主题创作与旧格式迁移）。工具设置提供各自的目录入口；复制整个 Skill 目录到 Agent 的 skills 目录即可使用。`dzc-cli` 中的安装脚本只链接技能文档，不安装 CLI 二进制。源码构建与 Linux 依赖见 [安装指南](./LINUX_INSTALL.md)。
 
 ## 命令速查
 
@@ -56,7 +50,10 @@ dzc --help
 | `pick` | 内置 TUI 选择，或调用可选的外部选择器 | `--backend fzf\|dmenu\|rofi`、`--query`、`--kind`、`--limit`、`--offset`、`--action`、`--osc52-passthrough` |
 | `tui` | 终端浏览、预览、标签、置顶和删除 | `--query`、`--kind`、`--limit`、`--offset`、`--action`、`--osc52-passthrough` |
 | `mcp` | 标准输入/输出上的只读 MCP 服务 | 无 |
-| `theme validate <FILE>` | 校验完整 CSS 主题包，不打开历史数据库、不导入或应用 | `--json`；见[主题指南](./THEMES.md) |
+| `theme init / validate / compile / migrate / pack` | 离线操作本地主题和资源包 | [模板、格式与诊断](./THEMES.md) |
+| `theme preview` | 以合成数据启动匹配版本的桌面预览，或生成截图 | `--language en/zh/tw`、`--watch`、`--output` |
+| `theme import / export / reset-layout` | 通过已运行的桌面服务管理主题，导入后手动选择 | [主题指南](./THEMES.md) |
+| `profile list / choose / verify / recover` | 核对已安装目录和升级前快照，恢复到新目录 | [升级与回退](./data-safety.md#recovery) |
 | `bash` / `zsh` / `fish` / `pwsh` | 输出当前 CLI 对应的 Ctrl-G Shell 集成脚本 | 无；`powershell` 是 `pwsh` 别名 |
 | `nu` | 输出 Nushell 集成，或写入指定文件 | `--install <PATH>`；`nushell` 是别名 |
 | `add <CONTENT>` | 添加历史；内容支持文本、`-`、`@文件` | `--type` |
@@ -367,7 +364,7 @@ dzc stats --json
 
 安装版可以用 `dzc service move-data <目标目录>` 迁移完整数据目录。先关闭桌面入口和占用源或目标目录的 Service，选择一个已经存在、没有同名数据库或附件的目录。命令复制已提交的历史、附件和收藏表情，写入新位置后，下次启动会自动读取该目录。原目录会保留。便携版应移动整个便携目录；显式指定数据库路径时，此命令会提示调整路径配置。
 
-MyGo 设置页可以迁移运行中的独立 Service。它通过配套 CLI 同时传入 `--from-instance <实例 ID>` 和 `--epoch <隐私状态版本>`。隐私会话期间会拒绝迁移。复制失败时，原 Service 继续使用原目录。迁移成功后，CLI 等待原进程退出，再按之前的采集状态启动新 Service。连接到 Tauri 内嵌 Host 时，需要先关闭该入口。
+MyGo 设置页可以迁移运行中的独立 Service。它通过配套 CLI 同时传入 `--from-instance <实例 ID>` 和 `--epoch <隐私状态版本>`。隐私会话期间会拒绝迁移。复制失败时，原 Service 继续使用原目录。迁移成功后，CLI 等待原进程退出，再按之前的采集状态启动新 Service。
 
 ```bash
 dzc export /tmp/backup.json
@@ -430,7 +427,7 @@ fi
 
 这些变量只选择历史数据库。Linux 原生剪贴板依据当前图形会话和访问权限连接 Wayland 或 X11，可运行 `dzc capabilities --json` 检查。
 
-未指定数据库环境变量时，CLI 与 GUI 使用相同的数据目录规则：可执行文件旁已存在的 `data/` 目录优先；否则遵循默认应用数据目录中的 `datapath.txt` 自定义目录指向，再回退到默认目录。处于同一宿主机用户环境的普通独立 CLI 与桌面安装共享历史；Flatpak 沙箱的默认环境单独隔离，见上方安装说明。单独创建 `data/` 会让该解压位置使用独立的可携式历史。GUI 首次启动不会用旧目录的较大数据库覆盖已由 CLI 创建的新数据库。
+未指定数据库环境变量时，CLI 与 GUI 使用相同的数据目录规则：可执行文件旁已存在的 `data/` 目录优先；否则遵循默认应用数据目录中的 `datapath.txt` 自定义目录指向，再回退到默认目录。处于同一宿主机用户环境的普通独立 CLI 与桌面安装共享历史。旧 Flatpak 沙箱的默认环境单独隔离，见上方安装说明。单独创建 `data/` 会让该解压位置使用独立的可携式历史。GUI 首次启动不会用旧目录的较大数据库覆盖已由 CLI 创建的新数据库。
 
 | 退出码 | 含义 |
 | --- | --- |
