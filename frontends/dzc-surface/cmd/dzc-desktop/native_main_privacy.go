@@ -188,13 +188,16 @@ func (n *nativeMain) privacyText(draft *privacytexts.Draft, key string) *nativeP
 
 func (n *nativeMain) bindPrivacyText(key string, draft *privacytexts.Draft, binding *nativePrivacyText, field *ui.TextAreaElement, delay time.Duration) {
 	binding.field = field
+	editor := &settingsEditor{key: key, section: "privacy", node: field.Element, selection: field.TextSelection,
+		selectText: func(start, end int) { field.SetTextSelection(start, end) }}
+	n.settingsUI.bindEditor(ui.Current(), editor)
 	ui.OnCleanup(func() {
 		if binding.field == field {
 			binding.field = nil
 		}
 	})
 	current := func() bool {
-		return n.privacyRules.texts[key] == binding && binding.field == field && binding.instance != "" &&
+		return !editor.retiring && n.privacyRules.texts[key] == binding && binding.field == field && binding.instance != "" &&
 			draft.Instance == binding.instance && n.history.State().ServiceInstanceId == binding.instance
 	}
 	observe := func(focused bool) {

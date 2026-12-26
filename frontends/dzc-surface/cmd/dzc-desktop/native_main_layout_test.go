@@ -109,6 +109,56 @@ func TestNativeLayoutReflowsHistory(t *testing.T) {
 	}
 }
 
+func TestNativeLayoutRetainsFieldEdit(t *testing.T) {
+	for _, mode := range []string{"columns", "rail"} {
+		t.Run(mode, func(t *testing.T) { checkLayoutFieldEdit(t, mode) })
+	}
+}
+
+func checkLayoutFieldEdit(t *testing.T, mode string) {
+	t.Helper()
+	n := layoutWindow(t, "settings")
+	n.activeLayout().Wide.Settings.Mode = mode
+	n.settingsSection = "general"
+	n.settingsOpen = map[string]*ui.Signal[bool]{"general": ui.NewSignal(true)}
+	n.preferences["app.idle_destroy_enabled"] = "true"
+	n.preferences["app.idle_destroy_seconds"] = "30"
+	v := ui.NewTester(n.windowContent(), 980, 760)
+	v.Advance(time.Second)
+	label := n.text("idle_destroy_seconds")
+	field, found := v.AccessByRole(ui.RoleTextField, label)
+	if !found {
+		t.Fatalf("missing duration field %q", label)
+	}
+	if field.Offscreen || field.Bounds.Y > 610 {
+		scroll := n.settingsStackScroll
+		if mode == "rail" {
+			scroll = n.settingsScroll
+		}
+		scroll.ScrollTo(0, max(0, field.Bounds.Y-305))
+		v.Advance(time.Second)
+		field, _ = v.AccessByRole(ui.RoleTextField, label)
+	}
+	v.ClickAt(field.Bounds.Center())
+	v.Advance(100 * time.Millisecond)
+	v.Type("71")
+	if a, _ := v.AccessByRole(ui.RoleTextField, label); !a.Focused || a.Value != "71" {
+		t.Fatalf("cannot prepare the draft: %+v", a)
+	}
+	for _, width := range []float32{412, 941, 402} {
+		v.Resize(width, 640)
+		v.Advance(time.Second)
+		after, found := v.AccessByRole(ui.RoleTextField, label)
+		if !found || after.Value != "71" || !after.Focused || after.Offscreen || n.preferences["app.idle_destroy_seconds"] != "30" {
+			t.Fatalf("width %v, expected visible draft without saving: %+v", width, after)
+		}
+	}
+	v.Type("2")
+	if a, _ := v.AccessByRole(ui.RoleTextField, label); a.Value != "712" {
+		t.Fatalf("field lost caret: %+v", a)
+	}
+}
+
 func TestNativeLayoutSettingsAndRestore(t *testing.T) {
 	n := layoutWindow(t, "appearance")
 	v := ui.NewTester(n.windowContent(), 940, 700)

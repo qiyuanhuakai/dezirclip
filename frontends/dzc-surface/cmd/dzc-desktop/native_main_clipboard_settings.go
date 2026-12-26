@@ -305,9 +305,26 @@ func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallb
 		return strconv.Itoa(fallback)
 	})
 	busy := nativeSettingsValue(n, func() bool { return n.preferenceBusy(key) })
+	view := n.settingsUI
 	draft := ui.NewSignal(saved.Peek())
-	ui.Watch(saved.Get, func(value, _ string) { draft.Set(value) })
+	if view != nil && view.reflow != nil && view.reflow.key == key && view.reflow.number != nil {
+		draft = view.reflow.number
+	}
+	initial := true
+	ui.Watch(saved.Get, func(value, _ string) {
+		if !initial {
+			draft.Set(value)
+		}
+		initial = false
+	})
+	editor := &settingsEditor{key: key, section: "clipboard", number: draft}
+	if key == "app.idle_destroy_seconds" {
+		editor.section = "general"
+	}
 	commit := func(value string) {
+		if editor.retiring {
+			return
+		}
 		previous := saved.Peek()
 		limit, valid := nativeBoundedNumber(value, minimum, maximum)
 		if !valid || limit == previous || n.preferenceUnavailable(key) {
@@ -327,20 +344,24 @@ func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallb
 	n.settingsForm().Row(c, patterns.FormRowOptions{Detail: key == "app.idle_destroy_seconds"}).
 		Style(nativeSettingReveal).Children(func() {
 		n.settingsForm().InlineLabel(c, label, n.settingsHelpLabel(label), hint)
+		var input *ui.TextInputElement
 		if recipe := n.portableOnlyKit(); recipe != nil {
-			recipe.CommitField(c, draft, controls.FieldOptions{Label: label}, busy.Get, commit).
-				Style(s.Width(112), s.TextAlign(s.End))
-			return
-		}
-		if n.importedTheme == nil {
-			controls.CommitNumberField(c, draft, controls.NumberFieldOptions{
+			input = recipe.CommitField(c, draft, controls.FieldOptions{Label: label}, busy.Get, commit)
+			input.Style(s.TextAlign(s.End))
+		} else if n.importedTheme == nil {
+			input = controls.CommitNumberField(c, draft, controls.NumberFieldOptions{
 				Label: label, Appearance: nativerecipes.NumberField(n.themeBase(), n.mode),
 				InterfaceFont:  nativeInterfaceFont(n.preferences),
 				SurfaceOpacity: n.controlSurfaceOpacity,
-			}, busy.Get, commit).Style(s.Width(112))
-			return
+			}, busy.Get, commit)
+		} else {
+			input = controls.BindFieldCommit(c, n.mainInputs().NumberField(c, draft, label), draft, busy.Get, commit)
 		}
-		controls.BindFieldCommit(c, n.mainInputs().NumberField(c, draft, label), draft, busy.Get, commit).Style(s.Width(112))
+		input.Style(s.Width(112))
+		editor.node = input.Element
+		editor.selection = input.TextSelection
+		editor.selectText = func(start, end int) { input.SetTextSelection(start, end) }
+		view.bindEditor(c, editor)
 	})
 }
 

@@ -30,6 +30,8 @@ type nativeSettingsView struct {
 	section     *ui.Signal[string]
 	bindings    map[uint64]func()
 	nextBinding uint64
+	editors     map[string]*settingsEditor
+	reflow      *settingsReflow
 }
 
 func nativeSettingsValue[T comparable](n *nativeMain, read func() T) *ui.Signal[T] {
@@ -213,11 +215,14 @@ func (n *nativeMain) settingsView(c *ui.Context, surfaceOpacity *int) {
 		mode string
 		wide bool
 	}
+	var lastMode string
 	ui.DynamicOn(func() arrangement {
 		width := viewport.Get().Width
 		layout := n.activeLayout()
 		return arrangement{layout.At(width).SettingsMode(width, nativeSplitWidth), layout != nil && width >= float32(layout.Breakpoint)}
 	}, func(state arrangement) {
+		n.beforeSettingsReflow(c, view, lastMode, state.mode)
+		lastMode = state.mode
 		ordered := slices.Clone(panes)
 		if b := n.activeLayout().At(viewport.Peek().Width); b != nil && b.Settings != nil && len(b.Settings.Order) > 0 {
 			order := b.Settings.Order
