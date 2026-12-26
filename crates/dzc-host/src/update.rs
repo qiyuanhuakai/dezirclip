@@ -47,8 +47,8 @@ impl UpdateChannel {
 
     pub fn endpoint(self) -> &'static str {
         match self {
-            Self::Stable => "https://github.com/qiyuanhuakai/dezirclip/releases/download/updater-channels/stable.json",
-            Self::Preview => "https://github.com/qiyuanhuakai/dezirclip/releases/download/updater-channels/preview.json",
+            Self::Stable => "https://github.com/qiyuanhuakai/dezirclip/releases/download/updater-channels/native-stable.json",
+            Self::Preview => "https://github.com/qiyuanhuakai/dezirclip/releases/download/updater-channels/native-preview.json",
         }
     }
 
@@ -270,6 +270,8 @@ mod tests {
         assert_eq!(UpdateChannel::from_preference(None, &stable), UpdateChannel::Stable);
         assert_eq!(UpdateChannel::from_preference(None, &preview), UpdateChannel::Preview);
         assert_eq!(UpdateChannel::from_preference(Some("stable"), &preview), UpdateChannel::Stable);
+        assert_eq!(UpdateChannel::Stable.endpoint(), format!("{RELEASES_URL}/download/updater-channels/native-stable.json"));
+        assert_eq!(UpdateChannel::Preview.endpoint(), format!("{RELEASES_URL}/download/updater-channels/native-preview.json"));
         let previous = 1_800_000_000_000i64;
         let day = 24 * 60 * 60 * 1_000;
         let stored = previous.to_string();
