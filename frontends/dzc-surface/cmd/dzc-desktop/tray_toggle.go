@@ -13,6 +13,29 @@ func recoveredActivation(command string) string {
 	return "show"
 }
 
+// Only the two keyboard destinations need foreground on first presentation.
+// The instance id is still verified by the child against the Host handshake.
+func mainLaunchArguments(instance, command string) []string {
+	args := []string{"--main-window", instance}
+	if command == "search" || command == "settings" {
+		args = append(args, "--"+command)
+	}
+	return args
+}
+
+func mainLaunchCommand(args []string) (string, bool) {
+	if len(args) < 2 || args[0] != "--main-window" || args[1] == "" {
+		return "", false
+	}
+	if len(args) == 2 {
+		return "", true
+	}
+	if command := desktopActivation(args[2:]); command == "search" || command == "settings" {
+		return command, true
+	}
+	return "", false
+}
+
 // UI-thread owned. A second tray click cancels a show awaiting Host recovery.
 type trayToggleState struct {
 	sequence uint64

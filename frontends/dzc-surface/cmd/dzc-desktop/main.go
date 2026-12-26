@@ -169,7 +169,7 @@ func runSupervised() error {
 	if len(os.Args) == 2 && os.Args[1] == "--build-info" {
 		return json.NewEncoder(os.Stdout).Encode(buildinfo.DesktopReport())
 	}
-	mainWindow := len(os.Args) == 3 && os.Args[1] == "--main-window"
+	destination, mainWindow := mainLaunchCommand(os.Args[1:])
 	minimized := len(os.Args) == 2 && os.Args[1] == "--minimized"
 	activation := desktopActivation(os.Args[1:])
 	if !platform.NativeWayland() {
@@ -212,11 +212,11 @@ func runSupervised() error {
 		return client.ErrProtocol
 	}
 	desktopTiming("child authentication", bootStarted)
-	return runMainWindow(ctx, actions, bootStarted, nil)
+	return runMainWindow(ctx, actions, bootStarted, destination, nil)
 }
 
 // Bundled systems keep the menu and the window in the authenticated launcher.
-func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time.Time, attach func(*nativeMain) bool) error {
+func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time.Time, destination string, attach func(*nativeMain) bool) error {
 	diagnostics := newDesktopDiagnostics(actions, "main")
 	diagnostics.record("start", 0, nil)
 	defer diagnostics.record("run-returned", 0, nil)
@@ -440,7 +440,16 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 		diagnostics.record("native-content-ready", 0, nil)
 		desktopTiming("child native window creation", windowStarted)
 		if attach == nil || attach(native) {
-			shell.requestShow(win, platform.NativeWayland(), false, false)
+			// A cold search must not race a passive history presentation.
+			// Initialize the session once, then request its keyboard control.
+			shell.requestShow(win, platform.NativeWayland(), false, destination != "")
+			if destination == "settings" {
+				native.openSettings()
+				native.syncNativeView()
+			} else if destination == "search" {
+				native.requestSearchFocus()
+				native.syncNativeView()
+			}
 		}
 		physicalSize := func() desktopruntime.WindowSize {
 			width, height := win.ContentSize()

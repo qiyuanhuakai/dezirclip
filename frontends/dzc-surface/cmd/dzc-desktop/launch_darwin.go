@@ -83,7 +83,7 @@ func run() error {
 	var verificationErr error
 	var desktop *darwinDesktop
 	quitting := false
-	err = runMainWindow(ctx, owner, started, func(n *nativeMain) bool {
+	err = runMainWindow(ctx, owner, started, "", func(n *nativeMain) bool {
 		w, shell := n.window, n.shell
 		n.resetMacPasteAccess = resetMacPasteAccess
 		shell.sharePicker = showDarwinSharePicker

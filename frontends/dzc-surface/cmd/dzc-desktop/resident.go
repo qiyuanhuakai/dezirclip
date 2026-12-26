@@ -457,7 +457,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				}
 				return
 			}
-			child := exec.Command(executable, "--main-window", owner.Hello().State.ServiceInstanceId)
+			child := exec.Command(executable, mainLaunchArguments(owner.Hello().State.ServiceInstanceId, command)...)
 			child.Stderr = os.Stderr
 			input, err := child.StdinPipe()
 			if err != nil {
@@ -491,7 +491,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			if err := grantMainFocus(mainPID); err != nil {
 				log.Printf("New main activation permission unavailable: %v", err)
 			}
-			if command == "settings" || command == "search" || command == "tray-show" {
+			if command == "tray-show" {
 				if _, err := io.WriteString(input, command+"\n"); err != nil {
 					log.Printf("Main window unavailable: %v", err)
 					reopen = command
@@ -939,8 +939,8 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 						return
 					}
 					if changed {
-						log.Print("Desktop Host changed; replacing native sessions")
 						relaunchCommand = recoveredActivation(activationCommand)
+						log.Printf("Desktop Host changed, restoring %s", relaunchCommand)
 						relaunch = true
 						mygo.App.Quit()
 						return

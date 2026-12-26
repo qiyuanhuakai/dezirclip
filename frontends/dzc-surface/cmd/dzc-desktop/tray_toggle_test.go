@@ -15,6 +15,25 @@ func TestHostReplacementPreservesCancelledAndSupersedingActivation(t *testing.T)
 	}
 }
 
+func TestColdMainLaunchUsesOnlyTheRequestedKeyboardDestination(t *testing.T) {
+	for _, command := range []string{"search", "settings", "show", "toggle", "tray-show", "tray-show:3", ""} {
+		args := mainLaunchArguments("current", command)
+		intent, ok := mainLaunchCommand(args)
+		want := ""
+		if command == "settings" || command == "search" {
+			want = command
+		}
+		if !ok || args[1] != "current" || intent != want {
+			t.Fatalf("launch %q as %q via %q", command, intent, args)
+		}
+	}
+	for _, invalid := range [][]string{nil, {"--main-window", ""}, {"--search"}, {"--main-window", "current", "--paste-next"}, {"--main-window", "current", "--search", "--settings"}} {
+		if _, ok := mainLaunchCommand(invalid); ok {
+			t.Fatalf("unexpected launch: %q", invalid)
+		}
+	}
+}
+
 func TestTrayToggleCancelsDelayedShowAndPreservesNewerIntent(t *testing.T) {
 	var state trayToggleState
 	first, hide := state.toggle(false)

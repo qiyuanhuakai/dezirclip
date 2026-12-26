@@ -97,11 +97,16 @@ func (n *nativeMain) drawWindow() {
 			frame := n.windowFrame()
 			n.materialInfo = frame.Observe(c, n.window, n.mode, "history", func() bool { return presentation.surface.Get().bitmap != nil })
 			glass := n.window != nil && windowappearance.SystemGlass(frame.Kind)
+			// PlatformInfo already reports Windows 11. Only apply the reduced
+			// tint over brushes actually installed for this frame.
+			brush := frame.WindowsBackdrop()
+			systemTint := n.windows11 && (brush == "mica" || brush == "acrylic" ||
+				brush == windowappearance.Blur && n.window != nil && windowappearance.Active(n.window, frame.Kind))
 			waylandTint := platform.NativeWayland() &&
 				(appearance.base == "mica" || appearance.base == "acrylic")
 			hasMaterial := glass || preset.SurfaceTint() != ""
 			if active := n.importedTheme; active != nil && active.skin != nil {
-				window, _ := active.skin.Window(n.mode, windowappearance.Active(n.window, frame.Kind))
+				window, _ := active.skin.Window(n.mode, n.window != nil && windowappearance.Active(n.window, frame.Kind))
 				radius = window.Radius
 				border = style.Color{R: window.Border[0], G: window.Border[1], B: window.Border[2], A: window.Border[3]}
 				hasMaterial = active.skin.Material() != "opaque"
@@ -130,7 +135,7 @@ func (n *nativeMain) drawWindow() {
 				if glass && state.bitmap == nil {
 					return style.Transparent
 				}
-				if n.windows11 && state.bitmap == nil && windowappearance.Available(frame.Kind) {
+				if systemTint && state.bitmap == nil {
 					return preset.SystemBackdropBackground(state.opacity)
 				}
 				if waylandTint && state.bitmap == nil {
