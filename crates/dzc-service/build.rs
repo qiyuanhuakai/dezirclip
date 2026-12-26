@@ -1,5 +1,5 @@
 fn main() {
-    let icon = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/icons/icon.ico");
+    let icon = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/icons/icon.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         tauri_winres::WindowsResource::new()

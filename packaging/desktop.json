@@ -1,0 +1,25 @@
+{
+  "productName": "DezirClip",
+  "identifier": "io.github.qiyuanhuakai.dezirclip",
+  "version": "0.4.0-rc.1",
+  "bundle": {
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVGMTkzNzRFREU0MUIyN0EKUldSNnNrSGVUamNaWDhYd3FiTDNld1l6U0dvaUY5TTZnS09JK21JRWlMVTBzWmhRSkoxR1VVY20K",
+      "requireSignedVersion": true,
+      "endpoints": [
+        "https://github.com/qiyuanhuakai/dezirclip/releases/download/updater-channels/native-stable.json",
+        "https://github.com/qiyuanhuakai/dezirclip/releases/download/updater-channels/native-preview.json"
+      ]
+    }
+  }
+}

@@ -14,7 +14,7 @@ esac
 target="$arch-apple-darwin"
 build_app() {
   mkdir -p "$app/Contents/"{MacOS,Helpers,Resources}
-  cp src-tauri/icons/icon.icns "$app/Contents/Resources/DezirClip.icns"
+  cp packaging/icons/icon.icns "$app/Contents/Resources/DezirClip.icns"
   node scripts/build-surface.mjs --desktop --target "$target"
   cargo build --locked --release -p dzc-host --features darwin-helper --bin dzc-darwin-host --target "$target"
   cp "artifacts/dzc-desktop/$target/dzc-desktop" "$app/Contents/MacOS/DezirClip"

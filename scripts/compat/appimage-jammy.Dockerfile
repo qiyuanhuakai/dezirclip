@@ -16,7 +16,7 @@ RUN printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' \
 FROM jammy AS smoke
 RUN apt-get update -qq && apt-get install -y --no-install-recommends \
     binutils file dbus-x11 xvfb xauth openbox xdotool x11-utils fonts-dejavu-core \
-    libgtk-3-0 libgtk-4-1 libgl1 libegl1 libgles2 libgl1-mesa-dri libxtst6 \
+    libgtk-4-1 libgl1 libegl1 libgles2 libgl1-mesa-dri libxtst6 \
     libxi6 libxrandr2 libasound2 libnss3 libxkbcommon-x11-0 at-spi2-core \
     && rm -rf /var/lib/apt/lists/*
 COPY compat/test-appimages.sh /test-appimages.sh
@@ -29,7 +29,7 @@ RUN echo "Ubuntu package refresh: $REFRESH" && apt-get update -qq \
     && apt-get install -y --no-install-recommends \
     build-essential ca-certificates curl file git clang libclang-dev libssl-dev \
     pkg-config python3 python3-setuptools python3-packaging ninja-build gettext \
-    libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libgtk-layer-shell0 \
+    libxkbcommon-dev libepoxy-dev libxkbcommon-x11-dev \
     librsvg2-dev patchelf libpipewire-0.3-dev libgbm-dev libx11-dev libxi-dev \
     libxrandr-dev libxtst-dev libdbus-1-dev xdg-utils squashfs-tools desktop-file-utils \
     libgtk-4-dev libexpat1-dev libffi-dev libxml2-dev libpcre2-dev libmount-dev \

@@ -11,7 +11,7 @@ if ((!check && !rawVersion) || args.length > (check ? 2 : 1)) {
 
 // Resolve every target up front: a release tag must not half-rewrite the tree,
 // and a target that no longer exists is a hard error rather than a raw ENOENT.
-const jsonTargets = ["package.json", "src-tauri/tauri.conf.json"];
+const jsonTargets = ["package.json", "packaging/desktop.json"];
 const tomlTargets = ["Cargo.toml"];
 const lockTarget = "Cargo.lock";
 

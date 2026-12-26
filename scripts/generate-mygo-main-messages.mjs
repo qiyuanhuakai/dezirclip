@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { en } from "../src/locales/en.ts";
-import { zh } from "../src/locales/zh.ts";
-import { tw } from "../src/locales/tw.ts";
+import { en } from "../design/locales/en.ts";
+import { zh } from "../design/locales/zh.ts";
+import { tw } from "../design/locales/tw.ts";
 
 const desktop = new URL("../frontends/dzc-surface/cmd/dzc-desktop/", import.meta.url);
 const native = new URL("../frontends/dzc-surface/internal/desktop/native/", import.meta.url);

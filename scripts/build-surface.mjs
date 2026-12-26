@@ -43,7 +43,7 @@ function publishBinary(temporary, executable) {
 export function buildSurface(args = process.argv.slice(2), env = process.env) {
   const run = (command, argv, options = {}) => execFileSync(command, argv, { cwd: root, encoding: 'utf8', ...options });
   const host = run('rustc', ['--print', 'host-tuple']).trim();
-  let target = env.TAURI_ENV_TARGET_TRIPLE || host;
+  let target = env.DZC_TARGET || host;
   let destination;
   let component = 'surface';
   for (let index = 0; index < args.length; index++) {
@@ -77,8 +77,8 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
     || /replace\s+(?:\([^)]*)?github\.com\/egoist\/mygo/m.test(module)) throw new Error('Surface dependency pin differs');
   const fingerprint = () => {
     const paths = run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
-      'frontends/dzc-surface', 'clients/go', 'design', 'package.json', 'Cargo.toml', 'Cargo.lock', 'src-tauri/tauri.conf.json',
-      ...(component === 'mygo-desktop' ? ['src/locales', 'src-tauri/icons/icon.ico', 'scripts/build-windows-icon.py',
+      'frontends/dzc-surface', 'clients/go', 'design', 'package.json', 'Cargo.toml', 'Cargo.lock', 'packaging/desktop.json',
+      ...(component === 'mygo-desktop' ? ['design/locales', 'packaging/icons/icon.ico', 'scripts/build-windows-icon.py',
         'scripts/generate-mygo-main-messages.mjs', 'protocol/settings.catalog.json', 'assets/catalogs', 'scripts/emoji-catalog/sync-embed.mjs'] : []),
       'scripts/set-release-version.mjs', 'scripts/release-semver.mjs', 'scripts/build-surface.mjs', 'scripts/mygo-surface-patch.mjs', 'scripts/generate-surface-tokens.mjs'])
       .split('\0').filter(Boolean).sort();
@@ -94,7 +94,7 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
   const patch = prepareMyGoPatch({ run, go, moduleRoot, outputRoot: outDir, env: goEnv });
   const values = { Version: version, SourceRevision: revision, SourceState: sourceState, BuildID: expected.build_id, Target: target, ToolkitPatch: MYGO_PATCH_ID };
   const releaseUpdater = component === 'mygo-desktop'
-    ? [`-X main.nativeUpdaterPublicKey=${JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8')).plugins.updater.pubkey}`]
+    ? [`-X main.nativeUpdaterPublicKey=${JSON.parse(readFileSync(join(root, 'packaging/desktop.json'), 'utf8')).plugins.updater.pubkey}`]
     : [];
   // linuxdeploy cannot grow the dynamic section of some AArch64 Go binaries
   // (patchelf: virtual address space underrun). Emit its final RUNPATH when
@@ -108,7 +108,7 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
     if (component !== 'mygo-desktop' || targets[target].GOOS !== 'windows') return run(go, goArgs, { cwd: moduleRoot, env: goEnv, stdio: 'inherit' });
     const resource = join(moduleRoot, 'cmd', binaryName, `dzc_icon_windows_${targets[target].GOARCH}.syso`);
     run(env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), [join(root, 'scripts/build-windows-icon.py'),
-      '--icon', join(root, 'src-tauri/icons/icon.ico'), '--output', resource, '--arch', targets[target].GOARCH]);
+      '--icon', join(root, 'packaging/icons/icon.ico'), '--output', resource, '--arch', targets[target].GOARCH]);
     try { return run(go, goArgs, { cwd: moduleRoot, env: goEnv, stdio: 'inherit' }); }
     finally { rmSync(resource); }
   };

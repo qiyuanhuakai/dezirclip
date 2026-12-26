@@ -9,9 +9,9 @@ import test from 'node:test';
 const script = fileURLToPath(new URL('../set-release-version.mjs', import.meta.url));
 const oldVersion = '0.2.0-alpha.2';
 const newVersion = '0.2.0-alpha.3';
-const members = ['crates/dzc-core', 'crates/dzc-protocol', 'src-tauri'];
-const names = ['dzc-core', 'dzc-protocol', 'dezirclip'];
-const targets = ['package.json', 'src-tauri/tauri.conf.json', 'Cargo.toml', 'Cargo.lock'];
+const members = ['crates/dzc-core', 'crates/dzc-protocol', 'crates/dzc-cli'];
+const names = ['dzc-core', 'dzc-protocol', 'dzc-cli'];
+const targets = ['package.json', 'packaging/desktop.json', 'Cargo.toml', 'Cargo.lock'];
 const files = [...targets, ...members.map(member => member + '/Cargo.toml')];
 const registryBlock = `[[package]]
 name = "dzc-core"
@@ -40,7 +40,7 @@ function fixture(t, version = oldVersion) {
     utimesSync(path, new Date('2000-01-01T00:00:00Z'), new Date('2000-01-01T00:00:00Z'));
   };
   write('package.json', `{ "private": true, "name": "release-fixture", "version": "${version}" }\n\n`);
-  write('src-tauri/tauri.conf.json', `{\n\t"productName": "DezirClip",\n\t"version": "${version}"\n}\n`);
+  write('packaging/desktop.json', `{\n\t"productName": "DezirClip",\n\t"version": "${version}"\n}\n`);
   write('Cargo.toml', `[workspace]
 members = ["${members.join('", "')}"]
 resolver = "2"
@@ -96,7 +96,7 @@ test('one version command synchronizes all four targets and three local packages
   const before = snapshot(directory);
   const result = run(directory, ['v' + newVersion]);
   assert.equal(result.status, 0, result.stderr);
-  for (const name of ['package.json', 'src-tauri/tauri.conf.json']) {
+  for (const name of ['package.json', 'packaging/desktop.json']) {
     assert.equal(JSON.parse(readFileSync(join(directory, name), 'utf8')).version, newVersion);
   }
   const workspace = readFileSync(join(directory, 'Cargo.toml'), 'utf8');
@@ -132,7 +132,7 @@ test('check rejects each independently mismatched target without repairing it', 
 
 test('invalid Tauri JSON cannot leave an already-parsed package partially upgraded', t => {
   const { directory, write } = fixture(t);
-  write('src-tauri/tauri.conf.json', '{"version":');
+  write('packaging/desktop.json', '{"version":');
   unchangedFailure(directory, [newVersion], /SyntaxError|JSON/);
 });
 

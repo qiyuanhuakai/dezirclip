@@ -1632,7 +1632,7 @@ test('isolated CLI sources cover the files embedded by Rust crates, including te
   const inputs = readFileSync(join(root, manifest), 'utf8').trimEnd().split('\n');
   const tracked = new Set(execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0'));
   const staged = name => inputs.some(entry => name === entry || name.startsWith(entry + '/'));
-  const required = new Set([manifest, 'Cargo.toml', 'Cargo.lock', 'src-tauri/Cargo.toml']);
+  const required = new Set([manifest, 'Cargo.toml', 'Cargo.lock', 'packaging/icons/icon.ico']);
   for (const name of tracked) {
     if (!name.startsWith('crates/') || !name.endsWith('.rs')) continue;
     const source = readFileSync(join(root, name), 'utf8');

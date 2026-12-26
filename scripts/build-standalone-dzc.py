@@ -57,8 +57,7 @@ if [ -d /registry-seed ] && [ ! -d /cargo/registry/index ]; then
     mkdir -p /cargo/registry
     cp -a /registry-seed/. /cargo/registry/
 fi
-tar -C /source --exclude=target --exclude='crates/*/target' --exclude=src-tauri/target --exclude=src-tauri/binaries --exclude=src-tauri/gen \
-    --exclude=src-tauri/.env --exclude='src-tauri/.env.*' -cf - \
+tar -C /source --exclude=target --exclude='crates/*/target' -cf - \
     --verbatim-files-from --files-from=/source/crates/dzc-protocol/standalone-inputs.txt \
     | tar -C /work/project -xf -
 cd /work/project

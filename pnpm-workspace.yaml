@@ -1,3 +1,1 @@
-allowBuilds:
-  "@deziro/ui-react@0.4.1": true
-  esbuild: true
+allowBuilds: {}

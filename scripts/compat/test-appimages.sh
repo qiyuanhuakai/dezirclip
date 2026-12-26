@@ -7,8 +7,7 @@ if [[ ${1:-} == session ]]; then
     image=$2
     export GDK_BACKEND=x11 APPIMAGE_EXTRACT_AND_RUN=1
     openbox --sm-disable >openbox.log 2>&1 &
-    gtk=3
-    if [[ $image == *-MyGo_* ]]; then gtk=4; fi
+    gtk=4
     # A fresh, ordinary launch must present the main window without input.
     # A working shortcut can otherwise mask a desktop that starts hidden.
     deadline=$((SECONDS + 30))
@@ -35,7 +34,7 @@ fi
 cd /tmp
 [[ $(getconf GNU_LIBC_VERSION) == 'glibc 2.35' ]]
 dpkg-query -W libgtk-4-1 libglib2.0-0
-for variant in DezirClip DezirClip-MyGo; do
+for variant in DezirClip-MyGo; do
     files=( /packages/"${variant}_"*.AppImage )
     [[ ${#files[@]} == 1 ]]
     work=$(mktemp -d)
@@ -44,7 +43,10 @@ for variant in DezirClip DezirClip-MyGo; do
         image="$PWD/$(basename "${files[0]}")"
         install -m755 "${files[0]}" "$image"
         echo "Checking $(sha256sum "$image")"
+        test -s "${files[0]}.zsync"
+        "$image" --appimage-updateinfo | grep -F DezirClip-MyGo
         "$image" --appimage-extract >/dev/null
+        if find squashfs-root -iname "libwebkit*" -o -iname "libgtk-3*.so*" | grep .; then exit 1; fi
         if [[ $variant == DezirClip-MyGo ]]; then
             readelf -Wd squashfs-root/usr/lib/DezirClip-MyGo/dzc-desktop |
                 grep -F '(RUNPATH)' | grep -F '[$ORIGIN/..:$ORIGIN]'

@@ -1,65 +1,19 @@
 {
   "name": "dezirclip",
+  "version": "0.4.0-rc.1",
   "private": true,
-  "version": "0.3.3",
-  "packageManager": "pnpm@11.0.9",
   "type": "module",
+  "packageManager": "pnpm@11.0.9",
   "scripts": {
-    "dev": "vite",
-    "deps:deziro-react": "node scripts/update-deziro-react.mjs",
-    "test:unit": "vitest run",
-    "test:unit:watch": "vitest",
-    "build": "tsc && vite build",
-    "build:mygo:web": "tsc && vite build --mode mygo",
-    "i18n:check": "node scripts/i18n-check.mjs",
-    "preview": "vite preview",
-    "tauri:prepare-sidecars": "node scripts/prepare-tauri-sidecars.mjs",
     "release:set-version": "node scripts/set-release-version.mjs",
     "surface:tokens": "node scripts/generate-surface-tokens.mjs",
-    "theme:preview": "node scripts/preview-native-theme.mjs",
     "surface:build": "node scripts/build-surface.mjs",
     "desktop:mygo:build": "node scripts/build-surface.mjs --desktop",
-    "flatpak:prepare": "node scripts/prepare-flatpak-root.mjs",
-    "flatpak:build": "flatpak-builder --user --force-clean --repo=flatpak/repo flatpak/build flatpak/io.github.qiyuanhuakai.dezirclip.yml",
-    "flatpak:bundle": "flatpak build-bundle flatpak/repo DezirClip.flatpak io.github.qiyuanhuakai.dezirclip",
-    "tauri": "tauri",
-    "tauri:dev": "tauri dev --config src-tauri/tauri.sidecars.json",
-    "tauri:dev:safe": "DEZIRCLIP_DISABLE_LINUX_SERVICES=window_tracker,edge_docking,mouse_hotkey pnpm run tauri:dev",
-    "tauri:build": "tauri build --config src-tauri/tauri.sidecars.json",
-    "tauri:bundle:rpm": "node scripts/bundle-rpm.mjs",
-    "build:portable": "tauri build --no-bundle --features portable && pnpm run tauri:prepare-sidecars --portable --release --phase portable && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1"
-  },
-  "dependencies": {
-    "@deziro/ui-react": "https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.8.4/deziro-ui-react-0.8.4.tgz",
-    "@tauri-apps/api": "^2.12.4",
-    "@tauri-apps/plugin-dialog": "^2.7.1",
-    "@tauri-apps/plugin-opener": "^2",
-    "css-tree": "^3.2.1",
-    "framer-motion": "^12.25.0",
-    "fuse.js": "^7.4.2",
-    "lucide-react": "^0.562.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "react-select": "^5.10.2",
-    "react-virtuoso": "^4.18.1"
+    "build": "node scripts/build-native.mjs",
+    "theme:preview": "node scripts/preview-native-theme.mjs",
+    "i18n:check": "node scripts/generate-mygo-main-messages.mjs --check"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.12.3",
-    "@testing-library/jest-dom": "^6.9.1",
-    "@testing-library/react": "^16.3.2",
-    "@types/css-tree": "^3.2.0",
-    "@types/react": "^19.1.8",
-    "@types/react-dom": "^19.1.6",
-    "@types/react-select": "^5.0.0",
-    "@vitejs/plugin-react": "^4.6.0",
-    "jsdom": "^29.1.1",
-    "playwright": "^1.40.0",
-    "typescript": "~5.8.3",
-    "vite": "^7.0.4",
-    "vitest": "^4.1.9"
-  },
-  "overrides": {
-    "react": "$react",
-    "react-dom": "$react-dom"
+    "@tauri-apps/cli": "2.12.3"
   }
 }

@@ -40,7 +40,7 @@ fn main() {
     assert!(
         matches!(round_trip(ClipboardPayload::Html {html:markup.clone(),text:label.into()}),CaptureData::RichText{html,text} if html==markup && text==label)
     );
-    let png = include_bytes!("../../../src-tauri/icons/tray-icon.png");
+    let png = include_bytes!("../../../packaging/icons/tray-icon.png");
     assert!(
         matches!(round_trip(ClipboardPayload::Image{bytes: png.to_vec(),mime:"image/png".into()}),CaptureData::EncodedImage {bytes,mime} if bytes==png.as_slice() && mime=="image/png")
     );

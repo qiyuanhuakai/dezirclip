@@ -81,8 +81,8 @@ def linux_bundle(work, stage_dir, out, version, pnpm, target):
         'exec "$desktop_dir/dzc-desktop" "$@"\n',
         encoding='utf-8')
     launcher.chmod(0o755)
-    source_config = json.loads((ROOT / 'src-tauri/tauri.conf.json').read_text(encoding='utf-8'))
-    icon_paths = [str(ROOT / 'src-tauri' / filename) for filename in source_config['bundle']['icon']
+    source_config = json.loads((ROOT / 'packaging/desktop.json').read_text(encoding='utf-8'))
+    icon_paths = [str(ROOT / 'packaging' / filename) for filename in source_config['bundle']['icon']
                   if filename.endswith('.png')]
     layer_shell_dir = os.environ.get('DZC_MYGO_GTK4_LAYER_SHELL')
     if not layer_shell_dir:

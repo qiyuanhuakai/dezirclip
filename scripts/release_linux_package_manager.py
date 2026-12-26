@@ -203,7 +203,7 @@ def run_container(manager, fixture, results, namespaces):
         (ROOT / 'scripts', '/source/scripts', ',readonly'),
         (ROOT / 'Cargo.toml', '/source/Cargo.toml', ',readonly'),
         (ROOT / 'package.json', '/source/package.json', ',readonly'),
-        (ROOT / 'src-tauri/tauri.conf.json', '/source/src-tauri/tauri.conf.json', ',readonly'),
+        (ROOT / 'packaging/desktop.json', '/source/packaging/desktop.json', ',readonly'),
     ):
         command.extend(['--mount', f'type=bind,src={local},dst={destination}{access}'])
     run([*command, image_id, 'python3', '/source/scripts/release_linux_package_manager.py',

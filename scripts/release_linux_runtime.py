@@ -266,7 +266,7 @@ def sandbox(fixture, result_dir, driver, bsdtar, index):
                  '--ro-bind', ROOT / 'scripts', '/source/scripts',
                  '--ro-bind', ROOT / 'Cargo.toml', '/source/Cargo.toml',
                  '--ro-bind', ROOT / 'package.json', '/source/package.json',
-                 '--ro-bind', ROOT / 'src-tauri/tauri.conf.json', '/source/src-tauri/tauri.conf.json',
+                 '--ro-bind', ROOT / 'packaging/desktop.json', '/source/packaging/desktop.json',
                  '--ro-bind', fixture, '/inputs', '--bind', result_dir, '/results',
                  '--ro-bind', driver, '/tools/WebKitWebDriver',
                  '--ro-bind', bsdtar, '/tools/bsdtar', '--chdir', '/tmp']

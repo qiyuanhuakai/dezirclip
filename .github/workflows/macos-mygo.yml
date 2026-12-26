@@ -108,7 +108,7 @@ jobs:
           export DZC_TEST_MAC_DMG="${image[0]}"
           export DZC_TEST_MAC_VERSION="$(node -p 'require("./package.json").version')"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            export DZC_TEST_MAC_PUBLIC_KEY="$(node -p 'require("./src-tauri/tauri.conf.json").plugins.updater.pubkey')"
+            export DZC_TEST_MAC_PUBLIC_KEY="$(node -p 'require("./packaging/desktop.json").plugins.updater.pubkey')"
           else
             export DZC_TEST_MAC_PUBLIC_KEY="$(cat "$RUNNER_TEMP/test-signing-key.pub")"
           fi

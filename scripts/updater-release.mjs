@@ -88,8 +88,7 @@ export function preflight(config, pkg) {
   readPublicKey(config.plugins?.updater?.pubkey);
   if (config.bundle?.createUpdaterArtifacts !== true
       || config.plugins.updater.requireSignedVersion !== true
-      || config.plugins.updater.windows?.installMode !== 'passive'
-      || JSON.stringify(config.plugins.updater.endpoints) !== JSON.stringify([channelUrl('stable')])
+      || JSON.stringify(config.plugins.updater.endpoints) !== JSON.stringify(['native-stable', 'native-preview'].map(channelUrl))
       || pkg.devDependencies['@tauri-apps/cli'] !== '2.12.3') {
     throw new Error('Updater signing and fixed endpoint configuration is incomplete');
   }
@@ -2088,7 +2087,7 @@ export function readSealReadbacks(directory, releaseId) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const config = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));
+  const config = JSON.parse(readFileSync('packaging/desktop.json', 'utf8'));
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
   preflight(config, pkg);
   const [mode, version, acceptancePath, runAttempt, upgradePath, ...remaining] = process.argv.slice(2);
