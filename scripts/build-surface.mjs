@@ -96,8 +96,13 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
   const releaseUpdater = component === 'mygo-desktop'
     ? [`-X main.nativeUpdaterPublicKey=${JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8')).plugins.updater.pubkey}`]
     : [];
+  // linuxdeploy cannot grow the dynamic section of some AArch64 Go binaries
+  // (patchelf: virtual address space underrun). Emit its final RUNPATH when
+  // linking so dlopen finds the private GTK stack on both architectures.
+  const appImagePaths = component === 'mygo-desktop' && targets[target].GOOS === 'linux' && env.DZC_APPIMAGE_BUILDER
+    ? ['-r=$ORIGIN/..:$ORIGIN'] : [];
   const ldflags = ['-s', '-w', ...(targets[target].GOOS === 'windows' ? ['-H=windowsgui'] : []),
-    ...releaseUpdater, ...Object.entries(values).flatMap(([name, value]) => ['-X', `${identityPackage}.${name}=${value}`])].join(' ');
+    ...appImagePaths, ...releaseUpdater, ...Object.entries(values).flatMap(([name, value]) => ['-X', `${identityPackage}.${name}=${value}`])].join(' ');
   const goArgs = ['build', '-mod=readonly', `-modfile=${patch.modfile}`, '-trimpath', '-buildvcs=false', '-ldflags', ldflags, '-o', temporary, './cmd/' + binaryName];
   const compile = () => {
     if (component !== 'mygo-desktop' || targets[target].GOOS !== 'windows') return run(go, goArgs, { cwd: moduleRoot, env: goEnv, stdio: 'inherit' });

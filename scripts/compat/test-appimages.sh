@@ -49,6 +49,10 @@ for variant in DezirClip DezirClip-MyGo; do
         install -m755 "${files[0]}" "$image"
         echo "Checking $(sha256sum "$image")"
         "$image" --appimage-extract >/dev/null
+        if [[ $variant == DezirClip-MyGo ]]; then
+            readelf -Wd squashfs-root/usr/lib/DezirClip-MyGo/dzc-desktop |
+                grep -F '(RUNPATH)' | grep -F '[$ORIGIN/..:$ORIGIN]'
+        fi
         find squashfs-root -type f -exec file -N -F '|' {} + >types
         mapfile -t elf < <(sed -n '/| ELF /s/|.*//p' types)
         (( ${#elf[@]} > 0 ))
