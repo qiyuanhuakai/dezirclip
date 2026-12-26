@@ -1653,7 +1653,7 @@ Gtk.main()
                 return subprocess.run(["/fixture/dzc", "clipboard", "read", "--mime", mime],
                                       env=env, capture_output=True, timeout=5).stdout
 
-            drag_enter = re.compile(r"wl_data_device[@#]\d+\.enter\(")
+            drag_enter = re.compile(r"wl_data_device[@#]\d+\.enter\([^\n]*?(wl_data_offer[@#]\d+)\)")
             drag_copy = re.compile(r"wl_data_offer[@#]\d+\.set_actions\(\d+, 1\)")
             drag_motion = re.compile(r"wl_data_device[@#]\d+\.motion\(")
             # WebKit's native adapter prefetches the URI. MyGo requests it on drop.
@@ -1704,8 +1704,15 @@ Gtk.main()
                             entered = drag_enter.search(events)
                             if entered and drag_copy.search(events, entered.end()):
                                 if not prefetch_uri:
-                                    return True
-                                if source_count("file URI delivered") > delivered:
+                                    # set_actions is only our request. Wait for the compositor's
+                                    # copy action on this very offer. Otherwise a fast synthetic
+                                    # release cancels the drag (leave without drop).
+                                    offer = re.escape(entered.group(1))
+                                    tail = events[entered.end():]
+                                    if (re.search(offer + r'\.accept\(\d+, "text/uri-list"\)', tail)
+                                            and re.search(offer + r"\.action\(1\)", tail)):
+                                        return True
+                                elif source_count("file URI delivered") > delivered:
                                     # Wait for one more target motion after GTK supplies the URI.
                                     delivered_offset = trace.stat().st_size
                         offset = 1 - offset
