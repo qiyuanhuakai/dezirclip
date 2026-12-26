@@ -87,9 +87,17 @@ async fn connected(command: ThemeCommand) -> Result<(), String> {
             let source_id = inspection["theme"]["id"]
                 .as_str()
                 .ok_or("missing inspected theme ID")?;
-            let index:Value=client.call(Method::DesktopThemesList,json!({
-                "service_instance_id":params["service_instance_id"],"expected_epoch":params["expected_epoch"]
-            }),"ThemeIndex").await.map_err(request_error)?;
+            let index: Value = client
+                .call(
+                    Method::DesktopThemesList,
+                    json!({
+                        "service_instance_id": params["service_instance_id"],
+                        "expected_epoch": params["expected_epoch"]
+                    }),
+                    "ThemeIndex",
+                )
+                .await
+                .map_err(request_error)?;
             let ids = index["ids"].as_array().ok_or("invalid theme index")?;
             if ids.iter().any(|v| v.as_str() == Some(source_id)) {
                 return Err(format!("A theme with ID '{source_id}' already exists. Change the ID in your project and repack."));
@@ -124,16 +132,17 @@ async fn connected(command: ThemeCommand) -> Result<(), String> {
                 .as_object_mut()
                 .ok_or("invalid theme response")?
                 .remove("original_sha256");
+            let mut theme: ThemePackage =
+                serde_json::from_value(saved).map_err(|e| e.to_string())?;
+            theme.validate()?;
             if let Some(target) = target {
-                let mut theme: ThemePackage =
-                    serde_json::from_value(saved).map_err(|e| e.to_string())?;
-                theme.validate()?;
                 return compile(theme, target, new_id, &output);
             }
+            super::announce_reader(&theme);
             if original.is_none() {
                 eprintln!("The pre-upgrade library has no original for this theme. Exporting its normalized contents.")
             }
-            if let Some(ext) = saved.pointer("/bundle/format").and_then(Value::as_str) {
+            if let Some(ext) = theme.bundle.as_ref().map(|bundle| bundle.format.as_str()) {
                 if output.extension().and_then(|s| s.to_str()) != Some(ext) {
                     return Err(format!("Use .{ext} to preserve the installed package."));
                 }

@@ -14,7 +14,7 @@ pub fn init(template: &str, output: &Path, directory: bool) -> Result<(), String
         _ => native_builtin_bytes(template)
             .ok_or_else(|| format!("unknown native theme template: {template}"))?,
     };
-    ThemePackage::single(bytes)?;
+    super::announce_reader(&ThemePackage::single(bytes)?);
     if !directory {
         return save(output, bytes);
     }
@@ -187,5 +187,6 @@ pub fn pack(source: &Path, output: &Path, strip_layout: bool) -> Result<(), Stri
     if strip_layout {
         eprintln!("The portable package excludes the DezirClip application layout. Source files are unchanged.")
     }
+    eprintln!("Reading this archive in DezirClip requires 0.4.0-rc.1 or later.");
     save(output, &bytes)
 }

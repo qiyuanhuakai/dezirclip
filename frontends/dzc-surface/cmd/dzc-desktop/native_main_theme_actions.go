@@ -82,6 +82,11 @@ func (n *nativeMain) themeSettings(c *ui.Context, width func() float32) {
 		},
 	}
 	n.settingsForm().ChoiceLibrary(c, width, options)
+	ui.DynamicOn(active.Get, func(selection string) {
+		if n.findImportedTheme(selection) != nil {
+			n.platformHint("export-compatibility", n.text("theme_export_reader"))
+		}
+	})
 	if material := n.materialInfo; material != nil {
 		ui.DynamicOn(material.Get, func(r desktop.MaterialReport) {
 			if r.Requested == "" {
@@ -366,7 +371,7 @@ func (n *nativeMain) selectTheme(selection string) {
 		return library.SetSetting(ctx, "app.theme", selection, epoch)
 	}, staged, func(err error) {
 		if err != nil {
-			n.notice = n.text("native_theme_apply_failed")
+			n.notice = n.text("theme_select_failed")
 		}
 	})
 }

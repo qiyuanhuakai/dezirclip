@@ -146,9 +146,90 @@ fn diagnose(error: &str) -> Value {
     json!({"code":code,"field":field,"message":error,"suggestion":advice})
 }
 
+// 0.3.3 rejects unknown properties even inside an otherwise valid V3.
+// Give a floor only for extensions that require the new release.
+fn minimum_client(theme: &ThemePackage) -> Option<&'static str> {
+    let extended = theme.layout.is_some()
+        || theme.bundle.is_some()
+        || theme.source.is_some()
+        || theme.license.is_some()
+        || !theme.notices.is_empty()
+        || theme.native.as_ref().is_some_and(|n| {
+            n.material == native::Material::Acrylic
+                || n.controls.set.is_some()
+                || !n.requires.is_empty()
+                || !n.typography.is_empty()
+                || n.easing.is_some()
+                || n.layers.iter().any(|layer| {
+                    let state = layer.state.as_deref().unwrap_or("default");
+                    let old_state = match layer.target.as_str() {
+                        "card" | "toolbar" => {
+                            matches!(state, "default" | "hover" | "pressed" | "selected")
+                        }
+                        "tab" | "section" => matches!(state, "default" | "selected"),
+                        "search" => state == "default",
+                        _ => false,
+                    };
+                    !old_state
+                        || !matches!(
+                            layer.paint["type"].as_str(),
+                            Some("corners" | "stroke" | "shadow" | "chamfer")
+                        )
+                        || ["opacity", "animation", "expression"]
+                            .iter()
+                            .any(|key| layer.paint.get(*key).is_some())
+                })
+        });
+    extended.then_some("0.4.0-rc.1")
+}
+
+fn announce_reader(theme: &ThemePackage) {
+    if let Some(version) = minimum_client(theme) {
+        eprintln!("This format requires DezirClip {version} or later. Older readers reject its extensions.");
+    }
+}
+
+// A V2 file for the old strict reader cannot carry V3 metadata keys.
+// The compiled recipe already holds the matching license. Preserve all
+// attribution in the supported description or decline a lossy export.
+fn v2_attribution(theme: &mut ThemePackage) -> Result<(), String> {
+    if theme.source.is_some() || !theme.notices.is_empty() {
+        let text = theme
+            .description
+            .iter()
+            .chain(theme.source.iter())
+            .chain(&theme.notices)
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(" · ");
+        if text.chars().count() > 240
+            || text.chars().any(char::is_control)
+            || text.trim().is_empty()
+        {
+            return Err("Cannot preserve all source and notice text in a V2 description (240 single-line characters). Export the original instead.".into());
+        }
+        theme.description = Some(text);
+        theme.source = None;
+        theme.notices.clear();
+        eprintln!("The V2 copy preserves the source and notices in its description.");
+    }
+    theme.license = None;
+    Ok(())
+}
+
 fn validate(path: &Path, machine: bool, render: bool) -> Result<(), String> {
-    let (theme,bytes)=read(path).map_err(|e|{
-        if machine {println!("{}",json!({"schemaVersion":1,"valid":false,"diagnostics":[diagnose(&e)],"capabilities":native::capabilities()}))}
+    let (theme, bytes) = read(path).map_err(|e| {
+        if machine {
+            println!(
+                "{}",
+                json!({
+                    "schemaVersion": 1,
+                    "valid": false,
+                    "diagnostics": [diagnose(&e)],
+                    "capabilities": native::capabilities()
+                })
+            );
+        }
         e
     })?;
     if render {
@@ -174,10 +255,11 @@ fn validate(path: &Path, machine: bool, render: bool) -> Result<(), String> {
         println!(
             "{}",
             json!({"schemaVersion":1,"valid":true,"id":theme.id,"name":theme.name,"base":theme.base,"bytes":bytes,
-              "version":theme.version,"native":theme.native,"capabilities":native::capabilities(),"layout":theme.layout,
+              "version":theme.version,"minimumClient":minimum_client(&theme),"native":theme.native,"capabilities":native::capabilities(),"layout":theme.layout,
               "bundle":theme.bundle,"diagnostics":[],"fallbacks":notes,"renderer":"runtime-dependent"})
         )
     } else {
+        announce_reader(&theme);
         println!("Valid DezirClip v{} theme: {}", theme.version, theme.id);
         for note in notes {
             println!("{note}")
@@ -215,10 +297,14 @@ fn compile(
         }
         _ => {}
     }
+    if theme.version == 2 {
+        v2_attribution(&mut theme)?;
+    }
     if let Some(id) = id {
         theme.id = id
     }
     theme.validate()?;
+    announce_reader(&theme);
     save(output, &theme.export_bytes()?)
 }
 
@@ -250,5 +336,45 @@ pub(super) fn run_theme(args: ThemeCliArgs) -> Result<(), String> {
         } => project::pack(&directory, &output, strip_layout),
         ThemeCommand::Preview(options) => preview::run(options),
         command => installed::run(command),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compatible_copy_keeps_attribution_and_drops_unknown_keys() {
+        let mut t =
+            ThemePackage::single(include_bytes!("../../../design/themes/iris.theme.json")).unwrap();
+        assert_eq!(minimum_client(&t), Some("0.4.0-rc.1"));
+        let source = t.source.clone().unwrap();
+        let notice = t.notices[0].clone();
+        let license = t.recipe.as_ref().unwrap()["license"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        t.license = Some(license.clone());
+        t.version = 2;
+        t.native = None;
+        t.layout = None;
+        v2_attribution(&mut t).unwrap();
+        t.validate().unwrap();
+        assert_eq!(minimum_client(&t), None);
+        let restored = ThemePackage::single(&t.export_bytes().unwrap()).unwrap();
+        let description = restored.description.unwrap();
+        assert!(description.contains(&source) && description.contains(&notice));
+        assert_eq!(restored.recipe.unwrap()["license"], license);
+        t.notices.push("a".repeat(241));
+        assert!(v2_attribution(&mut t).is_err());
+        assert_eq!(t.notices[0].len(), 241);
+    }
+
+    #[test]
+    fn reader_notice_is_scoped_to_new_features() {
+        let mut t = ThemePackage::single(dzc_core::domain::theme::migration::MINIMAL).unwrap();
+        assert_eq!(minimum_client(&t), None);
+        t.native.as_mut().unwrap().controls.set = Some("mist".into());
+        assert!(minimum_client(&t).is_some());
     }
 }
