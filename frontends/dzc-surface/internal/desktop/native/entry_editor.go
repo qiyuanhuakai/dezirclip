@@ -152,10 +152,10 @@ func (e *EntryEditor) fields(c *ui.Context, kit *patterns.Inputs, recipe *contro
 	if recipe == nil {
 		field = kit.TextArea(c, e.content, label)
 		field.Placeholder(placeholder)
-		field.Element.ReadOnly(busy)
 	} else {
-		field = recipe.TextArea(c, e.content, controls.FieldOptions{Label: label, Placeholder: placeholder}).ReadOnly(busy)
+		field = recipe.TextArea(c, e.content, controls.FieldOptions{Label: label, Placeholder: placeholder})
 	}
+	field.ReadOnly(busy)
 	control := field.Element.Style(style.Width(style.Fill), style.Height(126)).OnChange(changed)
 	if first {
 		controls.RequestDialogFocus(control)

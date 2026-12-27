@@ -327,7 +327,7 @@ func (g *gallery) parityFixture(c *ui.Context, name string) bool {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(8, 0)).Children(func() {
 					g.form.Label(c, "Application exclusions")
 					value := ui.NewSignal("Example Editor\nExample Browser")
-					g.form.ResizableTextArea(c, value, controls.FieldOptions{Label: "Excluded applications"}, patterns.FullWidthTextArea).Element.ReadOnly(true)
+					g.form.ResizableTextArea(c, value, controls.FieldOptions{Label: "Excluded applications", ReadOnly: true}, patterns.FullWidthTextArea)
 				})
 			}
 			count := 2

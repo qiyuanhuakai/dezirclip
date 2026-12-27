@@ -24,7 +24,7 @@ function replacePatch(source, before, after) {
 
 function windowsPatches(source) {
   const file = 'internal/windows/surface.go';
-  let surface = replacePatch(source(file, '0e6a22020fa3b5b4e9c0baf44b14f41d9a46901a9ca9acf139465bad1eb76c4f'),
+  let surface = replacePatch(source(file, '665a7d316f359afa9ab1a30b0f8daade11c7e6124866223236b703c9df7fb08b'),
     '\tcase wmSetCursor:\n\t\tif loword(lp) == htClient {',
     `\tcase wmSetCursor:
 		if s.w.dragCursor != 0 {
@@ -41,7 +41,7 @@ function windowsPatches(source) {
     'func (s *surface) takeKeyboard() {\n\tif !s.w.focusable() || s.w.passivePointer && !s.w.IsFocused() {');
 
   const windowFile = 'internal/windows/window.go';
-  let window = source(windowFile, '179097c8f0d1e8e5b7f7596b954d54be39cb01bbd1710b362013ff721a88e871');
+  let window = source(windowFile, '3f31406c92aeeb71b10c05b16e5f259870d18161fd6fdeb740dd2198806a3191');
   window = replacePatch(window, '\tparent *window\n', '\tparent *window\n\tdragCursor uintptr\n\tpassivePointer bool\n');
   window = replacePatch(window, 'if m == wmMouseActivate && !w.focusable() {',
     'if m == wmMouseActivate && (!w.focusable() || w.passivePointer && !w.IsFocused()) {');
@@ -83,26 +83,12 @@ func (w *window) focusable() bool {`);
 	screenPoint := uintptr(uint16(pos.X)) | uintptr(uint16(pos.Y))<<16
 	procSendMessageW.Call(w.hwnd, wmNCLButtonDown, htCaption, screenPoint)
 }`);
-  window = replacePatch(window, `	w.addFrame(&outer, menu, dpi)
-	w.place(outer, 0)
-	if !w.captionless() {`, `	w.addFrame(&outer, menu, dpi)
-	flags := uintptr(0)
-	if w.opts.Panel && w.captionless() && !w.opts.Resizable && w.movable &&
-		w.minW > 0 && w.minH > 0 && r.Width >= w.minW && r.Height >= w.minH &&
-		(r.Width == w.minW || r.Height == w.minH) {
-		// The default WM_WINDOWPOSCHANGING can impose a caption-height
-		// minimum on this frameless panel. Keep its explicit compact size.
-		const swpNoSendChanging = 0x0400
-		flags = swpNoSendChanging
-	}
-	w.place(outer, flags)
-	if !w.captionless() {`);
   return [[file, Buffer.from(surface)], [windowFile, Buffer.from(window)]];
 }
 
 function windowsAccessibilityPatches(source) {
   const providerFile = 'internal/windows/surface_access.go';
-  let provider = source(providerFile, '15d2cdcff749bac7fae3718a1c93a1eadc46fbe1439a36bc5d73bb346dc2dc48');
+  let provider = source(providerFile, '2a73628f55f54b3c1313d76b8176033c47e9aff25dc2be54734d62644f3973b9');
   provider = replacePatch(provider, '\t"slices"\n', '\t"slices"\n\t"strconv"\n');
   provider = replacePatch(provider, `	case ifaceSelection:
 		// A list, table or grid choosing its rows.
@@ -124,7 +110,7 @@ func (e *uiaElement) setRangeValue(v float64) uintptr {
 	case e.n.Actions&platform.ActionIncrement == 0:`);
 
   const accessFile = 'ui/access.go';
-  let access = source(accessFile, '37bddff70369eb93df37a76ce485fab349f17c183eb9a2c08c5a4e8b039f9d85');
+  let access = source(accessFile, 'd6142b79861237da6959e388292483b3bf7b81d84ad5c5159c79a0dfcb4ad23e');
   access = replacePatch(access, '\t"slices"\n', '\t"slices"\n\t"strconv"\n');
   access = replacePatch(access, `	if x := e.ext[id]; x != nil {
 		if _, ok := x.widget.(accessEditor); ok {
@@ -145,11 +131,14 @@ type accessRangeSetter func(float64)
 		if x != nil {
 			if set, ok := x.widget.(accessRangeSetter); ok {
 				an := platform.AccessNode{States: x.states}
-				if x.props != nil {
-					x.props.describe(&an)
+				if x.acc.props != nil {
+					x.acc.props.describe(&an)
+				}
+				if x.acc.access != nil {
+					e.handle(func() { x.acc.access(&an) })
 				}
 				v, err := strconv.ParseFloat(ev.Text, 64)
-				if err == nil && v >= x.min && v <= x.max && an.States&platform.AccessReadOnly == 0 {
+				if err == nil && v >= x.acc.min && v <= x.acc.max && an.States&(platform.AccessReadOnly|platform.AccessDisabled) == 0 {
 					e.handle(func() { set(v) })
 				}
 				return
@@ -160,7 +149,7 @@ type accessRangeSetter func(float64)
 		if ed == nil {`);
 
   const basesFile = 'ui/bases.go';
-  const bases = replacePatch(source(basesFile, '8cb3e1c125ef3ca971cb5dab3c9f008103ef94959593f66dec7403578d5bc06c'),
+  const bases = replacePatch(source(basesFile, 'c634b37f753eb4e8e6a165d61b19af7401f531c87db8773d8c85cc739556cff4'),
     `	set := func(v float64) { setByUser(e, id, value, snap(max(from, min(v, to)), from, to, o.Step)) }
 	el.OnPointer(func(ev PointerEvent) {`, `	set := func(v float64) { setByUser(e, id, value, snap(max(from, min(v, to)), from, to, o.Step)) }
 	e.x(id).widget = accessRangeSetter(set)
@@ -172,15 +161,15 @@ type accessRangeSetter func(float64)
 // nested SDK fields. Never activate a window for programmatic widget focus.
 function editorPointerPatches(source) {
   const engineFile = 'ui/engine.go';
-  const engine = replacePatch(source(engineFile, 'f3e62da12a2d7a133b555c2192871cd0f4a3e8ce35d6d8470e9cd247261d0468'),
+  const engine = replacePatch(source(engineFile, 'eed5e62d67563057dc532cc136e2b9af6b15de97615043650e442a881dd2bda2'),
     'type Context struct {', `// SetEditorPress installs a window-local callback for primary presses in editable fields.
 func (c *Context) SetEditorPress(fn func()) { c.editorPress = fn }
 
 type Context struct {
 	editorPress func()`);
   const inputFile = 'ui/input.go';
-  const input = replacePatch(source(inputFile, 'acdf4755c4dc49f3ac89fd79597ff31b42cd59c56426140b7a9ffd89ed8318d1'),
-    '	e.pointerTo(target, PointerPress, p, button, clicks)', `	if button == 0 && e.ctx.editorPress != nil && e.n(target).flags&flagTextInput != 0 {
+  const input = replacePatch(source(inputFile, '76398d0ed6b8edd77371aa1f4a13090530051841f0a6a08df52f16264fe34708'),
+    '	e.pointerTo(target, PointerPress, p, button, clicks)', `	if button == 0 && target != 0 && e.ctx.editorPress != nil && e.n(target).flags&flagTextInput != 0 {
 		if x := e.ext[target]; x != nil {
 			if ro, ok := x.widget.(interface{ isReadOnly() bool }); !ok || !ro.isReadOnly() {
 				e.handle(e.ctx.editorPress)
@@ -191,25 +180,11 @@ type Context struct {
   return [[engineFile, Buffer.from(engine)], [inputFile, Buffer.from(input)]];
 }
 
-// Backport the deferred-frame fix from egoist/mygo#3043 (beta.7).
-// Remove when the pinned toolkit includes the guard in glideWheels.
-function wheelTimingPatch(source) {
-  const file = 'ui/wheel.go';
-  const wheel = source(file, 'c318efb96fb96bfb7e2ded52ad4cc817839071eda137a970b1e6a9164eeef8ae');
-  const step = '\t\tf := float32(1)\n\t\tif el := now.Sub(g.start); el < wheelDuration {';
-  return [file, Buffer.from(replacePatch(wheel, step, `		// This frame may have been queued before the wheel event arrived.
-		// A negative step would hit the wrong edge and discard the glide.
-		if now.Before(g.start) {
-			g.start = now
-		}
-${step}`))];
-}
-
 function linuxPatches(source) {
   const surfaceFile = 'internal/linux/surface.go';
   // GTK4 presents textures directly. Only retain the layer drag release
   // handling from the former GTK3 surface patch.
-  const surface = replacePatch(source(surfaceFile, '692fe3ac4eb63292ec8953604888f43fb786b2c2c26df512cf4e0d1753fa24fb'),
+  const surface = replacePatch(source(surfaceFile, 'd614b9aa754cff07f5f5ce57283e58adc9ec80107455e056a8e1416ceaeb303a'),
     'case gdkButtonPress, gdkButtonRelease:\n\t\tif typ == gdkButtonPress', `case gdkButtonPress, gdkButtonRelease:
 		if typ == gdkButtonRelease {
 			s.w.finishLayerPointer(event)
@@ -217,7 +192,7 @@ function linuxPatches(source) {
 		if typ == gdkButtonPress`);
 
   const windowFile = 'internal/linux/window.go';
-  let window = replacePatch(source(windowFile, '38a8a24aa8beab6734e3ed504749a99f28fb2dc43fd2147a491da8f271dd8506'),
+  let window = replacePatch(source(windowFile, 'c38d85e9a52eea7d56e619a2f4720d037327734044274a36a84b365e940824c1'),
     `func (w *window) StartDrag() {
 	if !w.press.hasPressed || w.popover {
 		return
@@ -227,7 +202,7 @@ function linuxPatches(source) {
 		return
 	}
 	if w.layer && w.press.button == 1 {
-		w.beginLayerMove(-1)
+		w.startLayerMove(-1)
 		return
 	}
 	// A non-maximizable native title bar can move without reserving a
@@ -238,10 +213,6 @@ function linuxPatches(source) {
 		w.dragPending = false
 	}
 	if !w.undecorated() || direct {`);
-  // GTK may constrain the initial position-only request before the first
-  // setBounds. There is no earlier size to compare in an empty/singleton history.
-  window = replacePatch(window, 'case slices.Contains(w.asked[:len(w.asked)-1],',
-    'case len(w.asked) > 1 && slices.Contains(w.asked[:len(w.asked)-1],');
   window = replacePatch(window, `func (w *window) TitleBarDoubleClicked() {
 	if w.IsMaximized() {
 		w.Unmaximize()
@@ -262,21 +233,6 @@ function linuxPatches(source) {
   window = replacePatch(window, '\tw.closeWebViews()\n\tw.closed = true', '\tw.cancelLayerMove()\n\tw.closeWebViews()\n\tw.closed = true');
   window = replacePatch(window, '\tw.layerMove = nil\n\tw.forgetPress()', '\tw.cancelLayerMove()\n\tw.forgetPress()');
   window = replacePatch(window, '\tlayerMove *layerMove', '\tlayerMove *layerMove\n\tlayerMoveEnded func()');
-  window = replacePatch(window, `	case gdkButtonPress, gdkMotionNotify:
-		return w.edgeEvent(event, typ)`, `	case gdkButtonRelease:
-		w.top().finishLayerPointer(event)
-	case gdkButtonPress, gdkMotionNotify:
-		return w.edgeEvent(event, typ)`);
-  window = replacePatch(window, 'if w.layerMove != nil && w.moveLayer(sx, sy, state) {', 'if w.layerMove != nil {');
-  window = replacePatch(window, 'w.layerMove = &layerMove{edge: edge, start: w.layerBounds()}', 'w.beginLayerMove(edge)');
-  window = replacePatch(window, `	if w.layer {
-		// The compositor moves toplevels only: a layer surface follows the
-		// pointer itself.
-		w.layerMove = &layerMove{edge: -1, start: w.layerBounds()}
-		return w.moveLayer(x, y, state)
-	}
-`, '');
-
   window = replacePatch(window, '\tnoUserTime bool', '\tnoUserTime bool\n\tpassivePanel bool\n\tpanelEditing bool');
   window = replacePatch(window, 'func (w *window) ShowInactive() {', `func (w *window) ShowInactive() {
 	if w.passivePanel {
@@ -324,7 +280,7 @@ func (w *window) Focus() {
 		w.panelTakeFocus(id, false)
 	}`);
   const layerFile = 'internal/linux/layer.go';
-  let layer = replacePatch(source(layerFile, '77986e1e3d252772e78a04981b0e40c6e1a4be17cc631f2c01779296eaf015fe'),
+  let layer = replacePatch(source(layerFile, 'f5bb361bb3f3afb7680b88b5645d8f1d97cfe9ebda1b62100492527b5f297c3e'),
     '\tgtkLayerInitForWindow(w.win)', '\tinitRelativeLayerInput()\n\tgtkLayerInitForWindow(w.win)');
   layer = replacePatch(layer, 'layerMode(w.opts.Focusable, take, w.overlay, old, w.b.onKWin)',
     'layerMode(w.opts.Focusable && (!w.passivePanel || take), take, w.overlay, old, w.b.onKWin)');
@@ -338,35 +294,39 @@ func (w *window) Focus() {
 	if surface := w.gdkSurface(); surface == 0 || !gtkWidgetGetMapped(w.win) || gdkDisplayGetMonitorAtSurface(display, surface) != m {
 		gtkLayerSetMonitor(w.win, m)
 	}`);
-  layer = replacePatch(layer, '\t"math"\n', '');
-  layer = replacePatch(layer, `	start platform.Rect // the bounds as the button pressed
-}
-
-// moveLayer moves or resizes a layer surface after the pointer while the
-// button stays down, and reports whether it still does. The pointer's
-// coordinates count from the surface, which moves under it: it has gone
-// as far as the surface moved, and as the pointer moved in it since the
-// press.
-func (w *window) moveLayer(x, y float64, state uint32) bool {
-	if state&(1<<8) == 0 { // GDK_BUTTON1_MASK
-		w.layerMove = nil
-		return false
-	}
-	m, now := w.layerMove, w.layerBounds()
-	dx := now.X - m.start.X + int(math.Round(x-w.press.x))
-	dy := now.Y - m.start.Y + int(math.Round(y-w.press.y))`, `	start platform.Rect // the bounds as the button pressed
+  // Keep beta.17's startLayerMove, monitor work area and layerResize constraints.
+  // Native moves use accumulated deltas. Applying GTK's surface coordinates
+  // while the surface itself moves would count each displacement twice.
+  layer = replacePatch(layer, '\tarea  platform.Rect // the work area of its output, which a resize stays in',
+    `\tarea  platform.Rect // the work area of its output, which a resize stays in
 	relative, observer, device, pressSurface ptr
 	tick uint32
 	dx, dy float64
 	lastX, lastY int
-	moving, released bool
+	moving, released bool`);
+  layer = replacePatch(layer, '\tw.layerMove = m\n}', `\tw.cancelLayerMove()
+	w.layerMove = m
+	if w.surface != nil {
+		w.trackLayerPointer(m)
+	}
+}`);
+  const motion = 'func (w *window) moveLayer(x, y float64, state uint32) bool {';
+  layer = replacePatch(layer, motion, `${motion}
+	if w.surface != nil {
+		// finishLayerPointer commits on release without the relative protocol.
+		return true
+	}`);
+  layer = replacePatch(layer, '\tr := m.start\n\tif m.edge < 0 {', `\tw.applyLayerMove(dx, dy)
+	return true
 }
 
 func (w *window) applyLayerMove(dx, dy int) {
-	m, now := w.layerMove, w.layerBounds()`);
-  layer = replacePatch(layer, '\treturn true\n}\n\n// layerBounds', '}\n\n// layerBounds');
+	m, now := w.layerMove, w.layerBounds()
+	r := m.start
+	if m.edge < 0 {`);
+  layer = replacePatch(layer, '\treturn true\n}\n\n// layerResize', '}\n\n// layerResize');
   const flyoutFile = 'internal/linux/flyout.go';
-  const flyout = replacePatch(source(flyoutFile, 'fdffc3bdd2ef0dffb0c06daa6ccd70f9b41d52b8288be9ad64d782ee8e233641'),
+  const flyout = replacePatch(source(flyoutFile, 'f5645ce6b2d355d312d8625a4cb79af79c2ff8a78c126b0fc67ec42d35e66bf8'),
     `if w.h.ShouldClose() {
 		w.Close()
 	} else if lost {`, `if w.h.ShouldClose() {
@@ -385,7 +345,7 @@ func (w *window) applyLayerMove(dx, dy int) {
 
 function windowPolicies(source) {
   const file = 'window.go';
-  const window = replacePatch(source(file, 'fa874340b0bf1586542e401a5d7e5ada3c1d87d6d010441d115638e52129a630'),
+  const window = replacePatch(source(file, '701b31beafbe4af98b35d3995c67a578ad31b9d596b7f945ba41cd5176154e65'),
     'func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) }',
     `func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) }
 
@@ -423,7 +383,7 @@ func (w *Window) SetPassivePointer() bool {
 
 function shortcutKeyPatches(source) {
   const parserFile = 'internal/accelerator/accelerator.go';
-  const parser = replacePatch(source(parserFile, '846ea4dc763d9044ee9597a5c578fc129f64ec31c6c2697657308e0bdb95905c'),
+  const parser = replacePatch(source(parserFile, '28faf697c744b8163a34bf85e5c480176153af726771dff1cde336f5561122da'),
     '\t"numdiv":             "NumDiv",\n',
     `\t"numdiv":             "NumDiv",
 \t"pause":              "Pause",
@@ -443,19 +403,9 @@ function shortcutKeyPatches(source) {
   return [[parserFile, Buffer.from(parser)], [keysymFile, Buffer.from(keysyms)]];
 }
 
-function disclosureAccessibilityPatch(source) {
-  const file = 'ui/form.go';
-  const form = replacePatch(source(file, '1cc063938c170b1ac83d1b7b28bbd776c0f403e0b8c278562e754ea0a41ef12d'),
-    '\te.labelClicks(label, Element{c: el.c, id: ctrl, gen: e.n(ctrl).gen})', `\t// A disclosure trigger must keep its own activation when it labels its panel.
-	if x := e.ext[label.id]; x == nil || x.role != platform.RoleDisclosure {
-		e.labelClicks(label, Element{c: el.c, id: ctrl, gen: e.n(ctrl).gen})
-	}`);
-  return [file, Buffer.from(form)];
-}
-
 function linuxFileDialogPatch(source) {
   const file = 'internal/linux/dialog.go';
-  let dialog = source(file, 'd78021c9a376db3d341c647564e1eecad5592ee127cf58b1c300bab2900a8a77');
+  let dialog = source(file, '3b91c197755085abbe88fd4f02e83376574aad12109405271eb853be2dc60826');
   dialog = replacePatch(dialog, '// ShowOpenDialog shows the file dialog', `func fileDialogParent(parent platform.Window) ptr {
 	// GtkFileDialog can export the parent to a portal. Layer-shell surfaces have no xdg_toplevel to export.
 	if w, ok := parent.(*window); ok && w != nil && w.layer {
@@ -477,7 +427,7 @@ function linuxFileDialogPatch(source) {
 // press cannot take the destination away before the Go handler runs.
 function darwinPanelPatch(source) {
   const file = 'internal/darwin/window.go';
-  let window = replacePatch(source(file, '1f5df29e9bfde34a2c48b47905bef8b9840e6a3054788a48a3e58622bcbfeb53'),
+  let window = replacePatch(source(file, '319f7cf4326becdcd3bb3e39243c8dca173448ceadd58dd9c4d84b702258cbfa'),
     'type window struct {', `type window struct {
 	passivePanel, requestingKey bool`);
   window = replacePatch(window, 'func (w *window) Show() {', `func (w *window) SetPassivePanel() bool {
@@ -530,9 +480,9 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   }
   const changes = new Map([windowPolicies(verifiedSource),
     ...windowsPatches(verifiedSource), ...windowsAccessibilityPatches(verifiedSource),
-    ...editorPointerPatches(verifiedSource), wheelTimingPatch(verifiedSource),
+    ...editorPointerPatches(verifiedSource),
     ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource),
-    disclosureAccessibilityPatch(verifiedSource), linuxFileDialogPatch(verifiedSource), darwinPanelPatch(verifiedSource)]);
+    linuxFileDialogPatch(verifiedSource), darwinPanelPatch(verifiedSource)]);
   if (JSON.stringify([...changes.keys()]) !== JSON.stringify(MYGO_TOOLKIT.changed_files)) {
     throw new Error('MyGo patch file list differs from the reviewed toolkit manifest');
   }

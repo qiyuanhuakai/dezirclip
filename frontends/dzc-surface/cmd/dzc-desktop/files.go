@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"runtime"
 	"sync/atomic"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/filetransfer"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
@@ -80,5 +82,31 @@ func (l *Library) dragFiles(ctx context.Context, window *mygo.Window, params pro
 		return err
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+}
+
+func startFileDrag(window *mygo.Window, paths []string, done func(error)) {
+	// The service may finish preparing files after the initiating button was released.
+	if runtime.GOOS == "windows" && !platform.PrimaryPointerDown() {
+		done(nil)
+		return
+	}
+	data, err := transfer.FileData(paths...)
+	if err == nil && runtime.GOOS == "windows" {
+		// Keep the CF_HDROP offer. A separate URL would expose the first path
+		// to targets that accept links but not a copy of the files.
+		data, err = data.Materialize([]transfer.Format{transfer.FileList})
+	}
+	if err != nil {
+		done(err)
+		return
+	}
+	// MyGo ties this copy-only offer to the current primary pointer gesture
+	// and retains the file data until the destination or cancellation ends it.
+	if err := window.StartDataDrag(data, mygo.DragOptions{
+		Operations: transfer.Copy,
+		Done:       func(result transfer.Result) { done(result.Err) },
+	}); err != nil {
+		done(err)
 	}
 }

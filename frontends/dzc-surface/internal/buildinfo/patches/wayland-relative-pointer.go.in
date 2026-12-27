@@ -231,14 +231,12 @@ func (w *window) finishLayerPointer(event ptr) {
 	w.completeLayerMove()
 }
 
-func (w *window) beginLayerMove(edge int32) {
-	w.cancelLayerMove()
-	m := &layerMove{edge: edge, start: w.layerBounds()}
-	w.layerMove = m
+// startLayerMove has already captured the press bounds and resize work area.
+func (w *window) trackLayerPointer(m *layerMove) {
 	if relativeManager == 0 || w.press.event == 0 {
 		return
 	}
-	device, _ := eventDevice(w.press.event)
+	device, _, _ := eventDevice(w.press.event)
 	if device != platform.PointerMouse {
 		return
 	}

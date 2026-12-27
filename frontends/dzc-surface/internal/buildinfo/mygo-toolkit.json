@@ -1,11 +1,11 @@
 {
-  "id": "mygo-v1.0.0-beta.2-native-v12",
+  "id": "mygo-v1.0.0-beta.17-native-v13",
   "strategy": "isolated_module_copy",
   "module": "github.com/egoist/mygo",
-  "version": "v1.0.0-beta.2",
-  "source_revision": "5a4a5d184b8baa1fe4917e4c28d6000d839cf873",
-  "module_sum": "h1:68z/BPPSRXcfNXWGd7+2ZVbxux2HW+vAeTwRHU0oFc0=",
-  "module_go_mod_sum": "h1:iAc9i/Bl2Xfjb76Xia5pMHmUC/rbtmjrYuN666m7ueQ=",
+  "version": "v1.0.0-beta.17",
+  "source_revision": "a50dce03bec3565d10d4550e736e162928b959e5",
+  "module_sum": "h1:j5qlbPG6rjBNHrcHi6UmhK7o+hPoP+S8a2549vn6LSw=",
+  "module_go_mod_sum": "h1:n36WkzLCQcZyfVJ2I5oIN55EilQSkf0urk0t20nQZoY=",
   "changed_files": [
     "window.go",
     "internal/windows/surface.go",
@@ -15,7 +15,6 @@
     "ui/bases.go",
     "ui/engine.go",
     "ui/input.go",
-    "ui/wheel.go",
     "internal/linux/surface.go",
     "internal/linux/window.go",
     "internal/linux/flyout.go",
@@ -23,7 +22,6 @@
     "internal/linux/dezirclip_relative_pointer.go",
     "internal/accelerator/accelerator.go",
     "internal/accelerator/keysym.go",
-    "ui/form.go",
     "internal/linux/dialog.go",
     "internal/darwin/window.go"
   ]
