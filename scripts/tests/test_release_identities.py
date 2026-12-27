@@ -317,6 +317,9 @@ print(json.dumps(proof))
                                      'original_seal_job_id': 9000, 'sha256': DIGEST}
         environment.update(DZC_PUBLISHED_REPLAY_TAG=explicit, DZC_PUBLISHED_REPLAY_RUN='7001',
                            DZC_PUBLISHED_REPLAY_ATTEMPT='1')
+        with self.assertRaisesRegex(ValueError, 'Invalid read-only'):
+            identity.require_windows_published_replay(receipt, target, environment)
+        receipt['previous']['tag'] = 'v0.3.3'
         identity.require_windows_published_replay(receipt, target, environment)
         for name, value in [('DZC_PUBLISHED_REPLAY_TAG', pinned), ('DZC_PUBLISHED_REPLAY_RUN', ''),
                             ('DZC_PUBLISHED_REPLAY_ATTEMPT', '2')]:
@@ -326,6 +329,15 @@ print(json.dumps(proof))
             isolated = windows_environment(Path(temporary))
             for name, value in environment.items():
                 self.assertEqual(isolated.get(name), value)
+
+        for tag in ('v0.3.3', 'v0.4.0-rc.1', 'v0.4.0', 'v1.0.0'):
+            with self.subTest(tag=tag):
+                environment['DZC_PUBLISHED_REPLAY_TAG'] = receipt['tag'] = receipt['current']['tag'] = tag
+                receipt['previous']['tag'] = previous if tag == 'v0.3.3' else 'v0.3.3'
+                identity.require_windows_published_replay(receipt, target, environment)
+                receipt['previous']['tag'] = 'v0.3.2'
+                with self.assertRaisesRegex(ValueError, 'Invalid read-only'):
+                    identity.require_windows_published_replay(receipt, target, environment)
 
     def test_native_target_rejects_cross_runner_and_wrong_pe_machine(self):
         with patch.dict(os.environ,{},clear=True):

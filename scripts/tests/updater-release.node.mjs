@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import test from 'node:test';
 import { compareVersions, makeManifest, parseVersion, promotionChannel, publishOnly, publishAndSync, publishDual, syncPublished, resumeVerifiedDraft, promote as promoteFile, repository, shouldPromote, verifyTauriSignature } from '../updater-release.mjs';
-import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readDesktopCandidates, readStandaloneCandidates, sealedArmWindowsInstaller, standaloneArtifactIds, stageDesktopCandidate } from '../updater-release.mjs';
+import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readDesktopCandidates, readStandaloneCandidates, sealedArmWindowsInstaller, standaloneArtifactIds, stageDesktopCandidate, stageWindowsCandidate } from '../updater-release.mjs';
 import { reviewBeforeSeal, rehearsalRuntimePlan, releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate, verifyPublishedReleaseSeal } from '../updater-release.mjs';
 import { branchDmgArtifactIds, preparePreviewWithoutMac, previewWithoutMacPlan, releaseSealInputPlan } from '../updater-release.mjs';
 import { candidateFilename, candidateSealJob } from '../release-candidate.mjs';
@@ -1325,6 +1325,27 @@ test('Native publisher resumes a single interrupted zsync move before activating
   const ops = f.state.mutations.length;
   assert.equal(f.publish('sync-dual-channel', seal).status, 'already_synchronized');
   assert.equal(f.state.mutations.length, ops);
+});
+
+test('Windows ARM64 replay selects the predecessor from the verified release tag', () => {
+  for (const [version, previous] of [['0.3.3', 'v0.2.0'], ['0.4.0-rc.1', 'v0.3.3']]) {
+    const f = sealFixture({ dmg: true, channel: 'published' }, version);
+    const seal = f.attach();
+    f.sealSucceeded();
+    f.publish('publish-dual', seal);
+    Object.assign(f.state.run, { status: 'completed', conclusion: 'success' });
+    Object.assign(f.publisher, { status: 'completed', conclusion: 'success' });
+    const receipt = f.verifyPublished(seal);
+    const publishedReplay = { tag: receipt.tag, originalRun: String(receipt.run_id),
+      originalAttempt: String(receipt.run_attempt), receipt };
+    const mutations = [...f.state.mutations];
+    // Only the candidate and channel exist. The missing signed predecessor
+    // must be requested by its exact tag before any file is staged.
+    assert.throws(() => stageWindowsCandidate({ replay: true, target: 'windows-aarch64',
+      publishedReplay, variant: 'mygo', publicKey: f.config.plugins.updater.pubkey }, f.transport),
+    { message: 'Missing or ambiguous GitHub release: ' + previous });
+    assert.deepEqual(f.state.mutations, mutations);
+  }
 });
 
 test('Native releases require the last shared release as the installed upgrade baseline', () => {

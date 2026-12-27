@@ -22,6 +22,17 @@ def require(ok, message):
     if not ok:
         raise ValueError(message)
 
+
+def windows_validation_baseline(candidate_tag, target):
+    """Use the migration bridge for Native-only rehearsals and published replays."""
+    require(isinstance(candidate_tag, str), 'Invalid Windows candidate tag')
+    version = re.match(r'^v([0-9]+)\.([0-9]+)\.', candidate_tag)
+    require(version, 'Invalid Windows candidate tag')
+    if tuple(map(int, version.groups())) >= (0, 4):
+        return 'v0.3.3'
+    return WINDOWS_REPLAY_VERSIONS[target][0]
+
+
 def require_windows_published_replay(receipt, target, environment):
     previous_tag, pinned_tag = WINDOWS_REPLAY_VERSIONS[target]
     published_seal = receipt.get('published_seal')
@@ -29,6 +40,8 @@ def require_windows_published_replay(receipt, target, environment):
     requested_run = environment.get('DZC_PUBLISHED_REPLAY_RUN')
     requested_attempt = environment.get('DZC_PUBLISHED_REPLAY_ATTEMPT')
     candidate_tag = receipt.get('tag')
+    if published_seal is not None:
+        previous_tag = windows_validation_baseline(candidate_tag, target)
     require(receipt.get('origin') == 'published-replay'
             and environment.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
             and receipt.get('current', {}).get('tag') == candidate_tag

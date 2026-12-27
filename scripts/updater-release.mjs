@@ -948,7 +948,10 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
       rehearsal ? installer.rehearsalPublicKey : publicKey, tag, name);
     current = { name, tag, source_revision: source, sha256: installer.sha256, bytes };
   }
-  const previousTag = !replay && nativeOnly(tag) ? nativeUpgradeTag : target === windowsX64 && (replay || rehearsal) ? 'v0.2.0-rc5' : 'v0.2.0';
+  // Explicit replay resolves its tag from the published seal above. Use
+  // the same bridge as the installer rehearsal for that release.
+  const previousTag = nativeOnly(tag) ? nativeUpgradeTag
+    : target === windowsX64 && (replay || rehearsal) ? 'v0.2.0-rc5' : 'v0.2.0';
   const previous = publishedWindowsInstaller(previousTag, variant, publicKey, transport, target);
   mkdirSync(destination);
   const write = ({ bytes, ...identity }) => {

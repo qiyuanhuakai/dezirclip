@@ -96,6 +96,7 @@ gh run rerun "$RUN_ID" --failed
 | 情况 | `release.yml` 的 `mode` | 是否写入 |
 | --- | --- | --- |
 | 复核已公开的候选封存 | `verify-published-seal` | 仅读取发行附件并保存验收报告 |
+| 验证已公开的 Windows ARM64 安装包 | `replay-windows-arm64` | 只读复核封存，另存升级和安装报告 |
 | 模拟中断与重建 | `replay-release-recovery` | 仅演练 |
 | 原验收齐全，草稿停在复核或封存阶段 | `resume-dual-draft` | 复核通过后发布并同步 |
 | 已公开，通道同步中断 | `sync-dual-channel` | 核对后同步对应通道 |
@@ -104,5 +105,7 @@ gh run rerun "$RUN_ID" --failed
 gh workflow run release.yml --ref master -f mode=verify-published-seal \
   -f tag="$TAG" -f release-run-id="$RUN_ID" -f release-run-attempt="$ATTEMPT"
 ```
+
+验证指定版本的 Windows ARM64 升级时，将上例的 `mode` 改为 `replay-windows-arm64`，保留原标签、运行编号和轮次。0.4 起从签名的 0.3.3 Native 兼容版升级。历史双桌面版本沿用 0.2.0 起点。不带这三个参数时只运行原有的历史样例，不能作为新版本的升级证明。
 
 恢复时限由所需 GitHub Actions 归档中最早的 `expires_at` 决定。缺失原始证明、已有同名异内容附件、签名错误或来源不匹配都会阻止恢复。已封存版本始终使用封存所绑定的任务与附件。跨轮次证据规则见 [release-attempts](../scripts/release-attempts.mjs)，版本与候选核对见 [updater-release](../scripts/updater-release.mjs)。

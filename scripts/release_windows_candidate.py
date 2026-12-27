@@ -9,7 +9,8 @@ import sys
 import uuid
 
 from release_identities import (ROOT, TARGETS, WINDOWS_REPLAY_VERSIONS, json_output, native_target, require,
-                                require_windows_published_replay, run, safe_member, sha)
+                                require_windows_published_replay, run, safe_member, sha,
+                                windows_validation_baseline)
 from release_identity_packages import desktop_package_files, require_rehearsal_runtime, unpack, windows_environment
 from release_identity_windows_paths import assert_disposable_windows, owned
 
@@ -141,8 +142,7 @@ def verify(directory, output, target='windows-x86_64'):
                 and os.environ.get('GITHUB_SHA') == receipt['source_revision'], 'Invalid release candidate source')
     elif receipt.get('origin') == 'rehearsal-producer':
         require_rehearsal_runtime(receipt, os.environ)
-        previous = ('v0.3.3' if not receipt['tag'].startswith(('v0.2.', 'v0.3.')) else
-                    'v0.2.0' if target == 'windows-aarch64' else 'v0.2.0-rc5')
+        previous = windows_validation_baseline(receipt['tag'], target)
         require(receipt['previous'].get('tag') == previous and receipt['current'].get('tag') == receipt['tag']
                 and receipt['current'].get('source_revision') == receipt['source_revision'],
                 'Windows native rehearsal package identities differ')
