@@ -1,6 +1,19 @@
 # DezirClip 0.4 验证记录
 
-范围为 [v0.4 规格](specs/spec-v0.4.md) 的首个候选版。下表记录开发中使用的提交与安装包。最终标签的构建和复核可在 [Release 运行记录](https://github.com/qiyuanhuakai/dezirclip/actions/workflows/release.yml) 中按 `v0.4.0-rc.1` 查找。发行页的 `dezirclip-candidate.json` 绑定源提交和实际上传的文件。下面的分支演练不能代替标签验收。
+[v0.4.0-rc.1](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.0-rc.1) 是 [v0.4 规格](specs/spec-v0.4.md) 的首个候选版。升级前请先做加密备份。数据库从 24 迁移到 25 后，0.3.3 无法直接打开。回退时请[恢复到新目录](data-safety.md#recovery)。
+
+## RC.1 公开包实测
+
+[首次发布](https://github.com/qiyuanhuakai/dezirclip/actions/runs/51993392561)从工作流启动至 Native Preview 核验完成共 17 分 21 秒，包含排队时间。全部目标首次通过。[发行清单](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.4.0-rc.1/dezirclip-candidate.json)对应提交 `ff5d65f4`。逐一下载并对照 33 个附件的 SHA-256，另验证了 10 份桌面更新签名。桌面只发布 MyGo Native，无 Tauri、Flatpak 和 Windows 便携 ZIP。
+
+| 范围 | 使用发布文件复核的结果 |
+| --- | --- |
+| 版本与通道 | 两条稳定通道保持 0.3.3。在独立 X11 会话中，0.3.3 Native x64 AppImage 选择 Preview 后查到并安装 RC.1。重启保留合成历史，文件与公开包逐字节相同。0.3.3 Tauri 在两个通道都显示迁移指引，保留旧库。 |
+| Windows | x64 在标签工作流中从 0.3.3 升级。[ARM64 另行核对原始发行清单并使用两个公开安装包](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52047229222)。两种架构均通过九项检查，覆盖 Unicode 目录、安装、升级、启动、重装、卸载、资料保留、占用保护及中断恢复。[较早的 ARM64 检查](https://github.com/qiyuanhuakai/dezirclip/actions/runs/51995555855)从 0.2.0 开始。 |
+| Linux | x64、ARM64 的 DEB 和 RPM 及 x64 的 Arch 包通过升级与卸载后资料保留检查。Arch 的起点由 0.3.3 DEB 重打包，核对了与原 Arch 包一致的三个可执行文件。另通过 Sway 1.9 的九项检查及 Fedora 44 GNOME 50 隔离账户中的扩展授权、后台记录、停用回退和无托盘操作。 |
+| AppImage | 核对两种架构的内嵌更新地址与 `.zsync`。在 x64 上给 AppImageUpdate 显式指定各架构的预览地址，从 0.3.3 分别重建 x64 和 ARM64 的 RC.1，与公开包逐字节相同。每份复用约 1.2 MiB。GitHub 匿名访问曾限流，重试后成功。外部工具会提示缺少内嵌 GPG 签名，应用内更新独立校验 `.sig`。 |
+| macOS | Intel 与 Apple Silicon 的 DMG 均通过启动、同包 helper、更新验签与回退、托盘、快贴、预览及窗口重建检查。使用临时签名，未经 Apple 公证。 |
+| 主题 | 用 Windows 与 Linux x64 发行包分别生成 40 张离线预览。两端互读 Iris 的 `.dezirotheme` 和 `.dzctheme`，导出后逐字节核对原件。 |
 
 ## 从双桌面迁移
 
@@ -13,7 +26,7 @@
 | 主窗口、搜索、设置、快贴、预览、截图和隐私 | 由 MyGo Native 调用原有 Host 及平台适配。自动粘贴受目标和权限约束。保留复制兜底与手动入口。 | 见下表。Tauri 专属 React 页面、CSS 和 WebView 构建退出。更新签名仍在发行工具中复用原签名格式。 |
 | 开发和命令行接口 | Windows 和 Linux 保留本地 CLI、TUI、MCP 和 Service。Mac 包内有受限的离线主题及恢复工具。 | [CLI 文档](cli.md)、[构建与发布](ci.md)。独立 CLI 不包含渲染器。预览须安装配套桌面。 |
 
-## 当前阶段的可复核证据
+## 开发阶段的可复核证据
 
 [源码检查](https://github.com/qiyuanhuakai/dezirclip/actions/runs/51989116539)覆盖 Rust、Go、翻译、端到端边界和打包规则。安装包演练使用一次性签名凭据，真实发行包由标签工作流重新构建、签名和读回。
 

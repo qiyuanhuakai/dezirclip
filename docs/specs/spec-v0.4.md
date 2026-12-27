@@ -1,6 +1,6 @@
 # DezirClip v0.4.0 开发规格
 
-**状态**　草案，供开发排期和验收使用
+**状态**　[v0.4.0-rc.1](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.0-rc.1) 已发布。见[候选版实测和仍需实机核对的范围](../verification-v0.4.md)。文末检查表保留给正式版验收。
 
 **产品基线**　[v0.3.0](https://github.com/qiyuanhuakai/dezirclip/tree/v0.3.0)（`ed0b4474`）
 
