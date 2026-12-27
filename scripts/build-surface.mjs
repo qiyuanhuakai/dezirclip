@@ -93,8 +93,11 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
   const goEnv = { ...env, ...targets[target], CGO_ENABLED: targets[target].GOOS === 'darwin' ? '1' : '0', GOTOOLCHAIN: 'local', GOWORK: 'off', GOFLAGS: '' };
   const patch = prepareMyGoPatch({ run, go, moduleRoot, outputRoot: outDir, env: goEnv });
   const values = { Version: version, SourceRevision: revision, SourceState: sourceState, BuildID: expected.build_id, Target: target, ToolkitPatch: MYGO_PATCH_ID };
-  const releaseUpdater = component === 'mygo-desktop'
-    ? [`-X main.nativeUpdaterPublicKey=${JSON.parse(readFileSync(join(root, 'packaging/desktop.json'), 'utf8')).plugins.updater.pubkey}`]
+  // We invoke Go directly, so apply the production defaults of mygo build.
+  // Leave ordinary go test/go run and the development helper untouched.
+  const desktop = component === 'mygo-desktop';
+  const desktopLink = desktop
+    ? ['-X', `${MYGO_TOOLKIT.module}.production=1`, `-X main.nativeUpdaterPublicKey=${JSON.parse(readFileSync(join(root, 'packaging/desktop.json'), 'utf8')).plugins.updater.pubkey}`]
     : [];
   // linuxdeploy cannot grow the dynamic section of some AArch64 Go binaries
   // (patchelf: virtual address space underrun). Emit its final RUNPATH when
@@ -102,8 +105,9 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
   const appImagePaths = component === 'mygo-desktop' && targets[target].GOOS === 'linux' && env.DZC_APPIMAGE_BUILDER
     ? ['-r=$ORIGIN/..:$ORIGIN'] : [];
   const ldflags = ['-s', '-w', ...(targets[target].GOOS === 'windows' ? ['-H=windowsgui'] : []),
-    ...appImagePaths, ...releaseUpdater, ...Object.entries(values).flatMap(([name, value]) => ['-X', `${identityPackage}.${name}=${value}`])].join(' ');
-  const goArgs = ['build', '-mod=readonly', `-modfile=${patch.modfile}`, '-trimpath', '-buildvcs=false', '-ldflags', ldflags, '-o', temporary, './cmd/' + binaryName];
+    ...appImagePaths, ...desktopLink, ...Object.entries(values).flatMap(([name, value]) => ['-X', `${identityPackage}.${name}=${value}`])].join(' ');
+  const goArgs = ['build', '-mod=readonly', `-modfile=${patch.modfile}`, '-trimpath', '-buildvcs=false',
+    ...(desktop ? ['-tags=mygo_nodownload,mygo_noinspector'] : []), '-ldflags', ldflags, '-o', temporary, './cmd/' + binaryName];
   const compile = () => {
     if (component !== 'mygo-desktop' || targets[target].GOOS !== 'windows') return run(go, goArgs, { cwd: moduleRoot, env: goEnv, stdio: 'inherit' });
     const resource = join(moduleRoot, 'cmd', binaryName, `dzc_icon_windows_${targets[target].GOARCH}.syso`);

@@ -38,6 +38,10 @@
 
 另移除应用侧手写的 OLE 拖出实现。这部分没有改写 MyGo 源码，未计入上表。Windows、Linux 和 macOS 均使用 `Window.StartDataDrag`，原有的授权、代次、重复拖放拦截和只复制约束保持不变。Windows 仍检查主键是否按下，仅提供文件列表，交由 MyGo 生成 `CF_HDROP`。取消和结束由同一个拖动会话处理。核对多文件、非 ASCII 路径、图片附件、取消及剪贴板保持不变。
 
+## 桌面发行构建
+
+打包脚本直接调用 Go，采用 [MyGo 的生产构建参数](https://github.com/egoist/mygo/blob/a50dce03bec3565d10d4550e736e162928b959e5/cmd/mygo/build.go)。桌面程序设置 `github.com/egoist/mygo.production=1`，通过 `mygo_noinspector` 和 `mygo_nodownload` 排除开发检查器和开发用的本地库下载逻辑。应用自身的签名更新保持独立。普通 `go test`、`go run` 和独立实验助手保留开发行为。这些是上游提供的构建选项，不增加运行库补丁。
+
 ## 复核步骤
 
 1. 对照 Go 模块标签、提交、`go.sum` 与清单。检查上游原文、应用调用点及替代路径。逐文件核对原始摘要和每个替换点的唯一性。

@@ -111,7 +111,9 @@ func (n *nativeMain) drawWindow() {
 			preset := n.preset()
 			tokens := preset.Tokens()
 			n.applyWindowTheme(c, tokens)
-			base, border := c.Theme().Background, c.Theme().Border
+			// The enclosing appearance binding owns this palette snapshot.
+			windowTheme := ui.Untrack(c.Theme)
+			base, border := windowTheme.Background, windowTheme.Border
 			var radius float32
 			if runtime.GOOS == "linux" && appearance.base != "retro" {
 				radius = float32(tokens.Radius)
@@ -146,7 +148,7 @@ func (n *nativeMain) drawWindow() {
 				})
 			}
 			if hasMaterial || radius > 0 || n.layoutShape() != nil {
-				palette := *c.Theme()
+				palette := *windowTheme
 				palette.Background = style.Transparent
 				c.SetTheme(&palette)
 			}
