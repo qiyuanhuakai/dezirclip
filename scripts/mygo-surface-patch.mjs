@@ -24,14 +24,9 @@ function replacePatch(source, before, after) {
 
 function windowsPatches(source) {
   const file = 'internal/windows/surface.go';
-  let surface = replacePatch(source(file, '665a7d316f359afa9ab1a30b0f8daade11c7e6124866223236b703c9df7fb08b'),
-    '\tcase wmSetCursor:\n\t\tif loword(lp) == htClient {',
-    `\tcase wmSetCursor:
-		if s.w.dragCursor != 0 {
-			procSetCursor.Call(s.w.dragCursor)
-			return 1, true
-		}
-		if loword(lp) == htClient {`);
+  let surface = source(file, '665a7d316f359afa9ab1a30b0f8daade11c7e6124866223236b703c9df7fb08b');
+  // WM_MOUSELEAVE clears hover during the native move loop. Keep the new
+  // hover cursor for later, but do not apply it over the drag cursor.
   surface = replacePatch(surface, '\ts.cursor = c\n\tvar pt point', `\ts.cursor = c
 	if s.w.dragCursor != 0 {
 		return
