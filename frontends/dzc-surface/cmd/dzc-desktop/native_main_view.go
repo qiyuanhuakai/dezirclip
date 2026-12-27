@@ -77,6 +77,28 @@ func (n *nativeMain) drawWindow() {
 		pointer.SetEditorPress(n.focusForInteraction)
 	}
 	presentation := n.presentation
+	// System changes can replace the host layout and all its editor owners.
+	// Never do that in the middle of a text session. A new request cancels
+	// the previous watcher. No timer or frame loop runs at rest.
+	ui.Watch(presentation.pendingDark.Get, func(dark, _ *bool) {
+		if dark == nil {
+			return
+		}
+		apply := func() {
+			if presentation != n.presentation || presentation.pendingDark.Peek() != dark {
+				return
+			}
+			if mode := n.preferences["app.color_mode"]; mode != "light" && mode != "dark" && c.FocusTakesText() {
+				return
+			}
+			presentation.pendingDark.Set(nil)
+			n.applySystemAppearance(*dark)
+		}
+		apply()
+		if presentation.pendingDark.Peek() == dark {
+			ui.AfterFrame(apply)
+		}
+	})
 	shell := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip))
 	shell.Children(func() {
 		if runtime.GOOS == "linux" {

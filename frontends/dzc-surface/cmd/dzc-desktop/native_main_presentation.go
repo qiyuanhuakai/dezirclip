@@ -62,6 +62,7 @@ type nativeWindowDialogs struct {
 }
 
 type nativePresentation struct {
+	pendingDark      *ui.Signal[*bool]
 	appearance       *ui.Signal[nativeWindowAppearance]
 	surface          *ui.Signal[nativeWindowSurface]
 	pane             *ui.Signal[nativePane]
@@ -84,7 +85,8 @@ type historyScope struct {
 
 func newNativePresentation() *nativePresentation {
 	return &nativePresentation{
-		appearance: ui.NewSignal(nativeWindowAppearance{}), surface: ui.NewSignal(nativeWindowSurface{}),
+		pendingDark: ui.NewSignal[*bool](nil),
+		appearance:  ui.NewSignal(nativeWindowAppearance{}), surface: ui.NewSignal(nativeWindowSurface{}),
 		pane:   ui.NewSignal(paneHistory),
 		chrome: ui.NewSignal(nativeWindowChrome{}), status: ui.NewSignal(nativeWindowStatus{}),
 		backgroundUpdate: ui.NewSignal(nativeBackgroundUpdate{}),
@@ -109,17 +111,21 @@ func (n *nativeMain) currentPane() nativePane {
 	}
 }
 
+func (n *nativeMain) syncNativeAppearance() {
+	n.presentation.appearance.Set(nativeWindowAppearance{
+		base: n.windowFrame().Kind, theme: n.theme, mode: n.mode,
+		font: nativeInterfaceFont(n.preferences), monospace: n.mainMonospaceFont(),
+		language: n.language(), revision: n.appearanceRevision,
+	})
+}
+
 func (n *nativeMain) syncNativeView() {
 	p := n.presentation
 	if p == nil {
 		return
 	}
 	pane := n.currentPane()
-	p.appearance.Set(nativeWindowAppearance{
-		base: n.windowFrame().Kind, theme: n.theme, mode: n.mode,
-		font: nativeInterfaceFont(n.preferences), monospace: n.mainMonospaceFont(),
-		language: n.language(), revision: n.appearanceRevision,
-	})
+	n.syncNativeAppearance()
 	state := n.history.State()
 	p.surface.Set(nativeWindowSurface{
 		opacity: n.currentSurfaceOpacity(), backgroundOpacity: n.currentBackgroundOpacity(),

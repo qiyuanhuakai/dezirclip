@@ -468,7 +468,28 @@ func (n *nativeMain) syncWindowPin() {
 }
 
 func (n *nativeMain) systemAppearanceChanged() {
-	dark := mygo.Theme.IsDark()
+	n.requestSystemAppearance(mygo.Theme.IsDark())
+}
+
+// A system notification may arrive in the middle of an IME transaction.
+// Coalesce it until the view can safely apply the host layout. Keep the
+// committed mode stable across unrelated snapshot and settings updates.
+func (n *nativeMain) requestSystemAppearance(dark bool) {
+	if n.presentation == nil {
+		n.systemDark = dark
+		return
+	}
+	if dark == n.systemDark {
+		n.presentation.pendingDark.Set(nil)
+		return
+	}
+	n.presentation.pendingDark.Set(&dark)
+	if n.window != nil {
+		n.window.Invalidate()
+	}
+}
+
+func (n *nativeMain) applySystemAppearance(dark bool) {
 	if dark == n.systemDark {
 		return
 	}
@@ -482,9 +503,9 @@ func (n *nativeMain) systemAppearanceChanged() {
 		n.mode = mode
 		n.appearanceMotionUntil = time.Now().Add(nativeAppearanceMotion)
 		n.resetPreviewSelection()
-		n.window.Invalidate()
+		n.syncNativeAppearance()
 	}
-	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+	if n.window != nil && (runtime.GOOS == "windows" || runtime.GOOS == "darwin") {
 		// A palette change can also change the recipe's window radius.
 		if err := updateWindowAppearance(n.window, previous, n.windowFrame(), mode, n.preferences["app.show_app_border"] != "false"); err != nil {
 			log.Printf("Native window appearance: %v", err)
