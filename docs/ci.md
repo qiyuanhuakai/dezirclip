@@ -22,17 +22,17 @@ pnpm run build
 
 ### 更新 Deziro UI
 
-`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，RC 1 使用公开的 [v0.9.1](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.9.1)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
+`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，RC 2 使用公开的 [v0.10.1](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.1)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
 
 ```sh
 cd frontends/dzc-surface
-GOWORK=off go get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.9.1 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.9.1
+GOWORK=off go get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.10.1 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.10.1 github.com/egoist/mygo@v1.0.0-beta.17
 GOWORK=off go mod tidy
 GOWORK=off go mod verify
 GOWORK=off go test ./...
 ```
 
-检查 `go.sum`、MyGo 版本与工具包补丁身份。重新验证八套主题的 16 组结果、独立主题、资源包和实际控件。对不同的输出查图，保留原主题和降级原因。见[主题作者指南](THEMES.md)。
+检查 `go.sum`、MyGo 版本与[运行库补丁清单及复核记录](mygo-patches.md)。若升级 MyGo，先对照上游和产品调用点逐项决定去留，再同步清单、模块摘要与构建脚本。重新验证八套主题的 16 组结果、独立主题、资源包和实际控件。对不同的输出查图，保留原主题和降级原因。见[主题作者指南](THEMES.md)。
 
 ## CI 与发行演练
 
@@ -60,7 +60,7 @@ gh workflow run release.yml --ref "$REF" -f mode=verify-rehearsed-runtime \
 
 ## 发布标签
 
-1. 用 `pnpm run release:set-version v0.4.0-rc.1` 同步 `package.json`、`packaging/desktop.json`、`Cargo.toml` 与 `Cargo.lock` 中的本地成员，按实际版本替换参数。增加对应的 `docs/releases/<tag>.md`，运行 `pnpm run release:set-version --check v0.4.0-rc.1`，提交并核对源码身份。
+1. 用 `pnpm run release:set-version v0.4.0-rc.2` 同步 `package.json`、`packaging/desktop.json`、`Cargo.toml` 与 `Cargo.lock` 中的本地成员，按实际版本替换参数。增加对应的 `docs/releases/<tag>.md`，运行 `pnpm run release:set-version --check v0.4.0-rc.2`，提交并核对源码身份。
 2. 指向目标提交的 `v*` 标签会触发 [Release](../.github/workflows/release.yml)。工作流核对签名配置和版本，创建草稿，执行源码准入、平台构建、安装验收和上传读回。普通标签在通过封存后自动发布，带预发布标记的标签只推进 Native Preview。
 3. 在常规完整发布中核对以下 32 个产品附件，另有 `dezirclip-candidate.json`。源码托管页面自动生成的源码链接不计入总数。
 

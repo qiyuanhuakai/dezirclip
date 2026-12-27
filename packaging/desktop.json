@@ -1,7 +1,7 @@
 {
   "productName": "DezirClip",
   "identifier": "io.github.qiyuanhuakai.dezirclip",
-  "version": "0.4.0-rc.1",
+  "version": "0.4.0-rc.2",
   "bundle": {
     "icon": [
       "icons/32x32.png",
