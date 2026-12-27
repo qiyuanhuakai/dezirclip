@@ -1,5 +1,5 @@
 {
-  "id": "mygo-v1.0.0-beta.17-native-v13",
+  "id": "mygo-v1.0.0-beta.17-native-v14",
   "strategy": "isolated_module_copy",
   "module": "github.com/egoist/mygo",
   "version": "v1.0.0-beta.17",

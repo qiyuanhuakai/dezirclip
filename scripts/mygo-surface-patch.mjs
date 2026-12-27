@@ -284,16 +284,8 @@ func (w *window) Focus() {
     '\tgtkLayerInitForWindow(w.win)', '\tinitRelativeLayerInput()\n\tgtkLayerInitForWindow(w.win)');
   layer = replacePatch(layer, 'layerMode(w.opts.Focusable, take, w.overlay, old, w.b.onKWin)',
     'layerMode(w.opts.Focusable && (!w.passivePanel || take), take, w.overlay, old, w.b.onKWin)');
-  layer = replacePatch(layer, `	m := monitorAt(x, y)
-	var g gdkRectangle
-	gdkMonitorGetGeometry(m, &g)
-	gtkLayerSetMonitor(w.win, m)`, `	display := gdkDisplayGetDefault()
-	m := monitorAt(x, y)
-	var g gdkRectangle
-	gdkMonitorGetGeometry(m, &g)
-	if surface := w.gdkSurface(); surface == 0 || !gtkWidgetGetMapped(w.win) || gdkDisplayGetMonitorAtSurface(display, surface) != m {
-		gtkLayerSetMonitor(w.win, m)
-	}`);
+  // Keep placeLayer's unconditional target selection. The compositor may
+  // still report the previous output when a second move arrives.
   // Keep beta.17's startLayerMove, monitor work area and layerResize constraints.
   // Native moves use accumulated deltas. Applying GTK's surface coordinates
   // while the surface itself moves would count each displacement twice.
@@ -326,7 +318,7 @@ func (w *window) applyLayerMove(dx, dy int) {
 	if m.edge < 0 {`);
   layer = replacePatch(layer, '\treturn true\n}\n\n// layerResize', '}\n\n// layerResize');
   const flyoutFile = 'internal/linux/flyout.go';
-  const flyout = replacePatch(source(flyoutFile, 'f5645ce6b2d355d312d8625a4cb79af79c2ff8a78c126b0fc67ec42d35e66bf8'),
+  let flyout = replacePatch(source(flyoutFile, 'f5645ce6b2d355d312d8625a4cb79af79c2ff8a78c126b0fc67ec42d35e66bf8'),
     `if w.h.ShouldClose() {
 		w.Close()
 	} else if lost {`, `if w.h.ShouldClose() {
@@ -338,6 +330,23 @@ func (w *window) applyLayerMove(dx, dy int) {
 		}
 		w.Close()
 	} else if lost {`);
+  flyout = replacePatch(flyout, `	w.hideFlyout()
+	gtkWidgetUnparent(w.win)`, `	w.hideFlyout()
+	// Older GTK 4 retains the focused popover twice on hide + unparent
+	// (gtk!9896). A pending tooltip can then query its destroyed surface.
+	// Only release focus still owned by this popover after popdown.
+	if w.closed {
+		return
+	}
+	if root := gtkWidgetGetRoot(w.win); root != 0 {
+		if focus := gtkWindowGetFocus(root); focus != 0 && gtkWidgetGetNative(focus) == w.win {
+			gtkWindowSetFocus(root, 0)
+			if w.closed {
+				return
+			}
+		}
+	}
+	gtkWidgetUnparent(w.win)`);
   const relativeSource = readFileSync(new URL('../frontends/dzc-surface/internal/buildinfo/patches/wayland-relative-pointer.go.in', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   return [[surfaceFile, Buffer.from(surface)], [windowFile, Buffer.from(window)], [flyoutFile, Buffer.from(flyout)], [layerFile, Buffer.from(layer)],
     ['internal/linux/dezirclip_relative_pointer.go', Buffer.from(relativeSource)]];
