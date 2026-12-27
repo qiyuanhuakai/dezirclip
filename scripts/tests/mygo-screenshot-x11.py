@@ -385,6 +385,10 @@ def check(desktop, helpers, *, native_main=False):
         clipboard.set_text('waiting for button full screenshot', -1)
         click('Full Screen Capture')
         wait(lambda: captured(width, height), 'Full-screen button did not copy the display')
+        if native_main:
+            # Clipboard ownership changes before the capture controller finishes
+            # and unlocks both buttons. Wait for the UI receipt before clicking.
+            wait(lambda: find('Copied to clipboard'), 'Full-screen capture was not acknowledged')
         region(lambda: click('Region Capture'))
         clipboard.set_text('waiting for hotkey full screenshot', -1)
         chord(Gdk.KEY_f)
