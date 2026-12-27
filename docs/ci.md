@@ -22,11 +22,11 @@ pnpm run build
 
 ### 更新 Deziro UI
 
-`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，RC 2 使用公开的 [v0.10.1](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.1)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
+`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，RC 2 使用公开的 [v0.10.2](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.2)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
 
 ```sh
 cd frontends/dzc-surface
-GOWORK=off go get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.10.1 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.10.1 github.com/egoist/mygo@v1.0.0-beta.17
+GOWORK=off go get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.10.2 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.10.2 github.com/egoist/mygo@v1.0.0-beta.17
 GOWORK=off go mod tidy
 GOWORK=off go mod verify
 GOWORK=off go test ./...
