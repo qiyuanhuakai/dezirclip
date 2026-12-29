@@ -37,6 +37,7 @@ func platformScenarios() []scenario {
 		{"desktop", "x11-platform", "linux", 12, platformX11},
 		{"desktop", "x11-service", "linux", 12, serviceX11},
 		{"desktop", "x11-idle", "linux", 6, x11Desktop("idle")},
+		{"desktop", "x11-observe", "linux", 8, x11Desktop("observe")},
 		{"desktop", "x11-preview", "linux", 6, x11Desktop("preview")},
 		{"desktop", "x11-wake", "linux", 6, x11Desktop("wake")},
 		{"desktop", "x11-settings", "linux", 6, x11Desktop("settings")},

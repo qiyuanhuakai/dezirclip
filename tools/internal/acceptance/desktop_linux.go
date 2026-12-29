@@ -66,6 +66,16 @@ func (s *suite) exerciseDesktop(p profile, d *display, editor, mode string) (err
 	capture := false
 	interact := n.focusTests
 	switch mode {
+	case "observe":
+		p.env = append(p.env, "DZC_DESKTOP_TIMING=1")
+		c.p.env = p.env
+		for i := range 48 {
+			c.add(fmt.Sprintf("历史样本 %02d English row", i), "text")
+		}
+		c.add(budget, "text")
+		c.add(decoy, "text")
+		c.db("set", "app.idle_destroy_enabled", "true", "app.idle_destroy_seconds", "5", "app.compact_mode", "true")
+		interact = n.observe
 	case "protection":
 		capture = true
 		interact = n.protect
