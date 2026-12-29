@@ -10,7 +10,7 @@ fn category(name: &str) -> &'static str {
     match name {
         "list" | "search" | "get" | "count" | "stats" | "watch" => "History & search",
         "add" | "edit" | "delete" | "clear" | "pin" | "unpin" | "tag" => "Manage entries",
-        "clipboard" | "copy" | "pick" | "tui" => "Clipboard & interactive tools",
+        "clipboard" | "copy" | "pick" | "rofi" | "tui" => "Clipboard & interactive tools",
         "import" | "export" | "theme" | "profile" => "Backups & themes",
         "service" | "privacy" | "capabilities" | "build-info" => "Service & diagnostics",
         "bash" | "zsh" | "fish" | "nu" | "pwsh" | "mcp" => "Shell & automation",

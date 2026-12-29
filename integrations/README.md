@@ -108,6 +108,15 @@ Windows 使用实际 `dzc.exe` 路径。正常安装使用当前用户数据库�
 
 直接加载包内 `integrations/shell/dzc.*` 的现有配置会运行 `PATH` 上的原生 `dzc`，也可用 `DZC_BIN` 指定路径。这些文件保留 `fzf` 默认值，可设置 `DZC_PICKER=tui` 切换到内置界面。由 `dzc bash/zsh/fish/pwsh/nu` 生成的初始化代码仍默认使用内置 TUI，并绑定生成代码的 `dzc`。两种方式共用同一份 Shell 实现。
 
-Python 适配器仍提供旧版兼容入口及 Rofi script mode 专用回调。原生 `dzc pick --backend rofi` 使用 Rofi 的逐行菜单。
+### 从旧脚本迁移
 
-开发测试使用 Python；设置 `DZC_TEST_BIN` 指向本次源码编译的 CLI 后运行 `python -m unittest discover -s integrations/tests -v`。Nu/真实 Windows 终端交互测试需要对应的可选测试环境；发布包不包含测试工具。
+0.5 起请把直接调用 `dzc-integrations.py` 的配置改为以下命令。已发布旧包的内容保持不变。
+
+| 旧子命令 | 原生入口 |
+| --- | --- |
+| `pick` | `dzc pick --backend fzf --action print`，可按原配置改成 dmenu、rofi 或 copy |
+| `tui` | `dzc tui --action print`。省略动作默认复制 |
+| `mcp` | `dzc mcp` |
+| `rofi` | `dzc rofi`，可加 `--query` 和 `--limit 100` |
+
+Rofi 脚本模式用 `rofi -show clipboard -modi 'clipboard:dzc rofi'`。也可让一个可执行的 Shell 文件执行 `exec dzc rofi "$@"`，把该文件路径填入 Rofi 配置。回调只认隐藏的正整数 `ROFI_INFO`，重新查询确认条目仍在当前候选范围后复制。显示文字和取消事件不会触发复制。原有 `dzc pick --backend rofi` 继续使用逐行菜单。

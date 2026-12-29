@@ -91,6 +91,15 @@ enum Commands {
     Copy(CopyArgs),
     /// Select history using the built-in interface or fzf/dmenu/rofi.
     Pick(PickCliArgs),
+    /// Serve Rofi script mode. Only the hidden ROFI_INFO selects an entry to copy.
+    Rofi {
+        #[arg(long, default_value = "")]
+        query: String,
+        #[arg(long, default_value_t = 100, value_parser = clap::value_parser!(i32).range(1..=200))]
+        limit: i32,
+        /// Display text supplied by Rofi, ignored even when it looks like a command.
+        selected_row: Option<std::ffi::OsString>,
+    },
     /// Browse and manage history in the terminal.
     Tui(BrowseCliArgs),
     /// Serve bounded, read-only local history tools over MCP stdio.
@@ -741,6 +750,12 @@ fn run(args: Cli) -> Result<(), String> {
         Commands::ClipboardOwner => {
             return dzc_platform::native_clipboard::serve_owner()
         }
+        Commands::Rofi { query, limit, .. } => {
+            let callback = cli::pick::Rofi::from_env()?;
+            let options = BrowseCliArgs { query, limit, ..Default::default() }.options()?;
+            let (history, _) = open_repos()?;
+            return callback.run(&options, &history);
+        }
         command => command,
     };
     let (clip_repo, tag_repo) = open_repos()?;
@@ -771,6 +786,7 @@ fn run(args: Cli) -> Result<(), String> {
         | Commands::BuildInfo { .. }
         | Commands::Capabilities { .. }
         | Commands::Mcp {..}
+        | Commands::Rofi { .. }
         | Commands::Profile(_)
         | Commands::Theme(_)
         | Commands::Bash

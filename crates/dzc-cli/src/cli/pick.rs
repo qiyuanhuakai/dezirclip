@@ -20,6 +20,62 @@ pub struct PickArgs {
     pub backend: Backend,
 }
 
+/// Rofi invokes a fresh process for each callback. Treat the display row
+/// as untrusted decoration and recheck eligibility before the copy permit.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Rofi {
+    List,
+    Select(i64),
+}
+
+impl Rofi {
+    pub fn from_env() -> Result<Self, String> {
+        let stage = std::env::var_os("ROFI_RETV").unwrap_or_else(|| "0".into());
+        let info = std::env::var_os("ROFI_INFO");
+        Self::parse(stage.to_str(), info.as_deref().and_then(std::ffi::OsStr::to_str))
+    }
+
+    fn parse(stage: Option<&str>, info: Option<&str>) -> Result<Self, String> {
+        match stage {
+            Some("0") => Ok(Self::List),
+            Some("1") => info
+                .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|id| *id > 0)
+                .map(Self::Select)
+                .ok_or_else(|| "Rofi did not supply a valid entry ID".to_owned()),
+            _ => Err("Rofi selection cancelled or unsupported".to_owned()),
+        }
+    }
+
+    fn respond(
+        self,
+        entries: &[ClipboardEntry],
+        mut out: impl Write,
+        copy: impl FnOnce(i64) -> Result<(), String>,
+    ) -> Result<(), String> {
+        match self {
+            Self::List => {
+                let mut body = String::from("\0prompt\x1fDezirClip\n\0no-custom\x1ftrue\n");
+                for entry in entries {
+                    if entry.id <= 0 {
+                        return Err("invalid history entry ID".into());
+                    }
+                    body.push_str(&format!("{}\0info\x1f{}\n", candidate_row(entry), entry.id));
+                }
+                out.write_all(body.as_bytes()).map_err(|e| e.to_string())
+            }
+            Self::Select(id) if entries.iter().any(|item| item.id == id) => copy(id),
+            Self::Select(_) => Err("Rofi entry is no longer in the candidate list".into()),
+        }
+    }
+
+    pub fn run(self, options: &BrowseOptions, repo: &HistoryService) -> Result<(), String> {
+        let entries = frontend::query_rows(options, repo)?;
+        self.respond(&entries, std::io::stdout().lock(), |id| frontend::copy_entry(id, repo))
+    }
+}
+
 pub fn run(args: &PickArgs, repo: &HistoryService) -> Result<Option<i64>, String> {
     let entries = frontend::query_rows(&args.options, repo)?;
     if entries.is_empty() {
@@ -135,6 +191,38 @@ mod tests {
             "source_app": "test", "timestamp": 0, "preview": preview, "is_pinned": false
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn rofi_only_trusts_the_hidden_id_of_a_current_candidate() {
+        let entries = [entry(42, "骗\n9\0info\x1f99\t$(not-executed)\u{202e}")];
+        let mut output = Vec::new();
+        Rofi::parse(Some("0"), Some("9")).unwrap()
+            .respond(&entries, &mut output, |_| panic!()).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        assert!(text.starts_with("\0prompt\x1fDezirClip\n\0no-custom\x1ftrue\n42\t"));
+        assert_eq!(text.lines().count(), 3);
+        assert_eq!(text.matches("\0info\x1f").count(), 1);
+        assert!(text.ends_with("\0info\x1f42\n"));
+        let mut calls = Vec::new();
+        let mut silent = Vec::new();
+        Rofi::parse(Some("1"), Some("42")).unwrap()
+            .respond(&entries, &mut silent, |id| { calls.push(id); Ok(()) }).unwrap();
+        assert_eq!(calls, [42]);
+        assert!(Rofi::Select(9).respond(&entries, &mut silent, |_| panic!()).is_err());
+        assert!(Rofi::Select(42).respond(&entries, &mut silent, |_| Err("denied".into())).is_err());
+        assert!(silent.is_empty());
+    }
+
+    #[test]
+    fn rofi_rejects_cancellation_and_invalid_metadata_before_history_access() {
+        for stage in [None, Some(""), Some("2"), Some("10"), Some("cancel")] {
+            assert!(Rofi::parse(stage, Some("42")).is_err());
+        }
+        for id in ["", "0", "-1", "+2", "4 ", "3\n", "４", "42; anything", "9223372036854775808"] {
+            assert!(Rofi::parse(Some("1"), Some(id)).is_err());
+        }
+        assert!(Rofi::parse(Some("1"), None).is_err());
     }
 
     #[test]

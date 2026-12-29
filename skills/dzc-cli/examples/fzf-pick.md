@@ -70,13 +70,7 @@ clipboard. This requires terminal permission and is limited to 100000 original
 UTF-8 bytes. Use `--osc52-passthrough tmux` only when one layer of tmux wrapping
 is needed. OSC52 does not read the local clipboard or synchronize history.
 
-For older CLI builds, the optional matching Python adapter remains available:
-
-```bash
-python3 /absolute/path/to/integrations/dzc-integrations.py pick --backend fzf --action copy
-```
-
-That compatibility route requires Python 3.10+ and the complete runnable
-integration directory, not just the launcher file. Windows commonly uses
-`python`. See [integration setup](../../../integrations/README.md) and
+Replace old script calls with `dzc pick --backend fzf --action copy`. For
+Rofi script mode use `dzc rofi` with version 0.5 or later. See
+[integration setup](../../../integrations/README.md) and
 [the CLI manual](../../../docs/cli.md) for version, path, and OSC52 details.
