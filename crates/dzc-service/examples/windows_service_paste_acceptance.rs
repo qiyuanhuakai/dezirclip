@@ -263,7 +263,7 @@ fn main()->Result<(),Box<dyn std::error::Error>> {
                     require(target.pid==target_pid && original_target.as_ref()==Some(&target),"SameOriginalFixtureTargetRequired")?;
                     let started=tokio::time::Instant::now();
                     let begin:CaptureBeginResult=client.call(Method::DesktopCaptureBegin,CaptureBeginParams{
-                        service_instance_id:fixed.service_instance_id,expected_epoch:fixed.privacy_epoch,copy_to_clipboard:Some(true),expected_paste_target:Some(target),
+                        png_bytes:None,service_instance_id:fixed.service_instance_id,expected_epoch:fixed.privacy_epoch,copy_to_clipboard:Some(true),expected_paste_target:Some(target),
                     },"CaptureBeginResult").await?;
                     intent.check(&begin.state)?;
                     let id=begin.capture_id.ok_or("GeneratedTransactionRequired")?;

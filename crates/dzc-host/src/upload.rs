@@ -1,4 +1,6 @@
 //! Generated actions retain an opaque original Core ticket before any body is produced.
+mod png_upload;
+
 use crate::{Host, Session};
 use dzc_core::{api::{CaptureTicket, PrivacyError, PrivacyReadPermit, PrivacyAccessIntent, SensitiveAccess}, capture::{CaptureData, CaptureFrame, CaptureReadMetadata, CaptureSource}};
 use dzc_protocol::wire::*;
@@ -6,15 +8,22 @@ use base64::Engine;
 use serde_json::Value;
 use std::{sync::{Arc,Mutex},time::{Duration,Instant}};
 
-struct Upload { id:String, owner:String, ticket:Option<CaptureTicket>, copy_permit:Option<PrivacyReadPermit>, epoch:u64, timestamp:i64, expires:Instant, bytes:Vec<u8>, paste_target:Option<Box<dyn crate::PreparedPaste>>, manual:Option<(ManualEntryParams, PrivacyReadPermit)>, clipboard_import: bool }
+struct Upload { png_bytes: Option<u32>, id:String, owner:String, ticket:Option<CaptureTicket>, copy_permit:Option<PrivacyReadPermit>, epoch:u64, timestamp:i64, expires:Instant, bytes:Vec<u8>, paste_target:Option<Box<dyn crate::PreparedPaste>>, manual:Option<(ManualEntryParams, PrivacyReadPermit)>, clipboard_import: bool }
 #[derive(Default)]
 pub(crate) struct Uploads(Arc<Mutex<Vec<Upload>>>);
 impl Uploads {
+    pub(crate) fn disconnect(&self, owner: &str) {
+        if let Ok(mut uploads) = self.0.lock() {
+            uploads.retain(|upload| upload.owner != owner);
+        }
+    }
+
     pub(crate) fn clear(&self) -> Result<(),WireErrorCode> { self.0.lock().map_err(|_|WireErrorCode::Unavailable)?.clear(); Ok(()) }
 }
 impl Host {
     fn register_upload(&self, uploads: &mut Vec<Upload>, upload: Upload, state: RuntimeState) -> Result<Value, WireErrorCode> {
         let id = upload.id.clone();
+        let png_bytes = upload.png_bytes;
         let storage = self.uploads.0.clone();
         let expired_id = id.clone();
         uploads.push(upload);
@@ -22,7 +31,7 @@ impl Host {
             std::thread::sleep(Duration::from_secs(5));
             if let Ok(mut uploads) = storage.lock() { uploads.retain(|upload| upload.id != expired_id); }
         }).is_err() { uploads.retain(|upload| upload.id != id); return Err(WireErrorCode::Unavailable); }
-        serde_json::to_value(CaptureBeginResult { capture_id: Some(id), state }).map_err(|_| WireErrorCode::Internal)
+        serde_json::to_value(CaptureBeginResult { capture_id: Some(id), state, png_bytes }).map_err(|_| WireErrorCode::Internal)
     }
 
     fn manual_permit(&self, request: &ManualEntryParams, now: i64) -> Result<PrivacyReadPermit, WireErrorCode> {
@@ -31,7 +40,7 @@ impl Host {
             Some(request.expected_epoch), now).map_err(crate::router::privacy_error)
     }
 
-    /// In-process Tauri and the authenticated Service share the same manual write and event.
+    /// All callers use the same manual write and event.
     pub fn add_manual_owned(&self, request: ManualEntryParams, content: String) -> Result<i64, WireErrorCode> {
         let _guard = self.requests.lock().map_err(|_| WireErrorCode::Unavailable)?;
         let permit = self.manual_permit(&request, crate::router::now_ms()?)?;
@@ -73,7 +82,7 @@ impl Host {
             }
             let state = self.snapshot()?;
             if state.privacy_epoch != request.expected_epoch { return Err(WireErrorCode::PrivacyEpochChanged); }
-            let upload = Upload { id: uuid::Uuid::new_v4().simple().to_string(), owner: session.id().into(), ticket: None,
+            let upload = Upload { png_bytes: None, id: uuid::Uuid::new_v4().simple().to_string(), owner: session.id().into(), ticket: None,
                 copy_permit: None, epoch: request.expected_epoch, timestamp: now, expires: Instant::now() + Duration::from_secs(5),
                 bytes: Vec::new(), paste_target: None, manual: Some((request, permit)), clipboard_import: false };
             return self.register_upload(&mut uploads, upload, state);
@@ -89,7 +98,7 @@ impl Host {
                     if !self.can_record_without_clipboard() { return Err(WireErrorCode::UnsupportedCapability); }
                     let state: LibraryStateParams = serde_json::from_value(parameters).map_err(|_| WireErrorCode::InvalidRequest)?;
                     CaptureBeginParams { service_instance_id: state.service_instance_id, expected_epoch: state.expected_epoch,
-                        copy_to_clipboard: None, expected_paste_target: None }
+                        copy_to_clipboard: None, expected_paste_target: None, png_bytes: None }
                 }
             } else {
                 serde_json::from_value(parameters).map_err(|_| WireErrorCode::InvalidRequest)?
@@ -98,6 +107,10 @@ impl Host {
             if request.service_instance_id!=state.service_instance_id || request.expected_epoch!=state.privacy_epoch {return Err(WireErrorCode::PrivacyBlocked);}
             if uploads.len()>=4 {return Err(WireErrorCode::Busy);}
             let copying=request.copy_to_clipboard.unwrap_or(false);
+            if request.png_bytes.is_some_and(|n| !(1..=png_upload::LIMIT).contains(&n)
+                || !copying || request.expected_paste_target.is_some() || clipboard_import) {
+                return Err(WireErrorCode::InvalidRequest);
+            }
             if copying && !self.actions.can_copy() {return Err(WireErrorCode::UnsupportedCapability);}
             if !copying && request.expected_paste_target.is_some() {return Err(WireErrorCode::InvalidRequest);}
             let paste_target=if request.expected_paste_target.is_some() {
@@ -107,23 +120,40 @@ impl Host {
             let ticket=match self.history.privacy().capture_ticket(now) {
                 Ok(ticket)=>Some(ticket),
                 Err(PrivacyError::PrivacySessionActive) if copying=>None,
-                Err(PrivacyError::PrivacySessionActive)=>return serde_json::to_value(CaptureBeginResult{capture_id:None,state}).map_err(|_|WireErrorCode::Internal),
+                Err(PrivacyError::PrivacySessionActive)=>return serde_json::to_value(CaptureBeginResult{capture_id:None,state,png_bytes:None}).map_err(|_|WireErrorCode::Internal),
                 Err(_)=>return Err(WireErrorCode::PrivacyBlocked),
             };
             let id=uuid::Uuid::new_v4().simple().to_string();
             if ticket.as_ref().is_some_and(|ticket|ticket.epoch()!=request.expected_epoch) {return Err(WireErrorCode::PrivacyBlocked);}
-            let upload = Upload{id,owner:session.id().into(),ticket,copy_permit,epoch:request.expected_epoch,timestamp:now,expires:Instant::now()+Duration::from_secs(5),bytes:Vec::new(),paste_target,manual:None,clipboard_import};
+            let upload = Upload{png_bytes:request.png_bytes,id,owner:session.id().into(),ticket,copy_permit,epoch:request.expected_epoch,timestamp:now,expires:Instant::now()+Duration::from_secs(5),bytes:Vec::new(),paste_target,manual:None,clipboard_import};
             return self.register_upload(&mut uploads, upload, state);
         }
         if method==Method::DesktopCaptureWrite {
             let request:CaptureWriteParams=serde_json::from_value(parameters).map_err(|_|WireErrorCode::InvalidRequest)?;
             let total=uploads.iter().map(|upload|upload.bytes.len()).sum::<usize>();
-            let upload=uploads.iter_mut().find(|upload|upload.id==request.capture_id && upload.owner==session.id()).ok_or(WireErrorCode::NotFound)?;
-            self.check_upload(upload,now)?;
-            if request.offset as usize!=upload.bytes.len() {return Err(WireErrorCode::InvalidRequest);}
-            let bytes=base64::engine::general_purpose::STANDARD.decode(request.data_base64).map_err(|_|WireErrorCode::InvalidRequest)?;
-            if bytes.len()>192*1024 || total.saturating_add(bytes.len())>32*1024*1024 {return Err(WireErrorCode::FrameTooLarge);}
-            upload.bytes.extend(bytes);
+            let index = uploads.iter().position(|u| u.id == request.capture_id && u.owner == session.id())
+                .ok_or(WireErrorCode::NotFound)?;
+            let upload = &mut uploads[index];
+            let write = self.check_upload(upload, now).and_then(|_| {
+                if request.offset as usize != upload.bytes.len() {
+                    return Err(WireErrorCode::InvalidRequest);
+                }
+                let bytes = base64::engine::general_purpose::STANDARD.decode(request.data_base64)
+                    .map_err(|_| WireErrorCode::InvalidRequest)?;
+                if bytes.len() > 192 * 1024 || total.saturating_add(bytes.len()) > 32 * 1024 * 1024 {
+                    return Err(WireErrorCode::FrameTooLarge);
+                }
+                if upload.png_bytes.is_some_and(|n| bytes.is_empty() || upload.bytes.len() + bytes.len() > n as usize) {
+                    return Err(WireErrorCode::InvalidRequest);
+                }
+                upload.bytes.extend(bytes);
+                Ok(())
+            });
+            if let Err(error) = write {
+                // Never continue a negotiated stream after its owner sent a bad chunk.
+                if upload.png_bytes.is_some() { uploads.remove(index); }
+                return Err(error);
+            }
             return serde_json::to_value(OperationResult{performed:true}).map_err(|_|WireErrorCode::Internal);
         }
         if method == Method::DesktopHistoryManualFinish {
@@ -173,7 +203,11 @@ impl Host {
         let upload=uploads.remove(index);
         drop(uploads);
         self.check_upload(&upload,now)?;
-        let value:Value=serde_json::from_slice(&upload.bytes).map_err(|_|WireErrorCode::InvalidRequest)?;
+        let value: Value = match upload.png_bytes {
+            Some(_) if request.paste == Some(true) => return Err(WireErrorCode::InvalidRequest),
+            Some(expected) => png_upload::finish(&upload.bytes, expected)?,
+            None => serde_json::from_slice(&upload.bytes).map_err(|_| WireErrorCode::InvalidRequest)?,
+        };
         dzc_protocol::wire::validate("GeneratedBody",&value).map_err(|_|WireErrorCode::InvalidRequest)?;
         let body:GeneratedBody=serde_json::from_value(value).map_err(|_|WireErrorCode::InvalidRequest)?;
         if let Some(permit)=upload.copy_permit {
@@ -346,6 +380,54 @@ mod tests {
     fn finish(host:&Host,session:&Session,id:&str)->Response {
         call(host,session,Method::DesktopCaptureFinish,serde_json::json!({"capture_id":id,"source_app":"Synthetic Emoji","inherited_protection":false,"paste":true}))
     }
+    #[test]
+    fn negotiated_png_is_single_owner_exact_length_and_commits_at_most_once() {
+        let original = crate::fixtures::synthetic_host();
+        let actions = Arc::new(Actions::default());
+        let host = Host::new(HostOptions { mode: HostMode::Service, history: original.history.clone(),
+            directory: original.directory.clone(), actions: actions.clone() }).unwrap();
+        let owner = session(&host, ClientRole::Desktop, true);
+        let foreign = session(&host, ClientRole::Desktop, true);
+        let png = include_bytes!("../../../frontends/dzc-surface/cmd/dzc-desktop/testdata/ocr-clipboard.png");
+        let start = || {
+            let state = host.snapshot().unwrap();
+            let result = call(&host, &owner, Method::DesktopCaptureBegin, serde_json::json!({
+                "service_instance_id":state.service_instance_id, "expected_epoch":state.privacy_epoch,
+                "copy_to_clipboard":true, "png_bytes":png.len()
+            })).result.unwrap();
+            assert_eq!(result["png_bytes"], png.len());
+            result["capture_id"].as_str().unwrap().to_owned()
+        };
+        let write = |client: &Session, id: &str, offset: usize, data: &[u8]| {
+            call(&host, client, Method::DesktopCaptureWrite, serde_json::json!({
+                "capture_id":id,"offset":offset,"data_base64":base64::engine::general_purpose::STANDARD.encode(data)
+            }))
+        };
+        let complete = |id: &str| call(&host,&owner,Method::DesktopCaptureFinish,
+            serde_json::json!({"capture_id":id,"source_app":"Synthetic","inherited_protection":false}));
+        let id = start();
+        assert!(write(&foreign,&id,0,png).error.is_some());
+        host.uploads.disconnect(foreign.id());
+        assert!(write(&owner,&id,0,&png[..1]).error.is_none());
+        assert!(complete(&id).error.is_some());
+        assert!(write(&owner,&id,1,&png[1..]).error.is_some());
+        let id = start();
+        assert!(write(&owner,&id,0,&png[..1]).error.is_none());
+        host.uploads.disconnect(owner.id());
+        assert!(write(&owner,&id,1,&png[1..]).error.is_some());
+        let id = start();
+        assert!(write(&owner,&id,1,png).error.is_some());
+        assert!(write(&owner,&id,0,png).error.is_some());
+        assert!(actions.copied.lock().unwrap().is_empty());
+        let id = start();
+        assert!(write(&owner,&id,0,&png[..1]).error.is_none());
+        assert!(write(&owner,&id,1,&png[1..]).error.is_none());
+        assert_eq!(complete(&id).result.unwrap()["performed"],true);
+        assert!(complete(&id).error.is_some());
+        assert_eq!(*actions.copied.lock().unwrap(), ["image"]);
+        assert!(begin(&host,&owner,false).result.unwrap().get("png_bytes").is_none());
+    }
+
     #[test]
     fn frozen_remote_selection_longer_than_upload_ttl_starts_transport_with_original_epoch() {
         let original=crate::fixtures::synthetic_host();

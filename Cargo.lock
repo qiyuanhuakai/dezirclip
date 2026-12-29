@@ -1224,6 +1224,7 @@ dependencies = [
  "dzc-platform",
  "dzc-protocol",
  "image",
+ "png",
  "rand 0.8.6",
  "security-framework",
  "semver",

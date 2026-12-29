@@ -1,5 +1,23 @@
 [
   {
+    "name": "capture-png-negotiation",
+    "schema": "CaptureBeginParams",
+    "valid": true,
+    "value": {"service_instance_id": "service", "expected_epoch": 1, "copy_to_clipboard": true, "png_bytes": 16777216}
+  },
+  {
+    "name": "capture-png-negotiation-too-large",
+    "schema": "CaptureBeginParams",
+    "valid": false,
+    "value": {"service_instance_id": "service", "expected_epoch": 1, "copy_to_clipboard": true, "png_bytes": 16777217}
+  },
+  {
+    "name": "capture-png-legacy-begin",
+    "schema": "CaptureBeginParams",
+    "valid": true,
+    "value": {"service_instance_id": "service", "expected_epoch": 1, "copy_to_clipboard": true}
+  },
+  {
     "name": "view-setting-automatic-updates",
     "schema": "ViewSettingParams",
     "valid": true,

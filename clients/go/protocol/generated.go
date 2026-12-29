@@ -274,10 +274,12 @@ type CaptureBeginParams struct {
     ServiceInstanceId string `json:"service_instance_id"`
     ExpectedEpoch uint64 `json:"expected_epoch"`
     CopyToClipboard *bool `json:"copy_to_clipboard,omitempty"`
+    PngBytes *uint32 `json:"png_bytes,omitempty"`
     ExpectedPasteTarget *WindowsPasteTarget `json:"expected_paste_target,omitempty"`
 }
 
 type CaptureBeginResult struct {
+    PngBytes *uint32 `json:"png_bytes,omitempty"`
     CaptureId *string `json:"capture_id,omitempty"`
     State RuntimeState `json:"state"`
 }

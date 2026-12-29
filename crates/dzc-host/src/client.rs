@@ -263,7 +263,7 @@ mod tests {
                         let request:Request=wire::decode("Request",&bytes).unwrap();
                         assert_eq!(request.method,Method::DesktopCaptureBegin);
                         assert_eq!(request.params["copy_to_clipboard"],true);
-                        let result=serde_json::to_value(CaptureBeginResult{capture_id:Some("1".repeat(32)),state}).unwrap();
+                        let result=serde_json::to_value(CaptureBeginResult{capture_id:Some("1".repeat(32)),state,png_bytes:None}).unwrap();
                         ipc::write_frame(&mut stream,&wire::encode("Response",&Response{request_id:request.request_id,result:Some(result),error:None}).unwrap(),Duration::from_secs(3)).await.unwrap();
                     } else {
                         let mut first=[0_u8;1];
@@ -277,7 +277,7 @@ mod tests {
                 let result=client.require_generated_copy().await;
                 if accepted {
                     result.unwrap();
-                    let _:CaptureBeginResult=client.call(Method::DesktopCaptureBegin,CaptureBeginParams{service_instance_id:client.hello.state.service_instance_id.clone(),expected_epoch:0,copy_to_clipboard:Some(true),expected_paste_target:None},"CaptureBeginResult").await.unwrap();
+                    let _:CaptureBeginResult=client.call(Method::DesktopCaptureBegin,CaptureBeginParams{png_bytes:None,service_instance_id:client.hello.state.service_instance_id.clone(),expected_epoch:0,copy_to_clipboard:Some(true),expected_paste_target:None},"CaptureBeginResult").await.unwrap();
                 } else {assert_eq!(result.unwrap_err().kind(),io::ErrorKind::Unsupported);}
                 drop(client);server.await.unwrap();std::fs::remove_dir_all(directory).unwrap();
             }

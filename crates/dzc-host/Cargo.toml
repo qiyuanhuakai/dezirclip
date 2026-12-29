@@ -15,6 +15,7 @@ darwin-helper = []
 native-screen = ["dzc-platform/native-screen", "dzc-platform/native-fonts", "dep:zeroize"]
 
 [dependencies]
+png.workspace = true
 zeroize = { workspace = true, optional = true }
 dzc-core.workspace = true
 dzc-platform = { workspace = true, features = ["ipc", "native-ocr"] }

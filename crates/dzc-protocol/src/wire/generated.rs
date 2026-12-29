@@ -369,11 +369,15 @@ pub struct CaptureBeginParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_to_clipboard: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub png_bytes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_paste_target: Option<WindowsPasteTarget>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CaptureBeginResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub png_bytes: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capture_id: Option<String>,
     pub state: RuntimeState,

@@ -1155,6 +1155,12 @@
         "copy_to_clipboard": {
           "type": "boolean"
         },
+        "png_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216,
+          "x-wire-integer": "uint32"
+        },
         "expected_paste_target": {
           "$ref": "#/$defs/WindowsPasteTarget"
         }
@@ -1168,6 +1174,12 @@
     "CaptureBeginResult": {
       "type": "object",
       "properties": {
+        "png_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216,
+          "x-wire-integer": "uint32"
+        },
         "capture_id": {
           "type": "string",
           "pattern": "^[a-f0-9]{32}$"

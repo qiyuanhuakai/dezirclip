@@ -104,18 +104,31 @@ async fn connection(host: Arc<Host>, mut stream: Stream, state: Arc<Connections>
     #[cfg(target_os = "macos")]
     host.actions.prepare_capture_before_reply();
     send(&mut stream, Response::success(id, serde_json::to_value(hello)?)).await?;
-    let owner = session.id().to_owned();
-    let result = requests(host.clone(), session, stream, state, stopped).await;
-    host.snapshots.disconnect(&owner);
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    host.recording.disconnect(&owner);
-    #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
-    host.screen.disconnect(&owner);
-    result
+    requests(host, session, stream, state, stopped).await
+}
+
+// A cancelled connection can still have a blocking dispatch in flight.
+// Reclaim transfers only after that last worker can no longer create one.
+struct ConnectionSession {
+    host: Arc<Host>,
+    session: Session,
+}
+
+impl Drop for ConnectionSession {
+    fn drop(&mut self) {
+        let owner = self.session.id();
+        self.host.snapshots.disconnect(owner);
+        self.host.uploads.disconnect(owner);
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        self.host.recording.disconnect(owner);
+        #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
+        self.host.screen.disconnect(owner);
+    }
 }
 
 async fn requests(host: Arc<Host>, session: Session, mut stream: Stream, state: Arc<Connections>, mut stopped: watch::Receiver<bool>) -> io::Result<()> {
-    let session = Arc::new(session);
+    let connection = Arc::new(ConnectionSession { host: host.clone(), session });
+    let session = &connection.session;
     loop {
         let timeout = Duration::from_secs(30);
         let timeout = if session.quick.active() { crate::quick::TIMEOUT } else { timeout };
@@ -130,9 +143,8 @@ async fn requests(host: Arc<Host>, session: Session, mut stream: Stream, state: 
                 _ => { send(&mut stream, Response::failure(request.request_id, WireErrorCode::Busy)).await?; continue; },
             }
         };
-        let worker_host = host.clone();
-        let worker_session = session.clone();
-        let response = tokio::task::spawn_blocking(move || { let _permit = permit; worker_host.dispatch(&worker_session, request) }).await.map_err(|_| io::Error::from(io::ErrorKind::Other))?;
+        let worker = connection.clone();
+        let response = tokio::task::spawn_blocking(move || { let _permit = permit; worker.host.dispatch(&worker.session, request) }).await.map_err(|_| io::Error::from(io::ErrorKind::Other))?;
         if host.is_stopping() && host.capture_stopped() { let _ = state.draining.send(true); }
         // Back on the Darwin helper's main loop, outside the request locks.
         #[cfg(target_os = "macos")]
