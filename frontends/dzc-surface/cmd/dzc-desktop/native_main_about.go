@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
+	"github.com/MoeForge/moego/regexp"
 	"slices"
 	"strconv"
 	"time"

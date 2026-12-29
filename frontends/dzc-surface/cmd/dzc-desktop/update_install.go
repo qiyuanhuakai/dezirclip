@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
+	"github.com/MoeForge/moego/regexp"
 	"runtime"
 	"strings"
 	"time"

@@ -2,7 +2,7 @@ package build
 
 import (
 	"fmt"
-	"image/png"
+	"github.com/MoeForge/moego/png"
 	"os"
 	"path/filepath"
 

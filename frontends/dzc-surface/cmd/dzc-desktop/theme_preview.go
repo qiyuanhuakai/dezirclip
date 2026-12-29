@@ -6,7 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"image/png"
+	"github.com/MoeForge/moego/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -215,7 +215,7 @@ func (sample *sampleTheme) export(o sampleOptions) (err error) {
 			if e != nil {
 				return fmt.Errorf("%s %s: %w", o.mode, o.scene, e)
 			}
-			if err = write(frame.File, func(w io.Writer) error { return (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(w, img) }); err != nil {
+			if err = write(frame.File, func(w io.Writer) error { return (&png.Encoder{CompressionLevel: png.BestSpeed, KeepColorType: true}).Encode(w, img) }); err != nil {
 				return err
 			}
 			report = append(report, frame)

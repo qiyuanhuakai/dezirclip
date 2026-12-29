@@ -7,7 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
+	"github.com/MoeForge/moego/regexp"
 	"strconv"
 	"strings"
 

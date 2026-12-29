@@ -5,7 +5,7 @@ import (
 	"context"
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/json"
-	"image/png"
+	"github.com/MoeForge/moego/png"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"

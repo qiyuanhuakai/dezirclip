@@ -4,7 +4,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"fmt"
 	"io/fs"
-	"regexp"
+	"github.com/MoeForge/moego/regexp"
 	"slices"
 	"sort"
 	"strings"

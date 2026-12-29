@@ -4,7 +4,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"fmt"
 	"image"
-	"image/png"
+	"github.com/MoeForge/moego/png"
 	"io/fs"
 	"log"
 	"strings"

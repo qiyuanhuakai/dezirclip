@@ -3,7 +3,7 @@ package protocol
 import (
 	"fmt"
 	"maps"
-	"regexp"
+	"github.com/MoeForge/moego/regexp"
 	"slices"
 	"strconv"
 	"strings"

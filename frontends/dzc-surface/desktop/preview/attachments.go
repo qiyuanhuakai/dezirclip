@@ -9,7 +9,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"path/filepath"
-	"regexp"
+	"github.com/MoeForge/moego/regexp"
 	"strings"
 
 	_ "golang.org/x/image/bmp"

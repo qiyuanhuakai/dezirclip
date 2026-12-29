@@ -5,7 +5,7 @@ import (
 	"context"
 	"github.com/MoeForge/moego/base64"
 	"errors"
-	"image/png"
+	"github.com/MoeForge/moego/png"
 	"slices"
 	"time"
 

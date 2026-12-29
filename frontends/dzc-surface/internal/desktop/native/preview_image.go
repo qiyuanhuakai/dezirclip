@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"github.com/MoeForge/moego/base64"
 	"image"
-	"image/png"
+	"github.com/MoeForge/moego/png"
 	"math"
 	"strings"
 

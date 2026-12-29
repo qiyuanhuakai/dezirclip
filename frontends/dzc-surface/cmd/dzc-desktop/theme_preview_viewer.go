@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
+	"github.com/MoeForge/moego/png"
 	"os"
 	"os/exec"
 	"path/filepath"

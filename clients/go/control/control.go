@@ -6,7 +6,7 @@ import (
     "github.com/MoeForge/moego/json"
     "errors"
     "io"
-    "regexp"
+    "github.com/MoeForge/moego/regexp"
 
     "github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 )
