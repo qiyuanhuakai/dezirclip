@@ -155,11 +155,6 @@ impl SqliteClipboardRepository {
     pub(crate) fn quick_paste_presentation(&self) -> CoreResult<QuickPastePresentation> {
         self.quick_preferences().map(|v|v.presentation)
     }
-    pub(crate) fn uses_external_quick_paste(&self) -> CoreResult<bool> {
-        let conn = self.conn.lock().map_err(|_| CoreError::validation("SettingsUnavailable"))?;
-        conn.query_row("SELECT EXISTS(SELECT 1 FROM settings WHERE key='app.quick_paste_renderer' AND value='mygo')",
-            [], |row| row.get(0)).map_err(|error| CoreError::from(error.to_string()))
-    }
     pub(crate) fn automatic_update_preference(&self) -> CoreResult<Option<AutomaticUpdatePreference>> {
         let conn = self.conn.lock().map_err(|_| CoreError::validation("SettingsUnavailable"))?;
         let enabled = SqliteSettingsRepository::get_raw(&conn, UPDATE_AUTO_CHECK.key)
@@ -362,19 +357,27 @@ mod tests {
         assert_eq!(default.layout(), "list");
         assert_eq!(default.locale, "system");
         assert_eq!(default.entry_slots(false), None);
-        assert!(!repository.uses_external_quick_paste().unwrap());
+        for key in ["app.quick_paste_renderer", "app.disable_webview_gpu"] {
+            assert!(!dzc_protocol::settings::DESKTOP_PREFERENCE_KEYS.contains(&key));
+        }
         shared.lock().unwrap().execute_batch("INSERT OR REPLACE INTO settings VALUES
             ('app.quick_paste_layout', 'ring'),
             ('app.quick_paste_full_sectors', '12'),
             ('app.quick_paste_half_sectors', 'invalid old value'),
             ('app.language', 'en'),
-            ('app.quick_paste_renderer', 'mygo');").unwrap();
+            ('app.disable_webview_gpu', 'true'),
+            ('app.quick_paste_renderer', 'tauri');").unwrap();
         let saved = repository.quick_paste_presentation().unwrap();
         assert_eq!(saved.layout(), "ring");
         assert_eq!(saved.locale, "en");
         assert_eq!(saved.entry_slots(false), Some(12));
         assert_eq!(saved.entry_slots(true), Some(5));
-        assert!(repository.uses_external_quick_paste().unwrap());
+        // Existing data is left intact for the old client and backup readers.
+        let count: i64 = shared.lock().unwrap().query_row(
+            "SELECT COUNT(*) FROM settings WHERE (key='app.quick_paste_renderer' AND value='tauri')
+            OR (key='app.disable_webview_gpu' AND value='true')", [], |row| row.get(0)
+        ).unwrap();
+        assert_eq!(count, 2);
     }
 
     #[test]

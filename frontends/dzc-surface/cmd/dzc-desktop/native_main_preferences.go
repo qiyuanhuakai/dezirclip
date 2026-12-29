@@ -248,8 +248,8 @@ func (n *nativeMain) applyViewSettings(settings map[string]string) bool {
 // only when the current view uses it. Window-wide appearance is the default.
 func (n *nativeMain) preferenceVisible(key string) bool {
 	switch key {
-	case "app.window_width", "app.window_height", "app.disable_webview_gpu",
-		"app.classification_enabled", "app.hidden_filter_chips", "app.quick_paste_renderer",
+	case "app.window_width", "app.window_height",
+		"app.classification_enabled", "app.hidden_filter_chips",
 		"app.rich_text_snapshot_cache_limit", "app.rich_text_snapshot_preview", "app.search_fuzzy_enabled",
 		"app.search_regex_enabled", "app.tag_manager_size":
 		return false

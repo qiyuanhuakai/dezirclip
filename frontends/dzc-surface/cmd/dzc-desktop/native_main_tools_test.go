@@ -29,7 +29,7 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 			full, haveFull := view.Find(n.text("screenshot_full_hotkey"))
 			action, haveAction := view.Find(n.text("capture_region_now"))
 			status := "Example OCR (" + n.text("ocr_engine_available") + ")"
-			if !haveFull || !haveAction || action.Y < full.Y || !view.HasText("MyGo Native") || !view.HasText(status) {
+			if !haveFull || !haveAction || action.Y < full.Y || !view.HasText(n.text("quick_paste_hotkey_label")) || !view.HasText(status) {
 				t.Fatalf("capture settings are incomplete or out of order: %v", view.Texts())
 			}
 			scope := preferenceScope(protocol.RuntimeState{ServiceInstanceId: "host"})
@@ -61,7 +61,7 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 			quickPaste := n.preferenceController.BeginWrite(scope, "app.quick_paste_enabled", "false")
 			n.syncSettingsView()
 			view.Frame()
-			if view.HasText(n.text("capture_region_now")) || view.HasText("MyGo Native") {
+			if view.HasText(n.text("capture_region_now")) || view.HasText(n.text("quick_paste_hotkey_label")) {
 				t.Fatal("panel details did not follow the pending switch values")
 			}
 			n.preferenceController.FinishWrite(screenshot, scope)
@@ -71,7 +71,7 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 			n.ocrEngineFailed = true
 			n.syncSettingsView()
 			view.Frame()
-			if view.HasText(n.text("capture_region_now")) || view.HasText("MyGo Native") ||
+			if view.HasText(n.text("capture_region_now")) || view.HasText(n.text("quick_paste_hotkey_label")) ||
 				view.HasText(status) || !view.HasText(n.text("ocr_engine_check_failed")) || !view.HasText(n.text("common_retry")) {
 				t.Fatalf("capture settings did not follow current state: %v", view.Texts())
 			}

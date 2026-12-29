@@ -46,8 +46,6 @@ mod settings;
 pub use settings::{AutomaticUpdatePreference, QuickPastePresentation, QuickSettings, SurfaceAppearancePreferences, UpdateAttemptChannel};
 mod desktop_startup;
 pub use desktop_startup::{DesktopStartupPreferences, DEFAULT_MAIN_HOTKEY, DEFAULT_QUICK_PASTE_HOTKEY};
-mod startup;
-pub use startup::probe_startup_disable_webview_gpu;
 mod themes;
 pub use themes::{ThemeImportOutcome, ThemeInspection, ThemeRemovalOutcome};
 mod queue;

@@ -861,14 +861,6 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context) {
 				n.platformHint("quick-paste-half-ring", n.text("wayland_half_ring_unavailable"))
 			}
 		})
-		if !platform.NativeWayland() {
-			ui.Column().Key("quick-paste-renderer").Style(s.MinWidth(0), nativeSettingReveal).Children(func() {
-				n.settingsForm().Row(c, patterns.FormRowOptions{Detail: true}).Children(func() {
-					n.settingsForm().DetailLabel(c, n.text("quick_paste_renderer"))
-					ui.Text("MyGo Native").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				})
-			})
-		}
 	})
 }
 

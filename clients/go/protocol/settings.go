@@ -223,7 +223,6 @@ func DesktopSettingMethod(key string) Method {
 		"app.compact_mode",
 		"app.custom_background",
 		"app.custom_background_opacity",
-		"app.disable_webview_gpu",
 		"app.edge_docking",
 		"app.emoji_favorites",
 		"app.emoji_panel_enabled",

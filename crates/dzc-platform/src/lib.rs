@@ -24,8 +24,6 @@ pub mod native_clipboard;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod runtime;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
-pub mod startup;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod process_memory;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod crash_diagnostics;

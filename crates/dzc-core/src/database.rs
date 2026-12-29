@@ -355,10 +355,6 @@ pub(crate) fn seed_preference_defaults(conn: &Connection) -> Result<()> {
         [],
     )?;
     conn.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.disable_webview_gpu', 'false')",
-        [],
-    )?;
-    conn.execute(
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.window_pinned', 'false')",
         [],
     )?;

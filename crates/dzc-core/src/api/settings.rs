@@ -163,9 +163,6 @@ impl HistoryService {
     pub fn quick_paste_presentation(&self) -> CoreResult<QuickPastePresentation> {
         self.repository.quick_paste_presentation()
     }
-    pub fn uses_external_quick_paste(&self) -> CoreResult<bool> {
-        self.repository.uses_external_quick_paste()
-    }
     pub fn automatic_update_preference(&self) -> CoreResult<Option<AutomaticUpdatePreference>> {
         self.repository.automatic_update_preference()
     }
