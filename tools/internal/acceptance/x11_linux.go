@@ -47,12 +47,22 @@ func openDisplay(ctx context.Context) (*display, error) {
 			}
 		}
 	}
-	for _, name := range []string{"_NET_CLIENT_LIST", "_NET_ACTIVE_WINDOW", "_NET_WM_NAME", "_NET_WM_PID", "_NET_WM_STATE", "_NET_WM_STATE_ABOVE", "UTF8_STRING"} {
+	for _, name := range []string{"_NET_SUPPORTING_WM_CHECK", "_NET_CLIENT_LIST", "_NET_ACTIVE_WINDOW", "_NET_WM_NAME", "_NET_WM_PID", "_NET_WM_STATE", "_NET_WM_STATE_ABOVE", "UTF8_STRING"} {
 		a, err := x.InternAtom(conn, false, uint16(len(name)), name).Reply()
 		if err != nil {
 			return nil, err
 		}
 		d.atoms[name] = a.Atom
+	}
+	if err = until(ctx, 10*time.Second, "private window manager", func() bool {
+		const key = "_NET_SUPPORTING_WM_CHECK"
+		owned := d.property(d.root, key)
+		if len(owned) != 4 {
+			return false
+		}
+		return string(d.property(x.Window(xgb.Get32(owned)), key)) == string(owned)
+	}); err != nil {
+		return nil, err
 	}
 	d.accessibility, err = openAccessibility(ctx)
 	if err != nil {
@@ -77,6 +87,23 @@ func (d *display) active() x.Window {
 	return x.Window(xgb.Get32(data))
 }
 func (d *display) window(name string) x.Window {
+	if name == hoverTitle {
+		// Override-redirect windows do not appear in _NET_CLIENT_LIST.
+		if tree, e := x.QueryTree(d.xc, d.root).Reply(); e == nil {
+			for _, w := range tree.Children {
+				// A GTK popover uses the executable name and shares the
+				// parent's X client resource space. Tooltips and hidden
+				// helper windows must not be mistaken for the preview.
+				title := string(d.property(w, "_NET_WM_NAME"))
+				mask := x.Window(x.Setup(d.xc).ResourceIdMask)
+				if title == name || title == "dzc-desktop" && w&^mask == d.window(mainTitle)&^mask && d.bounds(w).Dx() >= 280 {
+					if a, e := x.GetWindowAttributes(d.xc, w).Reply(); e == nil && a.MapState == x.MapStateViewable && a.OverrideRedirect {
+						return w
+					}
+				}
+			}
+		}
+	}
 	data := d.property(d.root, "_NET_CLIENT_LIST")
 	for len(data) >= 4 {
 		w := x.Window(xgb.Get32(data))

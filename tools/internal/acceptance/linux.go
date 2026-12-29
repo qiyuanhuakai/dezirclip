@@ -19,6 +19,15 @@ func platformScenarios() []scenario {
 		{"desktop", "wayland-history", "linux", 12, func(s *suite) error { return s.wayland("history") }},
 		{"desktop", "x11-platform", "linux", 12, platformX11},
 		{"desktop", "x11-service", "linux", 12, serviceX11},
+		{"desktop", "x11-idle", "linux", 6, x11Desktop("idle")},
+		{"desktop", "x11-preview", "linux", 6, x11Desktop("preview")},
+		{"desktop", "x11-wake", "linux", 6, x11Desktop("wake")},
+		{"desktop", "x11-settings", "linux", 6, x11Desktop("settings")},
+		{"desktop", "x11-drag", "linux", 6, x11Desktop("drag")},
+		{"desktop", "x11-protection", "linux", 6, x11Desktop("protection")},
+		{"desktop", "x11-focus", "linux", 6, x11Desktop("focus")},
+		{"desktop", "x11-hotkeys", "linux", 6, x11Desktop("keyboard")},
+		{"desktop", "x11-middle", "linux", 6, x11Desktop("middle")},
 		{"desktop", "linux-screenshots", "linux", 10, screenshots},
 		{"desktop", "x11-canvas", "linux", 6, func(s *suite) error {
 			return s.consumer(true, func(s *suite, p profile, exe string) error {
@@ -42,7 +51,25 @@ func (s *suite) xvfb(p profile, worker string, args ...string) error {
 		return err
 	}
 	env := append(p.env, "GDK_BACKEND=x11", "XDG_SESSION_TYPE=x11", "MYGO_GPU=0", "GTK_A11Y=atspi", "NO_AT_BRIDGE=0")
-	cmd := []string{"xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp", "dbus-run-session", "--", exe, "--root", s.root, "test", "private-session", worker, s.bin}
+	// Leave portal and GVFS activation out of these private X sessions.
+	// Their FUSE mounts can outlive a stopped test bus and trap the profile.
+	services := filepath.Join(p.dir, "dbus-services")
+	if err := os.Mkdir(services, 0700); err != nil {
+		return err
+	}
+	const a11y = "org.a11y.Bus.service"
+	if err := copyOne("/usr/share/dbus-1/services/"+a11y, filepath.Join(services, a11y), 0600); err != nil {
+		return err
+	}
+	busConf := filepath.Join(p.dir, "session.conf")
+	conf := fmt.Sprintf(`<busconfig><type>session</type><listen>unix:tmpdir=%s</listen><auth>EXTERNAL</auth>
+      <servicedir>%s</servicedir><policy context="default"><allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/></policy>
+    </busconfig>`, p.dir, services)
+	if err := os.WriteFile(busConf, []byte(conf), 0600); err != nil {
+		return err
+	}
+	env = append(env, "GIO_USE_VFS=local")
+	cmd := []string{"xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp", "dbus-run-session", "--config-file=" + busConf, "--", exe, "--root", s.root, "test", "private-session", worker, s.bin}
 	return s.invoke(p.dir, env, append(cmd, args...)...)
 }
 
@@ -80,6 +107,11 @@ func runSession(s *suite, args []string) error {
 	}
 	defer d.close()
 	switch args[0] {
+	case "desktop":
+		if len(args) != 4 {
+			return errors.New("missing GTK target or scenario")
+		}
+		return s.exerciseDesktop(p, d, args[2], args[3])
 	case "canvas":
 		if len(args) != 3 {
 			return errors.New("missing canvas")
