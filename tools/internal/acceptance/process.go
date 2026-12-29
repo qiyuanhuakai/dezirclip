@@ -21,9 +21,13 @@ func (s *suite) start(dir string, env []string, args ...string) (*child, error) 
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	return watch(cmd), nil
+}
+
+func watch(cmd *exec.Cmd) *child {
 	p := &child{cmd: cmd, done: make(chan struct{})}
 	go func() { p.err = cmd.Wait(); close(p.done) }()
-	return p, nil
+	return p
 }
 
 func (p *child) stop() {

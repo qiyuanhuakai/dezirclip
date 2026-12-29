@@ -13,6 +13,10 @@ import (
 
 func platformScenarios() []scenario {
 	return []scenario{
+		{"desktop", "wayland-platform", "linux", 12, func(s *suite) error { return s.wayland("platform") }},
+		{"desktop", "wayland-history", "linux", 12, func(s *suite) error { return s.wayland("history") }},
+		{"desktop", "x11-platform", "linux", 12, platformX11},
+		{"desktop", "x11-service", "linux", 12, serviceX11},
 		{"desktop", "x11-canvas", "linux", 6, func(s *suite) error {
 			return s.consumer(true, func(s *suite, p profile, exe string) error {
 				return s.xvfb(p, "canvas", exe)
@@ -41,6 +45,12 @@ func (s *suite) xvfb(p profile, worker string, args ...string) error {
 
 func init() { privateSession = runSession }
 func runSession(s *suite, args []string) error {
+	if len(args) == 3 && args[0] == "wayland" {
+		return s.compositor(args[1], args[2])
+	}
+	if len(args) == 2 && args[0] == "wayland-desktop" {
+		return s.desktopSession(args[1])
+	}
 	if len(args) < 2 {
 		return errors.New("missing worker")
 	}
