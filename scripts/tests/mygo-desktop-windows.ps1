@@ -1203,7 +1203,7 @@ public class FixtureEditor {
             [pscustomobject]@{
                 pid = $startedServiceProcess.Id
                 executable = $startedServiceProcess.Path
-                sha256 = (Get-FileHash -LiteralPath $startedServiceProcess.Path -Algorithm SHA256).Hash
+                sha256 = Get-ProbeFileSHA256 $startedServiceProcess.Path
                 created_at = $startedServiceProcess.StartTime.ToUniversalTime().ToString('o')
                 crashed = $false
                 exit = $null
@@ -1339,14 +1339,14 @@ public class FixtureEditor {
             $null = $resident.Handle
             $null = $main.Handle
             $guide = Join-Path (Split-Path $exe) 'skills/dzc-cli/SKILL.md'
-            $guideHash = (Get-FileHash -LiteralPath $guide).Hash
+            $guideHash = (Get-ProbeFileSHA256 $guide)
             Add-Content -LiteralPath $guide -Value 'Synthetic pre-update package marker'
             $oldEndpoint = & $cli service desktop-endpoint | ConvertFrom-Json
             if ($LASTEXITCODE -or !$oldEndpoint.instance) { throw 'Cannot identify the original Service' }
             $update = Start-Process -FilePath $installer -ArgumentList @('/S', "/UPDATEPARENT=$($resident.Id)") -WindowStyle Hidden -PassThru
             $updateStarted = $update.StartTime
             if ($update.WaitForExit(500)) { throw "Installer exited before the resident ($($update.ExitCode))" }
-            if ((Get-FileHash -LiteralPath $guide).Hash -eq $guideHash) { throw 'Installer replaced files before the resident exited' }
+            if ((Get-ProbeFileSHA256 $guide) -eq $guideHash) { throw 'Installer replaced files before the resident exited' }
             Invoke-ResidentTrayExit $resident
             $null = Wait-Until { $resident.HasExited -and $main.HasExited } 'Original desktop did not exit for the update'
             if ($resident.ExitCode -ne 0 -or $main.ExitCode -ne 0) {
@@ -1371,7 +1371,7 @@ public class FixtureEditor {
             if ($LASTEXITCODE -or $newEndpoint.database -cne $oldEndpoint.database -or !$newEndpoint.instance -or $newEndpoint.instance -eq $oldEndpoint.instance) {
                 throw 'Updated desktop did not open the original history with a new Service'
             }
-            if ((Get-FileHash -LiteralPath $guide).Hash -ne $guideHash) { throw 'Installer did not replace the staged payload' }
+            if ((Get-ProbeFileSHA256 $guide) -ne $guideHash) { throw 'Installer did not replace the staged payload' }
             Write-Host 'Verified the installer waits for native desktop exit, replaces the payload and reopens the original history'
             $newService = Get-Process -Id $newEndpoint.pid
             $null = $resident.Handle

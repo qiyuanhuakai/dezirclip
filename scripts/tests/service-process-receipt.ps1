@@ -1,3 +1,19 @@
+# PowerShell 5.1 on a hosted image need not expose the Utility script module.
+# Use the same digest for a running Service and the installer's marker file.
+function Get-ProbeFileSHA256([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $algorithm = [Security.Cryptography.SHA256]::Create()
+        try {
+            return [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '')
+        } finally {
+            $algorithm.Dispose()
+        }
+    } finally {
+        $stream.Dispose()
+    }
+}
+
 function Update-RecordedServiceExit($Process, [string]$Receipt) {
     if (!$Process -or !$Receipt) { return }
     $Process.Refresh()
@@ -20,7 +36,7 @@ function Start-RecordedService([string]$Executable, [string]$Arguments, [string]
         throw 'Recorded Service launches require a disposable GitHub runner'
     }
     $path = (Resolve-Path -LiteralPath $Executable).Path
-    $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    $hash = Get-ProbeFileSHA256 $path
     $process = [Diagnostics.Process]::new()
     $process.StartInfo.FileName = $path
     $process.StartInfo.Arguments = $Arguments
