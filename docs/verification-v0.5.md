@@ -295,3 +295,10 @@ M1 仍需迁移表情字形预览源、复核平台打包版本派生、补齐�
 | `064e1370`、`b8a9370a` | 生产代码统一使用 MoeGo Base64、PNG、regexp。测试以标准库为互通参照。保留图像解码注册，预览保持色型。验证坏填充、逐像素透明通道和中文正则。原图和剪贴板格式不变。 |
 | `8ae7e1a2` | 在 v1 请求中可选声明 PNG 大小，仅服务端原样确认才去掉内层数据 URL。外层仍是 192 KiB 分块。5 MiB 样本写入由 36 次降到 27 次。两条连接并发，原文、取消、截断和会话隔离通过。三轮完成后强制 GC 的 Go 活堆 13482176、13392328、13595728 字节，仅作诊断。断开时最后一个阻塞工作退出后即回收上传。 |
 | `059152af` | `--theme-preview` 保持独立隔离进程，直接通过 MyGo FFI 调用同一 Rust 主题编译器，省去启动 CLI 和通过管道传输主题。缺模块或版本、ABI 不匹配时保留随包命令。解析错误不会重试。同步调用期间借用输入，Rust 返回的字节由同一模块释放，取消丢弃结果。release 使用 unwind 支持 panic 边界。Windows x64 的真实 DLL 四路并发、360 次成功与 360 次拒绝通过。Windows 和 Linux 原生构建均实际加载模块，`desktop / offline-preview` 在两端分别比对两条路径的 20 张 PNG，逐字节相同。历史条目的转换、二维码仍需 Host 授权读取和最终写入，未在渲染端增加正文副本。 |
+
+### M2 终端和数据验收
+
+- `4781dc69`。仅供测试的 `cargo build --locked -p dzc-core --features fixture --example profile_fixture` 在全新资料路径保留标记，再用 Core 注册的可见性函数执行固定的查询和事务。已有文件、无标记资料和无效设置事务均有拒绝测试。Windows STA 只在临时托管桌面执行，使用同一夹具。另用 `test unit --scenario delayed-wheel` 隔离调整 MyGo 虚拟时钟，Windows x64 已通过。
+- `dzc-dev test integration --scenario cli-history,cli-backup,cli-capabilities,cli-mcp,cli-picker,cli-shell` 在 Windows 和 Linux 运行。测试四种搜索的分页、稀疏 ID 和长 HTML 恢复、未来格式回滚、无会话能力探测、只读 MCP、敏感标签与旧密文、伪造选择行和拒绝不安全的外部参数。旧 Python 入口本身的参数解析测试随入口退役。脚本模式改测 Rust Rofi 回调，外部菜单按 fzf、dmenu 和 Rofi 三种协议逐字节检查。
+- Windows x64 还执行 `cli-tui,cli-nu`。系统 ConPTY 驱动 19 个独立终端场景，检查 VT 输入、模式恢复、重定向、确认删除前的粘贴边界、超长和截断输入。PowerShell 与 Nushell 0.116.0 另有 13 组交互，覆盖 Ctrl-G、取消、内置 TUI、Vi 模式和缺失程序。八组 Windows CLI 验收在同一次运行中通过。
+- Linux x64 的 Bash 真 PTY 进行中英文输入、光标、CRLF、取消和 C locale 复核。Bash 4.4 按已公布的 Bash 5 最低版本要求，验证明确拒绝且不改变输入。Zsh、Fish 测试自动加载配置与下发的脚本。以上是开发机的合成资料记录，候选制品的运行另计。

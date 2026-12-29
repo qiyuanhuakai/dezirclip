@@ -22,7 +22,7 @@ func windowsInteraction(s *suite, bin string, flags ...string) error {
 	return s.invoke(s.root, nil, append(args, flags...)...)
 }
 func windowsInteractions() []scenario {
-	var list []scenario
+	list := []scenario{{"integration", "cli-shell", "windows", 5, cliCase(windowsShell)}, {"integration", "cli-nu", "windows", 5, cliCase(windowsNu)}, {"integration", "cli-tui", "windows", 6, cliCase(windowsTerminal)}}
 	for _, item := range []struct {
 		name string
 		args []string

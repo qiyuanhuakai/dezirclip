@@ -102,6 +102,11 @@ func scenarios() []scenario {
 		{"unit", "go-desktop", "", 12, goTests("frontends/dzc-surface")},
 		{"unit", "rust", "", 30, func(s *suite) error { return s.unit("", "cargo", "test", "--locked", "--workspace") }},
 		{"desktop", "offline-preview", "", 5, preview},
+		{"integration", "cli-history", "", 3, cliCase(cliHistory)},
+		{"integration", "cli-backup", "", 3, cliCase(cliBackup)},
+		{"integration", "cli-capabilities", "", 3, cliCase(cliCapabilities)},
+		{"integration", "cli-mcp", "", 5, cliCase(cliMCP)},
+		{"integration", "cli-picker", "", 5, cliCase(cliPicker)},
 		{"integration", "headless", "", 5, headless},
 	}
 	return append(list, platformScenarios()...)
@@ -111,8 +116,12 @@ func goTests(dir string) func(*suite) error {
 }
 
 var privateSession func(*suite, []string) error
+var terminalChild func([]string) error
 
 func Command(root string, args []string) error {
+	if len(args) > 0 && args[0] == "terminal-child" && terminalChild != nil {
+		return terminalChild(args[1:])
+	}
 	if len(args) > 0 && args[0] == "private-session" && privateSession != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()

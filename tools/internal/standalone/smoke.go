@@ -286,6 +286,8 @@ func (s shell) roundtrip(version string) error {
 	return target.validateHistory(id, edited)
 }
 
+var packageTerminal func(context.Context, string) error
+
 // Smoke executes only the extracted binary. Keep PATH empty for shell, MCP,
 // Rofi and history operations and isolate all local data from the real user.
 func Smoke(root, binary, version, revision string, t artifact.Target) error {
@@ -343,6 +345,11 @@ func Smoke(root, binary, version, revision string, t artifact.Target) error {
 	after, err := os.ReadFile(future)
 	if err != nil || !bytes.Equal(before, after) {
 		return errors.New("future database changed after rejection")
+	}
+	if packageTerminal != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		return packageTerminal(ctx, binary)
 	}
 	return nil
 }

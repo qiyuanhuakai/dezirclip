@@ -13,6 +13,7 @@ import (
 
 func platformScenarios() []scenario {
 	return []scenario{
+		{"integration", "cli-shell", "linux", 4, cliCase(linuxWidgets)},
 		{"desktop", "wayland-platform", "linux", 12, func(s *suite) error { return s.wayland("platform") }},
 		{"desktop", "wayland-history", "linux", 12, func(s *suite) error { return s.wayland("history") }},
 		{"desktop", "x11-platform", "linux", 12, platformX11},

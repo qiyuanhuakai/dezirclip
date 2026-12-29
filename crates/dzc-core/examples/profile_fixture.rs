@@ -154,10 +154,40 @@ fn run(db: &Path, cmd: &str, args: &[String]) -> Checked<()> {
             "UPDATE clipboard_history SET content=?1,preview=?2 WHERE id=?3",
             params![content, preview, id.parse::<i64>()?]
         )?),
-        ("mark-sensitive", [id]) => json!(c.execute(
-            "UPDATE clipboard_history SET tags='[\"sensitive\"]' WHERE id=?1",
-            [id.parse::<i64>()?]
-        )?),
+        ("mark-sensitive", [id, tag]) if matches!(tag.as_str(), "密码" | "sensitive") => {
+            let id = id.parse::<i64>()?;
+            let tx = c.transaction()?;
+            if tx.execute(
+                "UPDATE clipboard_history SET tags=?1 WHERE id=?2",
+                params![json!([tag]).to_string(), id],
+            )? != 1
+            {
+                return Err("missing synthetic entry".into());
+            }
+            tx.execute(
+                "INSERT OR IGNORE INTO entry_tags(entry_id,tag) VALUES(?1,?2)",
+                params![id, tag],
+            )?;
+            tx.commit()?;
+            return Ok(());
+        }
+        ("check-import", []) => {
+            let (total, matching, orphans): (i64, i64, i64) = c.query_row(
+                "SELECT count(*),sum(id in (7,42) AND use_count=17 AND is_pinned=1
+                 AND pinned_order=9 AND ocr_text='preserved OCR text' AND ocr_status='done'
+                 AND json(content_kinds)='[\"code\",\"url\"]' AND json(tags)='[\"imported\"]'),
+                 (SELECT count(*) FROM entry_tags et LEFT JOIN clipboard_history ch ON et.entry_id=ch.id WHERE ch.id IS NULL)
+                 FROM clipboard_history",
+                [],
+                |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?)),
+            )?;
+            if (total, matching, orphans) != (2, 2, 0) {
+                return Err(
+                    "restore did not preserve sparse IDs, metadata or tag associations".into(),
+                );
+            }
+            return Ok(());
+        }
         ("wallpaper", []) => {
             let folder = db.parent().ok_or("missing parent")?.join("emoji_favorites");
             if !folder.symlink_metadata()?.is_dir() {
