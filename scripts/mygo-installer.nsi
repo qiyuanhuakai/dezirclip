@@ -1,4 +1,4 @@
-﻿Unicode true
+Unicode true
 RequestExecutionLevel user
 Name "DezirClip MyGo"
 OutFile "${OUTPUT}"
@@ -140,6 +140,7 @@ empty:
   !insertmacro Unlocked "dzc-desktop.exe"
   !insertmacro Unlocked "dzc-service.exe"
   !insertmacro Unlocked "dzc.exe"
+  !insertmacro Unlocked "dzc_native.dll"
   ClearErrors
   CreateDirectory "$INSTDIR"
   ${IfNot} ${FileExists} "$INSTDIR\mygo-installation.ini"
@@ -201,6 +202,7 @@ Section "Uninstall"
   !insertmacro Unlocked "dzc-desktop.exe"
   !insertmacro Unlocked "dzc-service.exe"
   !insertmacro Unlocked "dzc.exe"
+  !insertmacro Unlocked "dzc_native.dll"
   ClearErrors
   !include "${REMOVE_FILES}"
   Delete "$INSTDIR\uninstall.exe"

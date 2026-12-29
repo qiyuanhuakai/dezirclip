@@ -190,8 +190,13 @@ func Run(root string, opts Options) (map[string]any, error) {
 			return nil, err
 		}
 	}
-	if err := compile(root, nil, "cargo", t.cargo(opts.Debug)); err != nil {
-		return nil, err
+	if opts.UseHelpers && (opts.HelpersOnly || opts.Debug || t.os != "linux" || t.triple != host || os.Getenv("DZC_APPIMAGE_BUILDER") == "") {
+		return nil, fmt.Errorf("prebuilt companions are only accepted from a matching Linux release SDK")
+	}
+	if !opts.UseHelpers {
+		if err := compile(root, nil, "cargo", t.cargo(opts.Debug)); err != nil {
+			return nil, err
+		}
 	}
 	meta, err := capture(root, "cargo", "metadata", "--no-deps", "--locked", "--format-version", "1")
 	if err != nil {
@@ -358,4 +363,77 @@ func desktop(root, out string, t target, e expected, initial checkout, module ou
 		return nil, err
 	}
 	return []output.File{{Name: name, Data: data, Executable: true}, {Name: name + ".proof.json", Data: append(b, '\n')}}, nil
+}
+
+// VerifyDesktop binds a staged executable and its native module to the same
+// verified checkout. A cross build cannot claim a native execution.
+func VerifyDesktop(root, dir, version, revision string, t artifact.Target) error {
+	var proof struct {
+		Schema                   int `json:"schema_version"`
+		Kind, Executable, SHA256 string
+		Mode                     string `json:"identity_verification"`
+		Expected                 expected
+		BuildInfo                json.RawMessage `json:"build_info"`
+		Native                   struct {
+			File, SHA256 string
+			ABI          int
+			Executed     bool
+		} `json:"native_tools"`
+		Command []string
+	}
+	exe := filepath.Join(dir, "dzc-desktop"+t.Exe())
+	b, e := os.ReadFile(exe + ".proof.json")
+	if e != nil {
+		return e
+	}
+	if e = json.Unmarshal(b, &proof); e != nil {
+		return e
+	}
+	var toolkit map[string]any
+	if e = readJSON(root, frontend+"/internal/buildinfo/mygo-toolkit.json", &toolkit); e != nil {
+		return e
+	}
+	desktop, e := os.ReadFile(exe)
+	if e != nil {
+		return e
+	}
+	if e = artifact.Machine(desktop, t); e != nil {
+		return e
+	}
+	if e = artifact.CheckRevision(desktop, revision); e != nil {
+		return e
+	}
+	mod, e := os.ReadFile(filepath.Join(dir, t.Module()))
+	if e != nil {
+		return e
+	}
+	if e = t.CheckModule(mod, version, revision); e != nil {
+		return e
+	}
+	want := expected{Version: version, ID: version + "@" + revision, State: "verified_checkout", Revision: revision, Target: t.Triple(), Patch: fmt.Sprint(toolkit["id"])}
+	if proof.Kind != "mygo-desktop-build" || proof.Schema != 1 || proof.Expected != want || want.Patch == "" ||
+		filepath.Clean(proof.Executable) != filepath.Clean(exe) || hash(desktop) != proof.SHA256 ||
+		proof.Native.File != t.Module() || proof.Native.ABI != 1 || proof.Native.SHA256 != hash(mod) || proof.Native.Executed != t.Native() ||
+		!slices.Contains(proof.Command, "-tags=mygo_nodownload,mygo_noinspector") || !slices.Contains(proof.Command, "-trimpath") ||
+		!strings.Contains(strings.Join(proof.Command, " "), "github.com/egoist/mygo.production=1") {
+		return fmt.Errorf("desktop/module build proof does not match %s at %s", t, revision)
+	}
+	if !t.Native() {
+		if proof.Mode != "cross_target_not_executed" || string(proof.BuildInfo) != "null" {
+			return fmt.Errorf("foreign executable cannot claim native runtime verification")
+		}
+		return nil
+	}
+	if proof.Mode != "executed_native_build_info" {
+		return fmt.Errorf("desktop has no native execution proof")
+	}
+	if err := verifyIdentity(proof.BuildInfo, want, "mygo-desktop", toolkit); err != nil {
+		return err
+	}
+	if _, err := probe(exe, "mygo-desktop", want, toolkit); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, exe, "--native-tools-check").Run()
 }

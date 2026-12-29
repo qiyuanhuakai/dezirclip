@@ -1,0 +1,5 @@
+#!/bin/sh
+case "$0" in /*) self="$0" ;; *) self="$(command -v -- "$0")" ;; esac
+desktop_dir="$(dirname -- "$(readlink -f -- "$self")")/../lib/DezirClip-MyGo"
+export LD_LIBRARY_PATH="$desktop_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$desktop_dir/dzc-desktop" "$@"

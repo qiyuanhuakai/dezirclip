@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Categories=Utility;
+Name=DezirClip
+Comment=Clipboard history and quick paste
+Comment[zh_CN]=剪贴板历史与快速粘贴
+Exec=dezirclip-mygo
+StartupWMClass=dezirclip-mygo
+Icon=dezirclip-mygo
+Terminal=false

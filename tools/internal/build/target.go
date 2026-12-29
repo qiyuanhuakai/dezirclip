@@ -8,8 +8,8 @@ import (
 )
 
 type Options struct {
-	Target             string
-	Debug, HelpersOnly bool
+	Target                         string
+	Debug, HelpersOnly, UseHelpers bool
 }
 type target struct{ triple, os, arch, ext string }
 

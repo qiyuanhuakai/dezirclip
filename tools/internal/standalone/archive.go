@@ -331,3 +331,14 @@ func Verify(root, version, archive, revision string, static bool) error {
 	}
 	return Smoke(root, binary, version, revision, t)
 }
+
+// SkillFiles is the reviewed allowlist shared by desktop and CLI packages.
+func SkillFiles() []string {
+	var files []string
+	for _, name := range documents {
+		if strings.HasPrefix(name, "skills/") {
+			files = append(files, name)
+		}
+	}
+	return files
+}

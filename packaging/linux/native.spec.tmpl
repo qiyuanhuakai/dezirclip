@@ -1,0 +1,26 @@
+%global __os_install_post %{nil}
+%global _build_id_links none
+%global _binary_payload w3.zstdio
+Name: dezir-clip-my-go
+Version: {{.RPMVersion}}
+Release: {{.RPMRelease}}
+Summary: DezirClip clipboard manager
+License: GPL-3.0-only
+URL: https://github.com/qiyuanhuakai/dezirclip
+AutoReqProv: no
+Requires: gtk4 >= 4.14, gstreamer1, gstreamer1-plugins-base, gstreamer1-plugins-good
+Requires: libX11, libXi, libXrandr, libXtst, dbus-libs, xdg-utils
+Recommends: polkit
+
+%description
+Clipboard history and quick paste with the MyGo Native desktop.
+
+%install
+mkdir -p "%{buildroot}"
+cp -a "%{_topdir}/package/usr" "%{buildroot}/"
+
+%files
+/usr/bin/dezirclip-mygo
+/usr/lib/DezirClip-MyGo
+/usr/share/applications/DezirClip-MyGo.desktop
+/usr/share/icons/hicolor/*/apps/dezirclip-mygo.png

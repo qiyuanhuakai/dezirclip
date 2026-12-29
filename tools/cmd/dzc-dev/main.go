@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/acceptance"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/appimage"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/build"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/bundle"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/generate"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/mygo"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/signing"
@@ -29,9 +31,11 @@ const usage = `dzc-dev [--root DIR] COMMAND
   generate themes --native-source DIR --presets-source DIR [--check]
   mygo prepare DIR          prepare an isolated, verified replacement module
   windows-icon ARCH FILE    write the desktop COFF resource (amd64 or arm64)
-  build [--target TRIPLE] [--debug] [--helpers-only]
+  build [--target TRIPLE] [--debug] [--helpers-only|--use-helpers]
   test unit|desktop|integration [--list] [--scenario NAME,...] [--platform OS] [--desktop-dir DIR] [--report FILE]
+  package desktop --target TRIPLE --revision SHA [--tag TAG] [--from DIR] [--stage DIR] [--out DIR] [--nsis-zip FILE]
   package --target TRIPLE [--binary FILE] [--out DIR] [--revision SHA]
+  appimage sdk --target linux-ARCH --out NEW_DIR [--source SIGNED_SNAPSHOT_DIR]
   release sign [--rehearsal-public-key FILE] ARTIFACT...
   release verify-clients --version VERSION [--public-key FILE] ARTIFACT...
   release verify-signatures [--version VERSION] [--public-key FILE] ARTIFACT...
@@ -77,6 +81,11 @@ func run(args []string) error {
 	switch args[0] {
 	case "test":
 		return acceptance.Command(root, args[1:])
+	case "appimage":
+		if len(args) < 2 || args[1] != "sdk" {
+			return errors.New(usage)
+		}
+		return appimage.SDK(root, args[2:])
 	case "release":
 		if len(args) >= 2 && args[1] == "verify-clients" {
 			return signing.VerifyClients(root, args[2:])
@@ -86,6 +95,9 @@ func run(args []string) error {
 		}
 		return signing.Command(root, args[2:], args[1] == "verify-signatures")
 	case "package":
+		if len(args) > 1 && args[1] == "desktop" {
+			return bundle.Command(root, args[2:])
+		}
 		return standalone.Command(root, args[1:], false)
 	case "verify":
 		if len(args) < 2 || args[1] != "package" {
@@ -106,6 +118,7 @@ func run(args []string) error {
 		fs := flag.NewFlagSet("build", flag.ContinueOnError)
 		fs.StringVar(&opts.Target, "target", "", "Rust target triple (default host)")
 		fs.BoolVar(&opts.Debug, "debug", false, "use Cargo debug profile")
+		fs.BoolVar(&opts.UseHelpers, "use-helpers", false, "bind the verified Linux SDK binaries")
 		fs.BoolVar(&opts.HelpersOnly, "helpers-only", false, "build Rust companions only")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
