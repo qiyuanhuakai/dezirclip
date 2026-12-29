@@ -21,6 +21,7 @@ const usage = `dzc-dev [--root DIR] COMMAND
   version set vX.Y.Z        stage and apply a forward release bump
   generate --check   verify all generated groups
   generate protocol|i18n|emoji|themes [--check]   generate or verify one group
+  generate emoji --artwork DIR [--check]   rebuild the atlas from Twemoji assets/72x72
   generate themes --refresh [--check]   use the cached pinned modules
   generate themes --native-source DIR --presets-source DIR [--check]
   mygo prepare DIR          prepare an isolated, verified replacement module
@@ -116,12 +117,14 @@ func run(args []string) error {
 			switch {
 			case arg == "--refresh" && !opts.Refresh:
 				opts.Refresh = true
-			case (arg == "--native-source" || arg == "--presets-source") && i+1 < len(args):
+			case (arg == "--artwork" || arg == "--native-source" || arg == "--presets-source") && i+1 < len(args):
 				i++
 				if args[i] == "" || args[i][0] == '-' {
 					return errors.New(usage)
 				}
-				if arg == "--native-source" && opts.Native == "" {
+				if arg == "--artwork" && opts.Artwork == "" {
+					opts.Artwork = args[i]
+				} else if arg == "--native-source" && opts.Native == "" {
 					opts.Native = args[i]
 				} else if arg == "--presets-source" && opts.Presets == "" {
 					opts.Presets = args[i]
@@ -136,7 +139,7 @@ func run(args []string) error {
 				return errors.New(usage)
 			}
 		}
-		if name == "" && !opts.Check || name != "themes" && (opts.Refresh || opts.Native != "" || opts.Presets != "") {
+		if name == "" && !opts.Check || name != "emoji" && opts.Artwork != "" || name != "themes" && (opts.Refresh || opts.Native != "" || opts.Presets != "") {
 			return errors.New(usage)
 		}
 		count, err := generate.Run(root, name, opts)

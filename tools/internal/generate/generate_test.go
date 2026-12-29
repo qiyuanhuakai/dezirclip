@@ -79,21 +79,52 @@ func TestTranslations(t *testing.T) {
 func TestEmoji(t *testing.T) {
 	root := t.TempDir()
 	const dst = "frontends/dzc-surface/internal/characterassets/previews/"
-	put(t, root, "assets/catalogs/emoji.json", "[]")
-	put(t, root, "assets/catalogs/character-previews/a.png", "\x00\xff")
-	if n, err := Run(root, "emoji", Options{}); err != nil || n != 2 {
+	src := filepath.Join("..", "..", "..", "assets", "catalogs")
+	if err := os.CopyFS(filepath.Join(root, catalogDir), os.DirFS(src)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := Run(root, "emoji", Options{}); err != nil || n != 17 {
 		t.Fatal(n, err)
 	}
 	if _, err := Run(root, "emoji", Options{Check: true}); err != nil {
 		t.Fatal(err)
 	}
-	put(t, root, dst+"a.png", "stale")
+	put(t, root, dst+"flags.png", "stale")
 	if _, err := Run(root, "emoji", Options{Check: true}); err == nil {
 		t.Fatal("stale file")
 	}
-	if b, _ := os.ReadFile(filepath.Join(root, dst+"a.png")); string(b) != "stale" {
+	if b, _ := os.ReadFile(filepath.Join(root, dst+"flags.png")); string(b) != "stale" {
 		t.Fatal("check wrote output")
 	}
+	if _, err := Run(root, "emoji", Options{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ path, data, want string }{
+		{catalogDir + "flags.json", "[]", "order changed"},
+		{catalogDir + "emoji.json", `{"emoji":[{"id":"flags","entries":[{"value":"X"}]}],"symbols":[{"entries":[{"value":""}]}]}`, "single code point"},
+		{artDir + "flags.png", "not a valid PNG", "flag atlas"},
+		{artDir + "basic.otf", "invalid font", "basic.otf"},
+		{artDir + "MUSIC-OFL.txt", "", "invalid character asset"},
+	} {
+		original, err := os.ReadFile(filepath.Join(root, test.path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, root, test.path, test.data)
+		if _, err := Run(root, "emoji", Options{Check: true}); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: %v", test.path, err)
+		}
+		put(t, root, test.path, string(original))
+	}
+	cat, err := os.ReadFile(filepath.Join(root, catalogDir+"emoji.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, root, catalogDir+"emoji.json", strings.Replace(string(cat), `"symbols":[`, `"symbols":[{"entries":[{"value":"\udbff\udfff"}]},`, 1))
+	if _, err := Run(root, "emoji", Options{Check: true}); err == nil || !strings.Contains(err.Error(), "missing previews") {
+		t.Fatalf("missing glyph: %v", err)
+	}
+	put(t, root, catalogDir+"emoji.json", string(cat))
 	put(t, root, dst+"extra", "unexpected")
 	if _, err := Run(root, "emoji", Options{Check: true}); err == nil {
 		t.Fatal("extra file")

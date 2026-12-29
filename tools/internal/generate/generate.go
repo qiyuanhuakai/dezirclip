@@ -49,9 +49,9 @@ func encode(v any, pretty bool) ([]byte, error) {
 }
 
 type Options struct {
-	Check           bool
-	Refresh         bool
-	Native, Presets string
+	Check                    bool
+	Refresh                  bool
+	Native, Presets, Artwork string
 }
 
 func Run(root, name string, opts Options) (int, error) {
@@ -62,7 +62,7 @@ func Run(root, name string, opts Options) (int, error) {
 	}{
 		{"protocol", protocol.Plan},
 		{"i18n", messages},
-		{"emoji", emoji},
+		{"emoji", func(root string) ([]output.File, error) { return emoji(root, opts.Artwork) }},
 		{"themes", func(root string) ([]output.File, error) { return themePlan(root, opts) }},
 	} {
 		if name != "" && task.key != name {
