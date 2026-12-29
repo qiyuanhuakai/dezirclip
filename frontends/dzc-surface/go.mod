@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	fyne.io/systray v1.12.3-0.20261128214818-2e6872d15af8
-	github.com/MoeForge/moego v0.1.0-alpha.4
+	github.com/MoeForge/moego v0.1.0-alpha.6
 	github.com/ebitengine/purego v0.11.1
 	github.com/egoist/mygo v1.0.0-beta.17
 	github.com/godbus/dbus/v5 v5.1.0
