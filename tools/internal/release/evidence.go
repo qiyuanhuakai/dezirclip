@@ -373,6 +373,9 @@ func (p Plan) attest(root, dir, out string, b binding, test bool) error {
 		if e = p.checkGroup(root, dir, g, k); e != nil {
 			return e
 		}
+		if e = p.exercise(root, dir, g, actual, producer.Build); e != nil {
+			return e
+		}
 		report.Parent = producer.Parent
 		report.Files = actual
 		report.Checks = runtimeCases(b.Target)
@@ -383,9 +386,9 @@ func (p Plan) attest(root, dir, out string, b binding, test bool) error {
 }
 func runtimeCases(target string) []string {
 	if strings.HasPrefix(target, "windows-") {
-		return []string{"upgrade", "lock", "repair", "reinstall", "uninstall", "profile", "native-module"}
+		return []string{"0.3.3", "0.4.4", "upgrade", "lock", "repair", "reinstall", "uninstall", "profile", "native-module"}
 	}
-	tests := []string{"deb", "rpm", "appimage", "zsync", "profile", "native-module"}
+	tests := []string{"0.3.3", "0.4.4", "deb", "rpm", "appimage", "zsync", "profile", "native-module", "render", "service", "reinstall", "uninstall"}
 	if target == "linux-x86_64" {
 		tests = append(tests, "arch")
 	}

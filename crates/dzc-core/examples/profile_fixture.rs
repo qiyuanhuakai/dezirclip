@@ -116,6 +116,18 @@ fn run(db: &Path, cmd: &str, args: &[String]) -> Checked<()> {
             [id.parse::<i64>()?],
             |r| r.get::<_, i64>(0)
         )?),
+        ("retained", [text]) => {
+            let n: i64 = c.query_row(
+                "SELECT count(*) FROM clipboard_history WHERE content=?1",
+                [text],
+                |row| row.get(0),
+            )?;
+            let state: String = c.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
+            if n != 1 || state != "ok" {
+                return Err("profile integrity or history changed".into());
+            }
+            return Ok(());
+        }
         ("used-once", [text]) => {
             let n:(i64,i64)=c.query_row("SELECT count(*),coalesce(sum(use_count),0) FROM clipboard_history WHERE content=?1",[text],|r|Ok((r.get(0)?,r.get(1)?)))?;
             if n != (1, 1) {

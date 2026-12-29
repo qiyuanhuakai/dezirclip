@@ -41,6 +41,7 @@ const usage = `dzc-dev [--root DIR] COMMAND
   appimage sdk --target linux-ARCH --out NEW_DIR [--source SIGNED_SNAPSHOT_DIR]
   release plan [--tag TAG] [--revision SHA]
   release verify --dir PACKAGES --revision SHA
+  release test-packages --dir PACKAGES --target TARGET --rehearsal --public-key FILE
   release rehearse [--run-id ID --attempt N]
   release verify-published-seal --tag TAG --run-id ID --attempt N
   release sign [--rehearsal-public-key FILE] ARTIFACT...
@@ -69,6 +70,9 @@ func repository(dir string, explicit bool) (string, error) {
 }
 
 func run(args []string) error {
+	if len(args) == 2 && args[0] == "package-sandbox" {
+		return acceptance.PackageChild(args[1])
+	}
 	if len(args) == 3 && args[0] == "release" && args[1] == "rehearse-interruption" {
 		return release.RehearsalChild(args[2])
 	}

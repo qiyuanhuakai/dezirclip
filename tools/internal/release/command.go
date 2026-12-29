@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/version"
 	"golang.org/x/mod/semver"
 )
@@ -169,6 +170,38 @@ func Command(root string, args []string) error {
 			return e
 		}
 		return emit(p)
+	case "test-packages":
+		if !o.rehearsal || o.pub == "" || o.dir == "" {
+			return errors.New("requires a local rehearsal directory and public key")
+		}
+		g, err := p.group(desktop, o.target)
+		if err != nil {
+			return err
+		}
+		t, err := artifact.Parse(g.Target)
+		if err != nil {
+			return err
+		}
+		files, err := inventory(o.dir, g.Files)
+		if err != nil {
+			return err
+		}
+		id, err := p.identity(root, "", t)
+		if err != nil {
+			return err
+		}
+		b, err := os.ReadFile(o.pub)
+		if err != nil {
+			return err
+		}
+		k, err := key(root, true, strings.TrimSpace(string(b)))
+		if err != nil {
+			return err
+		}
+		if err = p.checkGroup(root, o.dir, g, k); err != nil {
+			return err
+		}
+		return p.exercise(root, o.dir, g, files, id)
 	case "stage", "attest":
 		if id <= 0 || n <= 0 || os.Getenv("GITHUB_SHA") != p.Source || os.Getenv("GITHUB_REPOSITORY") != repository {
 			return errors.New("missing Actions producer identity")

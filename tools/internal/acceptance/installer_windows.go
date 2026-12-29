@@ -71,10 +71,13 @@ func (s *suite) heldFile(root, setup, filename string) error {
 }
 
 func windowsInstaller(s *suite) error {
+	return s.installer(os.Getenv("DZC_TEST_INSTALLER"), nil)
+}
+
+func (s *suite) installer(setup string, job *packageTest) error {
 	if err := disposableWindows(); err != nil {
 		return err
 	}
-	setup := os.Getenv("DZC_TEST_INSTALLER")
 	if !filepath.IsAbs(setup) || !filepath.IsAbs(os.Getenv("LOCALAPPDATA")) || !filepath.IsAbs(os.Getenv("APPDATA")) {
 		return fmt.Errorf("%w: installed test paths", missing)
 	}
@@ -83,7 +86,7 @@ func windowsInstaller(s *suite) error {
 		return err
 	}
 	name := bundle.Product
-	if os.Getenv("DZC_UNICODE_INSTALL") == "1" {
+	if job == nil && os.Getenv("DZC_UNICODE_INSTALL") == "1" {
 		name += "-测试-Ω"
 	}
 	root := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", name)
@@ -98,6 +101,13 @@ func windowsInstaller(s *suite) error {
 	}
 	if len(members) < 6 {
 		return errors.New("missing staged file inventory")
+	}
+	if job != nil {
+		for _, old := range job.previous {
+			if e := job.upgrade(setup, root, old); e != nil {
+				return fmt.Errorf("upgrade from %s: %w", old.Version, e)
+			}
+		}
 	}
 	verify := func() error {
 		if err := registration(root, s.version); err != nil {

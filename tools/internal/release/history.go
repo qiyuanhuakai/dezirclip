@@ -231,5 +231,12 @@ func baseline(root string, a *github, o options) error {
 			}
 		}
 	}
+	raw, err := a.download(r.find(candidateName))
+	if err != nil || artifact.Hash(raw) != checkpoints[o.tag] {
+		return errors.New("checkpoint changed during download")
+	}
+	if err = create(o.dir+".seal", raw); err != nil {
+		return err
+	}
 	return emit(map[string]any{"tag": o.tag, "revision": c.Source, "run": c.Run, "target": g.Target, "verified": len(g.Files)})
 }

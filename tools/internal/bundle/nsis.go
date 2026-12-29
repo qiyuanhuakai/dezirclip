@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -157,6 +158,40 @@ Abort "Could not remove a MyGo file. Close the application and retry."
 	}
 	return ExtractInstaller(dest, j.stage, filepath.Join(j.work, "check"))
 }
+
+// InstallerPayload reconstructs the product files from a signed installer for
+// comparison with the on-disk installation, without running installer code.
+func InstallerPayload(installer, work string) (string, error) {
+	raw := filepath.Join(work, "archive")
+	stage := filepath.Join(work, "payload")
+	if err := os.MkdirAll(work, 0700); err != nil {
+		return "", err
+	}
+	if _, err := run(work, nil, 2*time.Minute, sevenzip(), "x", "-y", "-o"+raw, installer); err != nil {
+		return "", err
+	}
+	names, err := Members(raw)
+	if err != nil {
+		return "", err
+	}
+	for _, n := range names {
+		if strings.HasPrefix(n, "$PLUGINSDIR/") || n == "uninstall.exe" {
+			continue
+		}
+		if !safeMember.MatchString(n) {
+			return "", fmt.Errorf("unexpected member: %s", n)
+		}
+		path := filepath.Join(stage, n)
+		if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			return "", err
+		}
+		if err = os.Rename(filepath.Join(raw, n), path); err != nil {
+			return "", err
+		}
+	}
+	return stage, nil
+}
+
 func ExtractInstaller(installer, stage, dir string) error {
 	seven := sevenzip()
 	if _, err := run(filepath.Dir(installer), nil, 2*time.Minute, seven, "x", "-y", "-o"+dir, installer); err != nil {
