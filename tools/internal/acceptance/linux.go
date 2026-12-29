@@ -14,10 +14,12 @@ import (
 func platformScenarios() []scenario {
 	return []scenario{
 		{"integration", "cli-shell", "linux", 4, cliCase(linuxWidgets)},
+		{"integration", "service-move", "linux", 4, cliCase(moveHistory)},
 		{"desktop", "wayland-platform", "linux", 12, func(s *suite) error { return s.wayland("platform") }},
 		{"desktop", "wayland-history", "linux", 12, func(s *suite) error { return s.wayland("history") }},
 		{"desktop", "x11-platform", "linux", 12, platformX11},
 		{"desktop", "x11-service", "linux", 12, serviceX11},
+		{"desktop", "linux-screenshots", "linux", 10, screenshots},
 		{"desktop", "x11-canvas", "linux", 6, func(s *suite) error {
 			return s.consumer(true, func(s *suite, p profile, exe string) error {
 				return s.xvfb(p, "canvas", exe)

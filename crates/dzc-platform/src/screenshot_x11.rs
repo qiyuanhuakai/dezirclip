@@ -64,10 +64,24 @@ mod tests {
     #[test]
     fn native_x11_capture_matches_root_pixels() {
         if std::env::var("DEZIRCLIP_RUN_SCREENSHOT_SMOKE_TESTS").as_deref() != Ok("1") { return; }
-        assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
-        assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(), Ok("github-hosted"));
+        use std::os::fd::AsRawFd;
         let (connection, screen_index) = x11rb::connect(None).unwrap();
+        // The test paints the entire root. Inspect the actual socket peer before
+        // touching it, even on hosted CI. Never trust DISPLAY or a CI flag alone.
+        let mut peer = libc::ucred { pid: 0, uid: 0, gid: 0 };
+        let mut len = std::mem::size_of_val(&peer) as libc::socklen_t;
+        // SAFETY: the stream is live and the writable buffer is exactly one ucred.
+        let rc = unsafe {
+            libc::getsockopt(
+                connection.stream().as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED,
+                std::ptr::addr_of_mut!(peer).cast(), &mut len,
+            )
+        };
+        assert_eq!(rc, 0);
+        let exe = std::fs::read_link(format!("/proc/{}/exe", peer.pid)).unwrap();
+        assert_eq!(exe.file_name().unwrap(), "Xvfb");
         let screen = &connection.setup().roots[screen_index];
+        assert_eq!((screen.width_in_pixels, screen.height_in_pixels), (640, 480));
         let resources = connection.intern_atom(false, b"RESOURCE_MANAGER").unwrap().reply().unwrap().atom;
         connection.change_property8(PropMode::REPLACE, screen.root, resources, AtomEnum::STRING,
             b"Xft.dpi:\t192\n").unwrap().check().unwrap();

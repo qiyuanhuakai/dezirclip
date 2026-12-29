@@ -99,7 +99,7 @@ func scenarios() []scenario {
 		{"unit", "delayed-wheel", "", 10, delayedWheel},
 		{"unit", "go-tools", "", 10, goTests("tools")},
 		{"unit", "go-client", "", 6, goTests("clients/go")},
-		{"unit", "go-desktop", "", 12, goTests("frontends/dzc-surface")},
+		{"unit", "go-desktop", "", 12, controllerTests},
 		{"unit", "rust", "", 30, func(s *suite) error { return s.unit("", "cargo", "test", "--locked", "--workspace") }},
 		{"desktop", "offline-preview", "", 5, preview},
 		{"integration", "cli-history", "", 3, cliCase(cliHistory)},
@@ -108,6 +108,12 @@ func scenarios() []scenario {
 		{"integration", "cli-mcp", "", 5, cliCase(cliMCP)},
 		{"integration", "cli-picker", "", 5, cliCase(cliPicker)},
 		{"integration", "headless", "", 5, headless},
+		{"integration", "service-library", "", 8, library},
+		{"integration", "service-lease", "", 2, captureLease},
+		{"integration", "service-interop", "", 4, protocolPeers},
+		{"integration", "media", "", 2, mediaPreview},
+		{"integration", "service-lifecycle", "", 5, cliCase(hostLifecycle)},
+		{"integration", "service-clients", "", 4, cliCase(hostClients)},
 	}
 	return append(list, platformScenarios()...)
 }

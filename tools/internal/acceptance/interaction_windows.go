@@ -48,5 +48,8 @@ func windowsInteractions() []scenario {
 	} {
 		list = append(list, scenario{"desktop", "windows-" + item.name, "windows", 6, func(s *suite) error { return windowsInteraction(s, s.bin, item.args...) }})
 	}
+	for _, id := range []string{"service", "crash", "hook", "leases", "explorer"} {
+		list = append(list, scenario{"desktop", "windows-" + id, "windows", 10, privateWindows(id)})
+	}
 	return list
 }

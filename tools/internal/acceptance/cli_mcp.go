@@ -27,11 +27,14 @@ type mcpFrame struct {
 }
 
 func (c *cliCheck) rpc(calls ...string) map[int]mcpFrame {
+	return c.rpcOn([]string{"PATH=" + c.p.dir}, []string{c.exe, "mcp"}, calls...)
+}
+func (c *cliCheck) rpcOn(env, cmd []string, calls ...string) map[int]mcpFrame {
 	frames := []string{`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"isolated","version":"1"}}}`, `{"jsonrpc":"2.0","method":"notifications/initialized"}`, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`}
 	for i, payload := range calls {
 		frames = append(frames, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":%s}`, i+3, payload))
 	}
-	data := c.run([]string{"PATH=" + c.p.dir}, strings.Join(frames, "\n")+"\n", 0, c.exe, "mcp")
+	data := c.run(env, strings.Join(frames, "\n")+"\n", 0, cmd...)
 	c.check(!strings.Contains(data, "private-never-expose") && !strings.Contains(data, "linux:AAECAwQ"), "MCP leaked a withheld entry")
 	replies := map[int]mcpFrame{}
 	for line := range strings.Lines(data) {
