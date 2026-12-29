@@ -50,6 +50,16 @@ func (t *terminalTest) wait(label string, cond func(raw, visible string) bool) {
 		}
 		return false
 	})
+	if err != nil || ended {
+		raw, visible := t.content()
+		// Never write a screen dump, clipboard or terminal contents to CI.
+		fmt.Fprintf(os.Stderr, "ConPTY diagnostics: bytes=%d cells=%d cursor_queries=%d redraws=%d alternate=%d rawLabel=%t visualLabel=%t\n",
+			len(raw), len(strings.TrimSpace(visible)), strings.Count(raw, "\x1b[6n"), strings.Count(raw, "\x1b[2J"),
+			strings.Count(raw, "\x1b[?1049h"), strings.Contains(raw, label), strings.Contains(visible, label))
+		for _, word := range []string{"History", "Preview", "Enter", "insert", "Search", "copy", "[?9001h", "[?2026h", "[?2004h"} {
+			fmt.Fprintf(os.Stderr, "ConPTY marker %q raw=%d visible=%d\n", word, strings.Count(raw, word), strings.Count(visible, word))
+		}
+	}
 	t.step("terminal", err)
 	t.check(!ended, "terminal closed before "+label)
 }
