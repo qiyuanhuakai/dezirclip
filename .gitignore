@@ -2,9 +2,7 @@
 .env
 .env.*
 
-# Node / frontend
-node_modules/
-package-lock.json
+# Developer tool
 dist/
 
 # Rust and Native build outputs
@@ -15,11 +13,9 @@ artifacts/dzc-surface/
 artifacts/dzc-desktop/
 
 # Runtime files
-__pycache__/
 *.db
 *.log
 *.tmp
-*.tsbuildinfo
 
 # OS/editor
 .DS_Store

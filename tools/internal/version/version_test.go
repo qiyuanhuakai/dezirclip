@@ -17,7 +17,6 @@ func fixture(t *testing.T) string {
 		"crates/local/Cargo.toml": "[package]\nname = \"local\"\nversion.workspace = true\n",
 		"Cargo.lock":              registry + "[[package]]\nname = \"local\"\nversion = \"0.4.4\"\n",
 		"packaging/desktop.json":  `{"nested":{"version":"0.4.4"}, "version": "0.4.4"}`,
-		"package.json":            `{"version":"0.4.4"}`,
 		"docs/releases/v0.4.4.md": "notes",
 	} {
 		path := filepath.Join(root, name)
@@ -70,7 +69,10 @@ func TestSequence(t *testing.T) {
 	}
 }
 func TestPreflight(t *testing.T) {
-	for f, bad := range map[string]string{"Cargo.lock": registry, "Cargo.toml": "[workspace]", "crates/local/Cargo.toml": "[package]\nname=\"local\"", "package.json": `{"version":"0.4.4","version":"0.4.4"}`, "packaging/desktop.json": `{"version":"0.4.3"}`} {
+	if _, err := editJSON([]byte(`{"version":"0.4.4","version":"0.4.4"}`), "0.4.4", "0.5.0"); err == nil {
+		t.Fatal("duplicate version accepted")
+	}
+	for f, bad := range map[string]string{"Cargo.lock": registry, "Cargo.toml": "[workspace]", "crates/local/Cargo.toml": "[package]\nname=\"local\"", "packaging/desktop.json": `{"version":"0.4.3"}`} {
 		root := fixture(t)
 		if err := os.WriteFile(filepath.Join(root, f), []byte(bad), 0644); err != nil {
 			t.Fatal(err)

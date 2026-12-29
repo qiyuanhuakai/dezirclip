@@ -13,6 +13,7 @@ import (
 
 func platformScenarios() []scenario {
 	return []scenario{
+		{"unit", "gtk-patch", "linux", 7, gtkPatch},
 		{"integration", "cli-shell", "linux", 4, cliCase(linuxWidgets)},
 		{"integration", "service-move", "linux", 4, cliCase(moveHistory)},
 		{"desktop", "kwin-desktop", "linux", 6, kwin},

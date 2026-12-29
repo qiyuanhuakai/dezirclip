@@ -10,6 +10,7 @@ if [[ $DZC_CI_MODE == native-file-drag ]]; then
 fi
 cargo build --locked -p dzc-platform --features ipc --example ipc_protocol_fixture \
   --example video_preview_fixture --example release_receipt_preseed
+dist/dzc-dev test unit --scenario gtk-patch
 dist/dzc-dev test integration --desktop-dir "$bin"
 desktop offline-preview,x11-platform,x11-service,x11-idle,x11-preview,x11-wake,x11-settings,x11-drag,x11-protection,x11-focus,x11-hotkeys,x11-middle,x11-canvas,linux-screenshots
 export DZC_GTK_SDK="$RUNNER_TEMP/gtk-layer"

@@ -3,12 +3,12 @@ package version
 
 import (
 	"bytes"
-	"github.com/MoeForge/moego/json"
 	"errors"
 	"fmt"
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/regexp"
 	"os"
 	"path/filepath"
-	"github.com/MoeForge/moego/regexp"
 	"slices"
 	"strings"
 
@@ -235,14 +235,8 @@ func Run(root, tag string, set bool) (Result, error) {
 		}
 	}
 	var plan []output.File
-	for _, name := range []string{"Cargo.toml", "Cargo.lock", "packaging/desktop.json", "package.json"} {
+	for _, name := range []string{"Cargo.toml", "Cargo.lock", "packaging/desktop.json"} {
 		raw, e := read(name)
-		// During migration Node still consumes this mirror.
-		if name == "package.json" && errors.Is(e, os.ErrNotExist) {
-			if _, err := os.Stat(filepath.Join(root, "pnpm-lock.yaml")); errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-		}
 		if e != nil {
 			return Result{}, e
 		}

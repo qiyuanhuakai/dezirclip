@@ -115,6 +115,35 @@ func check(dir string) error {
 var removed = regexp.MustCompile(`(?i)(^|/)([^/]*\.(py|pyc|pyw|pyo|mjs|cjs|ts|tsx)|package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|requirements[^/]*\.txt|pyproject\.toml|Pipfile|\.npmrc)$`)
 var retired = regexp.MustCompile(`(?im)(?:^|[/\\\x22'\s$(|&;])(?:python(?:[23](?:\.[0-9]+)?)?|pip[23]?|node(?:js)?|npx|pnpm|npm|corepack|tauri|deno|bun)(?:\.exe|\.cmd)?(?:\s+(?:-|[./$a-z0-9_])|[\x22'](?:\)|\s*,)|\s*$)|\.(?:py|mjs)\b|setup-(?:node|python)@|pnpm/action-setup|[p]npm-lock\.yaml|tauri-winres|@tauri-apps/cli`)
 
+// Source identifiers such as “node” are common in UI code. Inspect strings
+// in compiled sources, and the entire command in interpreters and manifests.
+// Strip only the checked legacy values, not the rest of an assertion line.
+func forbidden(name, line string) bool {
+	switch filepath.Ext(name) {
+	case ".rs", ".swift", ".go":
+		if !strings.ContainsAny(line, "\"\u0060'") && !strings.Contains(line, ".py") && !strings.Contains(line, ".mjs") {
+			return false
+		}
+	}
+	switch name {
+	case "crates/dzc-cli/src/cli/shell.rs":
+		line = strings.ReplaceAll(line, `!script.contains("python")`, "")
+	case "tools/internal/acceptance/cli_picker.go":
+		line = strings.ReplaceAll(line, `!strings.Contains(strings.ToLower(script), "python")`, "")
+	case "tools/internal/standalone/smoke.go":
+		line = strings.ReplaceAll(line, `bytes.Contains(script, []byte("dzc-integrations.py"))`, "")
+	case "tools/internal/standalone/archive_test.go":
+		line = strings.ReplaceAll(line, `"integrations/old.py", "python.exe", "requirements.txt", "node"`, "")
+	case "crates/dzc-core/src/infrastructure/repository/capture_settings.rs":
+		line = strings.ReplaceAll(line, "'tauri'", "")
+	case "crates/dzc-platform/src/wayland/gnome_extension.rs":
+		line = strings.ReplaceAll(line, `b"tauri"`, "")
+	case "tools/internal/signing/signing_test.go", "frontends/dzc-surface/cmd/dzc-desktop/update_install_test.go":
+		line = strings.ReplaceAll(line, "untrusted comment: signature from tauri secret key", "")
+	}
+	return retired.MatchString(line)
+}
+
 func audit(root string) error {
 	c := exec.Command("git", "ls-files", "-z")
 	c.Dir = root
@@ -132,15 +161,15 @@ func audit(root string) error {
 			violations = append(violations, name)
 			continue
 		}
-		if strings.HasSuffix(name, ".js") && !strings.HasSuffix(name, "/extension.js") {
+		if strings.HasSuffix(name, ".js") && name != "integrations/gnome-shell/dezirclip@qiyuanhuakai.github.io/extension.js" {
 			violations = append(violations, name)
 		}
-		if strings.HasPrefix(name, "tools/internal/guard/") {
+		if name == "tools/internal/guard/guard.go" || name == "tools/internal/guard/guard_test.go" {
 			continue
 		}
 		ext := filepath.Ext(name)
 		switch ext {
-		case ".yaml", ".yml", ".sh", ".ps1", ".bat", ".cmd", ".Dockerfile", ".nsi", ".toml", ".lock", ".go", ".rs", ".swift":
+		case ".gjs", ".js", ".yaml", ".yml", ".sh", ".ps1", ".bat", ".cmd", ".Dockerfile", ".nsi", ".toml", ".lock", ".go", ".rs", ".swift":
 		default:
 			if !strings.Contains(filepath.Base(name), "Dockerfile") {
 				continue
@@ -156,7 +185,7 @@ func audit(root string) error {
 			if strings.HasPrefix(v, "//") || strings.HasPrefix(v, "# ") || strings.HasPrefix(v, ";") {
 				continue
 			}
-			if retired.MatchString(v) {
+			if forbidden(name, v) {
 				violations = append(violations, fmt.Sprintf("%s:%d", name, i+1))
 			}
 		}
