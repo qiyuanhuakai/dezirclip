@@ -2,8 +2,8 @@ package quickpaste
 
 import (
 	"context"
-	"github.com/MoeForge/moego/json"
 	"errors"
+	"github.com/MoeForge/moego/json"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/skinlayout"
 	"log"
 	"runtime"
@@ -30,6 +30,7 @@ type desktopPresenter struct {
 	notice            bool
 	record            func(string) bool
 	insertFailed      func()
+	layer             func(bool)
 	refreshAppearance func()
 	placeAtCursor     func(*mygo.Window)
 	opening           bool
@@ -49,6 +50,12 @@ func NewDesktopPanel(owner *client.Client, placeAtCursor func(*mygo.Window)) *Pa
 	})
 	p.RefreshShortcut()
 	return p
+}
+
+// SetLayerListener tells the resident when the visible picker needs
+// precedence over a pinned layer-shell history window. UI thread only.
+func (p *Panel) SetLayerListener(changed func(bool)) {
+	p.local.layer = changed
 }
 
 func (p *Panel) desktopTitle() string {
@@ -282,6 +289,9 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 				p.window.Show()
 				p.window.Focus()
 			}
+			if p.local.layer != nil && platform.IsLayerShell(p.window) {
+				p.local.layer(true)
+			}
 			// On X11 a window manager can replace the initial position when it
 			// maps a hidden window. Repeat the request on the mapped surface,
 			// before returning to the event loop or handling a pointer gesture.
@@ -487,6 +497,9 @@ func (p *Panel) releaseDesktopDisplay() {
 	p.hideLocal()
 	if window != nil {
 		window.Destroy()
+		if p.local.layer != nil {
+			p.local.layer(false)
+		}
 	}
 	if connection != nil {
 		connection.Close()

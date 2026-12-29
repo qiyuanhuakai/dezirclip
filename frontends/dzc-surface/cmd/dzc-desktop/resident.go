@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
-	"github.com/MoeForge/moego/json"
 	"errors"
 	"fmt"
+	"github.com/MoeForge/moego/json"
 	"io"
 	"log"
 	"os"
@@ -136,7 +136,19 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				_ = json.NewEncoder(commands).Encode(residentReply{RegionLayer: &active})
 			}
 		}
-		selector.SetRegionLayerListener(publishRegionLayer)
+		// Layer-shell does not guarantee the stacking order of two overlay
+		// surfaces. Let history yield while either transient surface is live,
+		// including when the renderer starts after the picker.
+		var pickerLayer bool
+		if platform.NativeWayland() {
+			panel.SetLayerListener(func(active bool) {
+				if pickerLayer != active {
+					pickerLayer = active
+					publishRegionLayer(active || selector.RegionLayerActive())
+				}
+			})
+		}
+		selector.SetRegionLayerListener(func(active bool) { publishRegionLayer(active || pickerLayer) })
 		var updateStatus *residentUpdateStatus
 		updateInProgress := func() bool {
 			return updateStatus != nil && updateStatus.Progress.Phase != updateNotInstalling
@@ -519,7 +531,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				reportFailure(pendingFailure)
 			}
 			platform.PublishShortcutBindings()
-			if selector.RegionLayerActive() {
+			if selector.RegionLayerActive() || pickerLayer {
 				publishRegionLayer(true)
 			}
 			mainChild = child
