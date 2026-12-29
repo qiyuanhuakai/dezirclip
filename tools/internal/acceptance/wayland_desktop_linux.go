@@ -33,6 +33,14 @@ func (s *suite) desktopSession(worker string) (err error) {
 	switch worker {
 	case "ring", "drop", "screenshot", "region", "ocr", "edit", "qr", "items", "docking", "privacy", "settings", "search", "sequence":
 		return s.nativeWayland(p, a, worker)
+	case "kwin":
+		if err = s.waylandCapabilities(p, "wlr"); err != nil {
+			return err
+		}
+		if err = s.roundTrips(p); err != nil {
+			return err
+		}
+		return s.waylandHistory(p, a)
 	case "history":
 		return s.waylandHistory(p, a)
 	default:

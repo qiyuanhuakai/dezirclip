@@ -15,6 +15,7 @@ func platformScenarios() []scenario {
 	return []scenario{
 		{"integration", "cli-shell", "linux", 4, cliCase(linuxWidgets)},
 		{"integration", "service-move", "linux", 4, cliCase(moveHistory)},
+		{"desktop", "kwin-desktop", "linux", 6, kwin},
 		{"desktop", "gnome-service", "linux", 6, gnome(false)},
 		{"desktop", "gnome-desktop", "linux", 6, gnome(true)},
 		{"desktop", "wayland-platform", "linux", 12, func(s *suite) error { return s.wayland("platform") }},
