@@ -11,14 +11,10 @@ use std::{
 #[ignore = "requires the private Wayland desktop acceptance session"]
 fn seed_private_ocr_result() {
     let root = crate::native_test::private_runtime("DEZIRCLIP_RUN_WAYLAND_SMOKE_TESTS");
-    assert_eq!(root, Path::new("/fixture/runtime"));
+    assert_eq!(root, Path::new("/fixture/run"));
     assert!(env::var_os("DISPLAY").is_none());
     let database = env::var("DEZIRCLIP_DB_PATH").unwrap();
-    assert!([
-        "/fixture/profile-dezirclip/data/io.github.qiyuanhuakai.dezirclip/clipboard.db",
-        "/fixture/profile-dzc-desktop/data/io.github.qiyuanhuakai.dezirclip/clipboard.db",
-    ]
-    .contains(&database.as_str()));
+    assert_eq!(database, "/fixture/profile/history.db");
     let history = HistoryService::open(Path::new(&database)).unwrap();
     let mut png = Cursor::new(Vec::new());
     image::DynamicImage::new_rgba8(8, 8)

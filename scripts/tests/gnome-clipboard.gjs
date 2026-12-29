@@ -10,7 +10,6 @@ const db = GLib.getenv('DEZIRCLIP_DB_PATH');
 const uuid = 'dezirclip@qiyuanhuakai.github.io';
 const bridge = 'io.github.qiyuanhuakai.DezirClip.Clipboard1';
 const service = '/usr/lib/DezirClip-MyGo/dzc-service';
-const native = desktop === 'dzc-desktop';
 const devkit = mode === '--devkit';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -20,7 +19,7 @@ function check(value, detail) {
         throw new Error(detail);
 }
 
-check(import.meta.url === 'file:///opt/verify.mjs' && GLib.get_home_dir() === '/home/test' &&
+check(import.meta.url === 'file:///opt/verify.gjs' && GLib.get_home_dir() === '/home/test' &&
     db === '/home/test/.local/share/io.github.qiyuanhuakai.dezirclip/clipboard.db' &&
     GLib.getenv('XAUTHORITY')?.startsWith('/tmp/xvfb-run.') &&
     GLib.getenv('XDG_RUNTIME_DIR') === '/tmp/runtime' && GLib.getenv('WAYLAND_DISPLAY') === 'wayland-test' &&
@@ -220,10 +219,9 @@ async function verifyDesktop() {
     launcher.unsetenv('NO_AT_BRIDGE');
     // A premature popover release can leave every visible check passing.
     // Fail on GTK criticals in the native app, scoped to this test launch.
-    if (native)
-        launcher.setenv('G_DEBUG', 'fatal-criticals', true);
+    launcher.setenv('G_DEBUG', 'fatal-criticals', true);
     for (const [key, value] of Object.entries({
-        GTK_A11Y: 'atspi', GTK_MODULES: 'gail:atk-bridge', GSK_RENDERER: 'cairo', WEBKIT_DISABLE_DMABUF_RENDERER: '1',
+        GTK_A11Y: 'atspi', GTK_MODULES: 'gail:atk-bridge', GSK_RENDERER: 'cairo',
     }))
         launcher.setenv(key, value, true);
     if (phase === 'setup')
@@ -277,22 +275,18 @@ async function verifyDesktop() {
 
     function click(text) {
         const node = shown(text);
-        if (!native && [Atspi.Role.PUSH_BUTTON, Atspi.Role.TOGGLE_BUTTON].includes(node.get_role())) {
-            check(node.do_action(0), 'AT-SPI action ' + text);
-        } else {
-            // Native buttons only advertise accessible bounds.
-            const rect = node.get_extents(Atspi.CoordType.WINDOW);
-            let frame = node;
-            while (frame && frame.get_role() !== Atspi.Role.FRAME)
-                frame = frame.get_parent();
-            check(frame, 'Missing application frame');
-            const bounds = frame.get_extents(Atspi.CoordType.WINDOW);
-            const origin = centeredOrigin(bounds.width, bounds.height);
-            const x = origin.x + rect.x + Math.floor(rect.width / 2);
-            const y = origin.y + rect.y + Math.floor(rect.height / 2);
-            pointAt({x, y});
-            run('xdotool', 'click', '1');
-        }
+        // Native buttons only advertise accessible bounds.
+        const rect = node.get_extents(Atspi.CoordType.WINDOW);
+        let frame = node;
+        while (frame && frame.get_role() !== Atspi.Role.FRAME)
+            frame = frame.get_parent();
+        check(frame, 'Missing application frame');
+        const bounds = frame.get_extents(Atspi.CoordType.WINDOW);
+        const origin = centeredOrigin(bounds.width, bounds.height);
+        const x = origin.x + rect.x + Math.floor(rect.width / 2);
+        const y = origin.y + rect.y + Math.floor(rect.height / 2);
+        pointAt({x, y});
+        run('xdotool', 'click', '1');
         pump(520);
     }
     const openSettings = () => {
@@ -305,7 +299,7 @@ async function verifyDesktop() {
     const installed = () => GLib.file_test('/home/test/.local/share/gnome-shell/extensions/' + uuid, GLib.FileTest.EXISTS);
     const queued = () => run('gsettings', 'get', 'org.gnome.shell', 'enabled-extensions').includes(uuid);
     try {
-        pump(native ? 1250 : 3200);
+        pump(1250);
         shown('Settings');
         if (phase === 'setup') {
             shown(manual);
@@ -340,11 +334,11 @@ async function verifyDesktop() {
         copy(marker);
         source.destroy();
         source = null;
-        wait(() => count(marker) === 1 && find(native ? marker : 'Delete'), 'single new card');
+        wait(() => count(marker) === 1 && find(marker), 'single new card');
         openSettings();
         click('Disable extension');
         shown('Enable extension');
-        click(native ? 'Back' : 'Close');
+        click('Back');
         shown(manual);
         showSource(574, 415);
         copy(fallback);
@@ -376,11 +370,10 @@ async function verifyDesktop() {
         let forwarded = false;
         second.wait_async(null, () => { forwarded = true; });
         wait(() => forwarded && second.get_successful() && find('Settings'), 'reopen from launcher');
-        if (native)
-            shown('while hidden');
+        shown('while hidden');
         print(desktop + ' background capture and relaunch without a tray passed');
         click('Settings');
-        click(native ? 'General' : 'General Settings');
+        click('General');
         click('Quit DezirClip');
         wait(() => stopped, 'normal quit without a tray');
         check(gui.get_successful(), 'Unclean desktop shutdown');

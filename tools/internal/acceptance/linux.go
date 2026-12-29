@@ -15,7 +15,22 @@ func platformScenarios() []scenario {
 	return []scenario{
 		{"integration", "cli-shell", "linux", 4, cliCase(linuxWidgets)},
 		{"integration", "service-move", "linux", 4, cliCase(moveHistory)},
+		{"desktop", "gnome-service", "linux", 6, gnome(false)},
+		{"desktop", "gnome-desktop", "linux", 6, gnome(true)},
 		{"desktop", "wayland-platform", "linux", 12, func(s *suite) error { return s.wayland("platform") }},
+		{"desktop", "wayland-ring", "linux", 6, func(s *suite) error { return s.wayland("ring") }},
+		{"desktop", "wayland-settings", "linux", 6, func(s *suite) error { return s.wayland("settings") }},
+		{"desktop", "wayland-search", "linux", 6, func(s *suite) error { return s.wayland("search") }},
+		{"desktop", "wayland-sequence", "linux", 6, func(s *suite) error { return s.wayland("sequence") }},
+		{"desktop", "wayland-privacy", "linux", 6, func(s *suite) error { return s.wayland("privacy") }},
+		{"desktop", "wayland-docking", "linux", 6, func(s *suite) error { return s.wayland("docking") }},
+		{"desktop", "wayland-items", "linux", 6, func(s *suite) error { return s.wayland("items") }},
+		{"desktop", "wayland-edit", "linux", 6, func(s *suite) error { return s.wayland("edit") }},
+		{"desktop", "wayland-qr", "linux", 6, func(s *suite) error { return s.wayland("qr") }},
+		{"desktop", "wayland-ocr", "linux", 6, func(s *suite) error { return s.wayland("ocr") }},
+		{"desktop", "wayland-screenshot", "linux", 6, func(s *suite) error { return s.wayland("screenshot") }},
+		{"desktop", "wayland-region", "linux", 6, func(s *suite) error { return s.wayland("region") }},
+		{"desktop", "wayland-drop", "linux", 6, func(s *suite) error { return s.wayland("drop") }},
 		{"desktop", "wayland-history", "linux", 12, func(s *suite) error { return s.wayland("history") }},
 		{"desktop", "x11-platform", "linux", 12, platformX11},
 		{"desktop", "x11-service", "linux", 12, serviceX11},
@@ -37,6 +52,31 @@ func platformScenarios() []scenario {
 	}
 }
 
+// The shell only creates a disposable compositor and account. GJS runs
+// inside that session so the real Shell extension and GTK targets participate.
+func gnome(desktop bool) func(*suite) error {
+	return func(s *suite) error {
+		args := []string{"bash", "scripts/tests/gnome-clipboard.sh", "--cli", s.binary("dzc")}
+		if desktop {
+			args = append(args, "--desktop", "dzc-desktop")
+		} else {
+			args = append(args, "--appimage")
+		}
+		if image := os.Getenv("DZC_GNOME_TEST_IMAGE"); image != "" {
+			if err := require("docker"); err != nil {
+				return err
+			}
+			if strings.HasPrefix(image, "-") {
+				return errors.New("invalid GNOME fixture image")
+			}
+			args = append(args, "--image", image)
+		} else if err := require("bwrap", "gnome-shell", "gnome-extensions", "gjs", "gsettings", "xvfb-run", "dbus-run-session", "xdotool", "sqlite3"); err != nil {
+			return err
+		}
+		return s.unit("", args...)
+	}
+}
+
 const privateMarker = "private synthetic clipboard only\n"
 
 func (s *suite) xvfb(p profile, worker string, args ...string) error {
@@ -51,21 +91,8 @@ func (s *suite) xvfb(p profile, worker string, args ...string) error {
 		return err
 	}
 	env := append(p.env, "GDK_BACKEND=x11", "XDG_SESSION_TYPE=x11", "MYGO_GPU=0", "GTK_A11Y=atspi", "NO_AT_BRIDGE=0")
-	// Leave portal and GVFS activation out of these private X sessions.
-	// Their FUSE mounts can outlive a stopped test bus and trap the profile.
-	services := filepath.Join(p.dir, "dbus-services")
-	if err := os.Mkdir(services, 0700); err != nil {
-		return err
-	}
-	const a11y = "org.a11y.Bus.service"
-	if err := copyOne("/usr/share/dbus-1/services/"+a11y, filepath.Join(services, a11y), 0600); err != nil {
-		return err
-	}
-	busConf := filepath.Join(p.dir, "session.conf")
-	conf := fmt.Sprintf(`<busconfig><type>session</type><listen>unix:tmpdir=%s</listen><auth>EXTERNAL</auth>
-      <servicedir>%s</servicedir><policy context="default"><allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/></policy>
-    </busconfig>`, p.dir, services)
-	if err := os.WriteFile(busConf, []byte(conf), 0600); err != nil {
+	busConf, err := testSessionBus(p)
+	if err != nil {
 		return err
 	}
 	env = append(env, "GIO_USE_VFS=local")
@@ -189,4 +216,25 @@ func (s *suite) canvas(p profile, d *display) error {
 		}
 	}
 	return nil
+}
+
+func testSessionBus(p profile) (string, error) {
+	// Leave portal and GVFS activation out of these private sessions.
+	// Their FUSE mounts can outlive a stopped test bus and trap the profile.
+	services := filepath.Join(p.dir, "dbus-services")
+	if err := os.Mkdir(services, 0700); err != nil {
+		return "", err
+	}
+	const a11y = "org.a11y.Bus.service"
+	if err := copyOne("/usr/share/dbus-1/services/"+a11y, filepath.Join(services, a11y), 0600); err != nil {
+		return "", err
+	}
+	busConf := filepath.Join(p.dir, "session.conf")
+	conf := fmt.Sprintf(`<busconfig><type>session</type><listen>unix:tmpdir=%s</listen><auth>EXTERNAL</auth>
+      <servicedir>%s</servicedir><policy context="default"><allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/></policy>
+    </busconfig>`, p.dir, services)
+	if err := os.WriteFile(busConf, []byte(conf), 0600); err != nil {
+		return "", err
+	}
+	return busConf, nil
 }

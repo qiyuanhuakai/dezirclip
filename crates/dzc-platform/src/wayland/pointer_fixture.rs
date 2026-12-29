@@ -37,7 +37,7 @@ wayland_client::delegate_noop!(PointerFixture: ignore ZwlrVirtualPointerV1);
 #[ignore = "requires the private Wayland desktop acceptance session"]
 fn move_private_wayland_pointer() {
     let root = crate::native_test::private_runtime("DEZIRCLIP_RUN_WAYLAND_SMOKE_TESTS");
-    assert_eq!(root, std::path::Path::new("/fixture/runtime"));
+    assert_eq!(root, std::path::Path::new("/fixture/run"));
     assert!(env::var_os("DISPLAY").is_none());
     let display = env::var("WAYLAND_DISPLAY").unwrap();
     assert!(display.strip_prefix("wayland-").is_some_and(|number| {

@@ -16,16 +16,15 @@ launch() {
     done
     [[ -x "$cli" && -f "$cli" ]] || die "Use --cli /path/to/dzc"
     case "$desktop" in
-        dezirclip) bin=/usr/bin ;;
         dzc-desktop|"") ;;
-        *) die "Use --desktop dzc-desktop or --desktop dezirclip" ;;
+        *) die "Use --desktop dzc-desktop" ;;
     esac
     local here cli_dir dir="$prefix$bin" key path
     here=$(dirname "$(realpath -e "$0")")
     cli_dir=$(dirname "$cli")
     local -a files=("$cli" "$dir/dzc" "$cli_dir/dzc-service" "$dir/dzc-service"
-        "$here/gnome-clipboard.sh" /opt/verify.sh "$here/gnome-clipboard.mjs" /opt/verify.mjs)
-    if [[ -n "$desktop" ]]; then files+=("$cli_dir/$desktop" "$dir/$desktop"); fi
+        "$here/gnome-clipboard.sh" /opt/verify.sh "$here/gnome-clipboard.gjs" /opt/verify.gjs)
+    if [[ -n "$desktop" ]]; then files+=("$cli_dir/$desktop" "$dir/$desktop" "$cli_dir/libdzc_native.so" "$dir/libdzc_native.so"); fi
     local -a vars=(PATH "$dir:/usr/bin:/usr/sbin" HOME /home/test XDG_SESSION_TYPE wayland
         XDG_CURRENT_DESKTOP GNOME XDG_RUNTIME_DIR /tmp/runtime GDK_BACKEND wayland
         LIBGL_ALWAYS_SOFTWARE 1 LANG C.UTF-8 GSETTINGS_BACKEND dconf NO_AT_BRIDGE 1
@@ -39,17 +38,7 @@ launch() {
             --ro-bind /usr/share /usr/share --ro-bind /usr/libexec /usr/libexec
             --ro-bind /etc /etc --ro-bind /sys /sys --dev /dev --proc /proc --symlink usr/bin /bin
             --symlink usr/lib /lib --tmpfs /tmp --dir /run --dir /var --dir /home/test --chdir /home/test)
-        if [[ "$dir" == /usr/bin ]]; then
-            # A read-only bind of /usr/bin cannot accept missing mount points
-            # for the Tauri package. Stage its tools without touching the host.
-            cmd+=(--ro-bind /usr/bin /opt/system-bin --tmpfs /usr/bin)
-            for path in /usr/bin/*; do
-                case "${path##*/}" in dezirclip|dzc|dzc-service) continue ;; esac
-                cmd+=(--symlink "/opt/system-bin/${path##*/}" "$path")
-            done
-        else
-            cmd+=(--ro-bind /usr/bin /usr/bin)
-        fi
+        cmd+=(--ro-bind /usr/bin /usr/bin)
         if [[ -d /usr/lib64 ]]; then cmd+=(--ro-bind /usr/lib64 /usr/lib64 --symlink usr/lib64 /lib64); fi
         for path in /usr/lib/*; do
             if [[ -e "$path" && "$path" != /usr/lib/DezirClip-MyGo ]]; then cmd+=(--ro-bind "$path" "$path"); fi
@@ -60,7 +49,6 @@ launch() {
         if [[ -n "$image" ]]; then cmd+=(-v "$path:${files[i+1]}:ro")
         else cmd+=(--ro-bind "$path" "${files[i+1]}"); fi
     done
-    if [[ -z "$image" && "$dir" == /usr/bin ]]; then cmd+=(--remount-ro /usr/bin); fi
     for (( i=0; i<${#vars[@]}; i+=2 )); do
         key=${vars[i]}
         if [[ -n "$image" ]]; then cmd+=(-e "$key=${vars[i+1]}")
@@ -109,6 +97,7 @@ start_shell() {
     export WAYLAND_DISPLAY=wayland-test
     dbus-update-activation-environment WAYLAND_DISPLAY DBUS_SYSTEM_BUS_ADDRESS
     for i in {1..180}; do
+        if grep -q 'Failed to launch devkit:' shell.log; then die "Install a matching Mutter Devkit in the test image"; fi
         if [[ -S /tmp/runtime/wayland-test ]] && gdbus call --session --dest org.gnome.Shell \
             --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get \
             org.gnome.Shell.Extensions ShellVersion >/dev/null 2>&1; then return; fi
@@ -142,7 +131,7 @@ expect enable globally_disabled
 [[ ! -e "$extension" ]]
 gsettings set org.gnome.shell disable-user-extensions false
 if [[ -n "$desktop" ]]; then
-    gjs -m /opt/verify.mjs setup "$mode" "$desktop" "$prefix"
+    gjs -m /opt/verify.gjs setup "$mode" "$desktop" "$prefix"
 else
     expect enable pending_login
     expect status pending_login
@@ -162,5 +151,5 @@ if [[ -z "$desktop" ]]; then
     expect disable disabled
     expect status disabled
 fi
-gjs -m /opt/verify.mjs capture "$mode" "$desktop" "$prefix"
+gjs -m /opt/verify.gjs capture "$mode" "$desktop" "$prefix"
 echo "Isolated GNOME verification passed"

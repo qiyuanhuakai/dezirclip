@@ -82,7 +82,7 @@ fn run(db: &Path, cmd: &str, args: &[String]) -> Checked<()> {
     }
     let mut c = open(
         db,
-        matches!(cmd, "set" | "order" | "edit" | "mark-sensitive"),
+        matches!(cmd, "set" | "order" | "edit" | "mark-sensitive" | "watch-privacy"),
     )?;
     let value = match (cmd, args) {
         ("set", pairs) if !pairs.is_empty() && pairs.len() % 2 == 0 => {
@@ -98,6 +98,29 @@ fn run(db: &Path, cmd: &str, args: &[String]) -> Checked<()> {
             }
             tx.commit()?;
             return Ok(());
+        }
+        ("watch-privacy", []) => {
+            c.execute_batch(
+                "CREATE TABLE fixture_privacy_transitions (enabled INTEGER NOT NULL);
+                 CREATE TRIGGER fixture_record_privacy_toggle
+                 AFTER UPDATE OF session_enabled ON privacy_runtime_state
+                 WHEN NEW.session_enabled != OLD.session_enabled BEGIN
+                     INSERT INTO fixture_privacy_transitions VALUES (NEW.session_enabled);
+                 END;",
+            )?;
+            return Ok(());
+        }
+        ("privacy", []) => {
+            let enabled: bool = c.query_row(
+                "SELECT session_enabled FROM privacy_runtime_state WHERE singleton=1",
+                [],
+                |r| r.get(0),
+            )?;
+            let mut q = c.prepare("SELECT enabled FROM fixture_privacy_transitions ORDER BY rowid")?;
+            let sequence = q
+                .query_map([], |r| r.get::<_, bool>(0))?
+                .collect::<Result<Vec<_>, _>>()?;
+            json!([enabled, sequence])
         }
         ("setting", [key]) => c
             .query_row("SELECT value FROM settings WHERE key=?1", [key], |r| {

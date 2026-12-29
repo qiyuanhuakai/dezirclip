@@ -38,12 +38,9 @@ These tools are for development and release checks. To enable automatic capture 
 On a Linux test machine with GNOME Shell, GTK 4, GJS, GNOME Extensions, Xvfb, xdotool, SQLite CLI, D-Bus and bubblewrap, point the test at a directory with matching `dzc` and `dzc-service` binaries. GNOME Shell 49+ also needs Mutter Devkit, PipeWire and WirePlumber. On Fedora 43 the devkit is in [`mutter-devel`](https://packages.fedoraproject.org/pkgs/mutter/mutter-devel/fedora-43.html). Fedora 44 and 45 use `mutter-devkit`. The desktop checks use an adjacent desktop executable, AT-SPI and a private display. The tests create a disposable profile and their own session bus. They never use the current user's clipboard.
 
 ```sh
-bash scripts/tests/gnome-clipboard.sh --cli /path/to/dzc
-bash scripts/tests/gnome-clipboard.sh --cli /path/to/dzc --appimage
-bash scripts/tests/gnome-clipboard.sh --cli /path/to/dzc --desktop dzc-desktop
-bash scripts/tests/gnome-clipboard.sh --cli /path/to/dzc --desktop dezirclip
+dist/dzc-dev test desktop --desktop-dir /path/to/bin --scenario gnome-service,gnome-desktop
 ```
 
-Pass `--image NAME` to use a local disposable Docker image with these tools and a `test` account instead. For `--desktop dezirclip`, include GTK 3 and WebKitGTK 4.1 in the test environment. You can use binaries extracted from a package without installing DezirClip on the host. The test mounts them at their expected paths inside the private session.
+Set `DZC_GNOME_TEST_IMAGE` to a local Docker image containing the above tools and a `test` account for a disposable, offline test. Provide `dzc-desktop` and `libdzc_native.so` beside the two Rust binaries. You can use binaries extracted from a package without installing DezirClip on the host. The test mounts them at their expected paths inside the private session.
 
 The AppImage test uses an AppDir layout and verifies rejection of an unregistered executable. The desktop checks use two successive GNOME sessions in the same disposable account to verify first-use consent, cancellation, activation on sign-in, automatic and manual capture, reopening from the launcher, and quitting without a tray.

@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -67,6 +68,31 @@ func (s *suite) wayland(worker string) (err error) {
 		inputs["dzc-service"] = s.binary("dzc-service")
 		inputs["dzc-desktop"] = s.binary("dzc-desktop")
 		inputs["libdzc_native.so"] = s.binary("libdzc_native.so")
+		if worker != "history" {
+			const lib = "libgtk4-layer-shell.so.0"
+			if sdk := os.Getenv("DZC_GTK_SDK"); sdk != "" {
+				inputs["lib/"+lib] = filepath.Join(sdk, "layer-shell", lib)
+			}
+			inputs["profile_fixture"] = s.example("profile_fixture")
+			if inputs["wtype"], err = exec.LookPath("wtype"); err != nil {
+				return fmt.Errorf("%w: wtype", missing)
+			}
+			if worker == "ring" || worker == "sequence" || worker == "drop" {
+				opts, e := s.expect(s.root, p.env, nil, "pkg-config", "--cflags", "--libs", "gtk+-3.0")
+				if e != nil {
+					return e
+				}
+				editor := filepath.Join(p.dir, "entry")
+				src := "tests/fixtures/gtk-entry.c"
+				if worker == "drop" {
+					src = "tests/fixtures/gtk-file-source.c"
+				}
+				if err = s.invoke(s.root, p.env, append([]string{"cc", src, "-o", editor}, strings.Fields(string(opts))...)...); err != nil {
+					return err
+				}
+				inputs["editor"] = editor
+			}
+		}
 	}
 	env := []string{"PATH=/usr/bin:/bin", "HOME=/home/fixture", "XDG_RUNTIME_DIR=/fixture/run", "XDG_SESSION_TYPE=wayland",
 		"WLR_BACKENDS=headless", "WLR_RENDERER=pixman", "WLR_LIBINPUT_NO_DEVICES=1", "LANG=C.UTF-8",
@@ -81,6 +107,9 @@ func (s *suite) wayland(worker string) (err error) {
 		"--bind", p.dir, "/fixture", "--ro-bind", filepath.Join(p.dir, "machine-id"), "/etc/machine-id", "--ro-bind", filepath.Join(p.dir, "passwd"), "/etc/passwd")
 	before := map[string]string{}
 	for dest, src := range inputs {
+		if st, e := os.Lstat(src); e != nil || !st.Mode().IsRegular() {
+			return fmt.Errorf("missing or indirect fixture input: %s", dest)
+		}
 		before[dest], err = artifact.HashFile(src)
 		if err != nil {
 			return err
@@ -115,7 +144,7 @@ func (s *suite) compileNegativeServer(p profile, xml string) error {
 	if err := require("cc", "wayland-scanner", "pkg-config"); err != nil {
 		return err
 	}
-	source := filepath.Join(s.root, "scripts/native-wayland-fixture/main.c")
+	source := filepath.Join(s.root, "tests/fixtures/wayland-negative.c")
 	for _, name := range []string{xml, source} {
 		hash, err := artifact.HashFile(name)
 		if err != nil {

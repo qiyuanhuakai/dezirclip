@@ -10,7 +10,11 @@ import (
 )
 
 func (s *suite) waylandDesktop(p profile, worker string) error {
-	return s.invoke(p.dir, p.env, "dbus-run-session", "--", "/fixture/dev", "test", "private-session", "wayland-desktop", worker)
+	cfg, e := testSessionBus(p)
+	if e != nil {
+		return e
+	}
+	return s.invoke(p.dir, append(p.env, "GIO_USE_VFS=local"), "dbus-run-session", "--config-file="+cfg, "--", "/fixture/dev", "test", "private-session", "wayland-desktop", worker)
 }
 
 func (s *suite) desktopSession(worker string) (err error) {
@@ -27,6 +31,8 @@ func (s *suite) desktopSession(worker string) (err error) {
 	}
 	defer a.conn.Close()
 	switch worker {
+	case "ring", "drop", "screenshot", "region", "ocr", "edit", "qr", "items", "docking", "privacy", "settings", "search", "sequence":
+		return s.nativeWayland(p, a, worker)
 	case "history":
 		return s.waylandHistory(p, a)
 	default:
