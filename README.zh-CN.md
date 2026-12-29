@@ -2,7 +2,7 @@
 
 # DezirClip
 
-**试用 [0.4.0 RC 4](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.0-rc.4)** · 三个平台统一使用 MyGo Native。首次用 0.4 打开旧数据前，请先阅读[升级步骤](#从-03-升级)。
+**[下载 0.4.0 正式版](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.0)** · 三个平台统一使用 MyGo Native。首次用 0.4 打开旧数据前，请先阅读[升级步骤](#从-03-升级)。
 
 [English](./README.md) · **简体中文**
 
@@ -26,7 +26,7 @@ DezirClip 是一款适用于 Windows、Linux 和 macOS 的本地剪贴板管理�
 ## 从 0.3 升级
 
 1. **先备份。** 在「设置 → 数据管理」导出备份，记下当前数据目录，保留原文件和系统密钥。从托盘或菜单栏完全退出旧版。
-2. **MyGo Native** 用户先安装 [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3)，在「设置 → 关于」切换到 Preview 即可接收 RC 4。日常使用可留在 Stable 等待正式版。
+2. **MyGo Native** 0.3.2 及更早版本的用户请先升级到 [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3)。在 0.3.3 的「设置 → 关于」选择 Stable，检查更新并安装 0.4.0。
 3. **Tauri** 最后一版为 [0.3.3](./docs/releases/v0.3.3.md)。退出前先关闭旧版登录自启，手动安装同系统和架构的 **MyGo** 包。Tauri 不会自动换装 Native。请勿同时运行两版。
 4. 若提示选择数据目录，先核对路径和条目数。打开后检查受保护条目、附件、标签、快捷键和设置。请保留升级前的副本。**0.3 无法读取升级后的数据库**，回退前请先[恢复到新目录](./docs/data-safety.md#recovery)。
 
@@ -145,7 +145,7 @@ macOS 用户可在 **设置 → 常规设置 → 闲置释放渲染线程** 中�
 
 Windows NSIS、可写的 Linux AppImage 和从 DMG 安装到可写「应用程序」目录的 macOS 版支持应用内安装更新。DEB 和 RPM 通过系统包管理器安装。在支持的版本中，可以从应用内发起更新，再由系统请求授权。Arch 和其他手动安装场景可以从发布页下载对应版本的同类安装包更新。
 
-**AppImageUpdate** 按 AppImage 内嵌的更新信息工作。正式版跟踪同架构正式版，RC 跟踪 Native 预览版。配套的 `.zsync` 文件供更新工具读取。切换应用内通道不会改写内嵌信息。
+**AppImageUpdate** 按 AppImage 内嵌的更新信息工作。正式版跟踪同架构正式版，预览版跟踪 Native 预览版。配套的 `.zsync` 文件供更新工具读取。切换应用内通道不会改写内嵌信息。
 
 ## 命令行
 

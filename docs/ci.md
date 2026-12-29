@@ -22,7 +22,7 @@ pnpm run build
 
 ### 更新 Deziro UI
 
-`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，RC 4 使用公开的 [v0.10.2](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.2)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
+`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，0.4.0 使用公开的 [v0.10.2](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.2)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
 
 ```sh
 cd frontends/dzc-surface
@@ -60,7 +60,7 @@ gh workflow run release.yml --ref "$REF" -f mode=verify-rehearsed-runtime \
 
 ## 发布标签
 
-1. 用 `pnpm run release:set-version v0.4.0-rc.4` 同步 `package.json`、`packaging/desktop.json`、`Cargo.toml` 与 `Cargo.lock` 中的本地成员，按实际版本替换参数。增加对应的 `docs/releases/<tag>.md`，运行 `pnpm run release:set-version --check v0.4.0-rc.4`，提交并核对源码身份。
+1. 用 `pnpm run release:set-version v0.4.0` 同步 `package.json`、`packaging/desktop.json`、`Cargo.toml` 与 `Cargo.lock` 中的本地成员，按实际版本替换参数。增加对应的 `docs/releases/<tag>.md`，运行 `pnpm run release:set-version --check v0.4.0`，提交并核对源码身份。
 2. 指向目标提交的 `v*` 标签会触发 [Release](../.github/workflows/release.yml)。工作流核对签名配置和版本，创建草稿，执行源码准入、平台构建、安装验收和上传读回。普通标签在通过封存后自动发布，带预发布标记的标签只推进 Native Preview。
 3. 在常规完整发布中核对以下 32 个产品附件，另有 `dezirclip-candidate.json`。源码托管页面自动生成的源码链接不计入总数。
 

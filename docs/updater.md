@@ -5,7 +5,7 @@ DezirClip 0.4 起仅发行 MyGo Native 桌面版。更新保留同一系统、�
 ## 从 0.3 升级
 
 1. 在旧版中确认数据目录，导出备份，关闭旧版登录自启并完全退出。退出前等待正在运行的导入、移动或更新完成。主窗口的关闭键可能只是隐藏窗口。
-2. 仍用 0.3.2 或更早的 Native 时，先升至 [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3)。新版 Native 已改用独立索引。想试用 RC 时，在「关于」中选择 Preview，检查并确认安装。保留 Stable 就会继续等待正式版。
+2. 仍用 0.3.2 或更早的 Native 时，先升至 [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3)。新版 Native 已改用独立索引。在 0.3.3 的「设置 → 关于」选择 Stable，检查并安装 0.4.0。已使用 0.4.0 RC 的用户在 Stable 和 Preview 通道都可以收到正式版。
 3. 仍用 Tauri 时，最后一个桌面版本为 0.3.3。查看迁移提示，主动下载同架构 Native 安装包。选择自己要使用的资料来源。不要同时启动两个版本或将两个历史目录合并覆盖。
 4. 首次启动检查选定来源、条目数、标签、受保护记录、快捷键和主题。完成后再决定是否卸载旧版。发生密钥不可读、目录占用、磁盘不足或备份校验失败时，保留原资料和错误信息。先排除原因，再重试。
 
@@ -52,7 +52,7 @@ Stable 拒绝预发布。Preview 在有效的正式版、预览版中取较新�
 安装了 [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) 后，可以先读取信息，再检查外部工具提供的更新。把 `image` 改为自己的文件路径。
 
 ```sh
-image=./DezirClip-MyGo_0.4.0-rc.1_amd64.AppImage
+image=./DezirClip-MyGo_0.4.0_amd64.AppImage
 "$image" --appimage-updateinformation
 appimageupdatetool --check-for-update "$image"
 ```

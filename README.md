@@ -2,7 +2,7 @@
 
 # DezirClip
 
-**Try [0.4.0 RC 4](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.0-rc.4)** · MyGo Native is now the desktop app on all three platforms. If you use 0.3, [read the upgrade steps](#upgrade-from-03) before opening your history in 0.4.
+**[Download 0.4.0](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.0)** · MyGo Native is now the desktop app on all three platforms. If you use 0.3, [read the upgrade steps](#upgrade-from-03) before opening your history in 0.4.
 
 <a id="english"></a>
 
@@ -28,7 +28,7 @@ Open **Settings → Appearance → Language** to choose English, 简体, 繁體,
 ## Upgrade from 0.3
 
 1. **Back up first.** Export a backup under Settings → Data Management, record the current data folder and keep the original files and system key. Quit the older app from the tray or menu bar.
-2. **MyGo Native** users can install [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3) and choose **Preview** under Settings → About for RC 4. Stable users can stay on 0.3.3 until the next stable release.
+2. **MyGo Native** users on 0.3.2 or earlier should first upgrade to [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3). In 0.3.3, choose **Stable** under Settings → About and check for updates to install 0.4.0.
 3. **Tauri** ends at [0.3.3](./docs/releases/v0.3.3.md). Disable its auto-start before quitting. Manually install the matching **MyGo** package. Tauri will never download Native as an update. Run only one edition at a time.
 4. If prompted, compare folders and counts before selecting your history. Check protected entries, attachments, tags, shortcuts and settings. Keep the pre-upgrade copy. **0.3 cannot open the upgraded database.** [Recover into a new directory](./docs/data-safety.md#recovery) before going back.
 
@@ -147,7 +147,7 @@ Choose **Stable** or **Preview** under **Settings → About**. Stable offers off
 
 Windows NSIS installations, writable Linux AppImages and macOS apps copied from the DMG to a writable Applications folder support in-app updates. DEB and RPM updates use the system package manager. Supported builds can start that process in the app and ask for system authorization. For Arch and other manual installations, download a matching package from Releases.
 
-**AppImageUpdate** reads the update information embedded in the AppImage. Stable AppImages follow stable releases for the same CPU. The RC follows the Native preview feed. The companion `.zsync` file is for update tools. Changing the in-app channel leaves the embedded information unchanged.
+**AppImageUpdate** reads the update information embedded in the AppImage. Stable AppImages follow stable releases for the same CPU. Preview builds follow the Native preview feed. The companion `.zsync` file is for update tools. Changing the in-app channel leaves the embedded information unchanged.
 
 ## Command line
 
