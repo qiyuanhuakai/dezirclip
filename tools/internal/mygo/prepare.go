@@ -42,10 +42,24 @@ type toolkit struct {
 	Files               []string `json:"changed_files"`
 }
 type Prepared struct {
+	work     string
 	Upstream string            `json:"upstream"`
 	Patched  string            `json:"patchedModule"`
 	Modfile  string            `json:"modfile"`
 	Outputs  map[string]string `json:"outputs"`
+}
+
+// Close removes only the private tree allocated by Prepare. Neither the
+// downloaded module nor other outputs are owned by this value.
+func (p *Prepared) Close() error {
+	if p.work == "" {
+		return nil
+	}
+	if err := os.RemoveAll(p.work); err != nil {
+		return err
+	}
+	p.work = ""
+	return nil
 }
 
 func digest(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
@@ -300,6 +314,7 @@ func Prepare(root, out string) (Prepared, error) {
 			os.RemoveAll(tmp)
 		}
 	}()
+	result.work = tmp
 	result.Upstream = mod.Dir
 	result.Patched = filepath.Join(tmp, "mygo")
 	result.Outputs, err = patchCopy(root, mod.Dir, result.Patched, p)

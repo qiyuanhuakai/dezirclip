@@ -554,12 +554,12 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $bin = 'artifacts/dzc-desktop/x86_64-pc-windows-msvc'
           dist/dzc-dev.exe build --debug
           cargo build --locked -p dzc-core --features fixture --example profile_fixture
           foreach ($mode in 'standard', 'unicode') {
             $dir = Join-Path $env:RUNNER_TEMP $mode
-            $options = @('--target','windows-x86_64','--revision',$env:GITHUB_SHA,'--out',$dir)
+            $stage = Join-Path $env:RUNNER_TEMP "payload-$mode"
+            $options = @('--target','windows-x86_64','--revision',$env:GITHUB_SHA,'--out',$dir,'--stage',$stage)
             $env:DZC_UNICODE_INSTALL = '0'
             if ($mode -eq 'unicode') {
               $options += '--unicode-fixture'
@@ -569,7 +569,7 @@ jobs:
             $installers = @(Get-ChildItem -LiteralPath $dir -Filter *.exe)
             if ($installers.Count -ne 1) { throw 'Missing NSIS installer' }
             $env:DZC_TEST_INSTALLER = $installers[0].FullName
-            dist/dzc-dev.exe test desktop --scenario windows-installer --desktop-dir $bin
+            dist/dzc-dev.exe test desktop --scenario windows-installer --desktop-dir $stage
           }
       - name: Check project runtime guard
         if: always()

@@ -55,3 +55,27 @@ func TestIsolatedCopy(t *testing.T) {
 		t.Fatal("unchecked output")
 	}
 }
+
+func TestRemovePrivateTreeOnly(t *testing.T) {
+	parent := t.TempDir()
+	source := filepath.Join(parent, "upstream")
+	if err := os.WriteFile(source, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	work, err := os.MkdirTemp(parent, ".mygo-build-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp := Prepared{work: work, Upstream: source}
+	for range 2 {
+		if err = tmp.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = os.Stat(work); !os.IsNotExist(err) {
+		t.Fatal("private copy survived")
+	}
+	if _, err = os.Stat(source); err != nil {
+		t.Fatal(err)
+	}
+}

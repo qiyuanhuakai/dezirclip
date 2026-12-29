@@ -29,7 +29,7 @@ powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File scr
 & $tool test integration --desktop-dir $bin
 & $tool test unit --scenario delayed-wheel
 $checks = @(
-    'offline-preview','windows-explorer','windows-service','windows-crash','windows-hook','windows-leases',
+    'offline-preview','windows-viewer','windows-explorer','windows-service','windows-crash','windows-hook','windows-leases',
     'windows-paste','windows-drag','windows-main','windows-symbols','windows-lifecycle','windows-tray','windows-rich',
     'windows-quick','windows-middle','windows-recover','windows-wake','windows-wallpaper','windows-elevation',
     'windows-installed-elevation','windows-disabled','windows-quit','windows-capture','windows-preview'

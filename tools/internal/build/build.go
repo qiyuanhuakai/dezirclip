@@ -267,7 +267,7 @@ func Run(root string, opts Options) (map[string]any, error) {
 	return result, nil
 }
 
-func desktop(root, out string, t target, e expected, initial checkout, module output.File, native bool) ([]output.File, error) {
+func desktop(root, out string, t target, e expected, initial checkout, module output.File, native bool) (files []output.File, err error) {
 	goTool := os.Getenv("DZC_GO")
 	if goTool == "" {
 		goTool = "go"
@@ -298,6 +298,7 @@ func desktop(root, out string, t target, e expected, initial checkout, module ou
 	if err != nil {
 		return nil, err
 	}
+	defer func() { err = errors.Join(err, patch.Close()) }()
 	before, err := patch.Snapshot()
 	if err != nil {
 		return nil, err
