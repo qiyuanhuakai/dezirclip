@@ -6,6 +6,7 @@ umask 077
 app="${RUNNER_TEMP:?}/DezirClip.app"
 helper="$app/Contents/Helpers/dzc-darwin-host"
 cli="$app/Contents/Helpers/dzc"
+library="$app/Contents/Frameworks/libdzc_native.dylib"
 bundle=io.github.qiyuanhuakai.dezirclip.mygo
 team=${MACOS_TEAM_ID:-}
 p12=${MACOS_DEVELOPER_ID_P12:-}
@@ -49,11 +50,13 @@ else
   signing=(--sign "$identity" --keychain "$keychain" --timestamp)
 fi
 
+/usr/bin/codesign --force "${signing[@]}" --options runtime --identifier "$bundle.native" "$library"
 /usr/bin/codesign --force "${signing[@]}" --options runtime --identifier "$bundle.host" "$helper"
 /usr/bin/codesign --force "${signing[@]}" --options runtime --identifier "$bundle.cli" "$cli"
 /usr/bin/codesign --force "${signing[@]}" --options runtime --identifier "$bundle" "$app"
 if [[ -n "$team" ]]; then
   issuer="anchor apple generic and certificate leaf[subject.OU] = \"$team\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+  /usr/bin/codesign --verify --strict -R="identifier \"$bundle.native\" and $issuer" "$library"
   /usr/bin/codesign --verify --strict -R="identifier \"$bundle.host\" and $issuer" "$helper"
   /usr/bin/codesign --verify --strict -R="identifier \"$bundle.cli\" and $issuer" "$cli"
   /usr/bin/codesign --verify --strict -R="identifier \"$bundle\" and $issuer" "$app"

@@ -111,6 +111,12 @@ func Command(root string, args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	// Publish only the finished packages to the unprivileged smoke container.
+	if runtime.GOOS == "linux" {
+		if err = os.Chmod(j.out, 0755); err != nil {
+			return err
+		}
+	}
 	if err = os.Rename(j.out, dest); err != nil {
 		return err
 	}

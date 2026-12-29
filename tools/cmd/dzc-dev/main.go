@@ -14,7 +14,9 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/build"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/bundle"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/generate"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/guard"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/mygo"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/release"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/signing"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/standalone"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/version"
@@ -22,6 +24,7 @@ import (
 )
 
 const usage = `dzc-dev [--root DIR] COMMAND
+  guard install DIR | check DIR | audit
   version check [vX.Y.Z]    verify the workspace, mirrors and optional tag notes
   version set vX.Y.Z        stage and apply a forward release bump
   generate --check   verify all generated groups
@@ -36,6 +39,10 @@ const usage = `dzc-dev [--root DIR] COMMAND
   package desktop --target TRIPLE --revision SHA [--tag TAG] [--from DIR] [--stage DIR] [--out DIR] [--nsis-zip FILE]
   package --target TRIPLE [--binary FILE] [--out DIR] [--revision SHA]
   appimage sdk --target linux-ARCH --out NEW_DIR [--source SIGNED_SNAPSHOT_DIR]
+  release plan [--tag TAG] [--revision SHA]
+  release verify --dir PACKAGES --revision SHA
+  release rehearse [--run-id ID --attempt N]
+  release verify-published-seal --tag TAG --run-id ID --attempt N
   release sign [--rehearsal-public-key FILE] ARTIFACT...
   release verify-clients --version VERSION [--public-key FILE] ARTIFACT...
   release verify-signatures [--version VERSION] [--public-key FILE] ARTIFACT...
@@ -62,6 +69,9 @@ func repository(dir string, explicit bool) (string, error) {
 }
 
 func run(args []string) error {
+	if len(args) == 3 && args[0] == "release" && args[1] == "rehearse-interruption" {
+		return release.RehearsalChild(args[2])
+	}
 	dir := "."
 	explicit := len(args) > 0 && args[0] == "--root"
 	if explicit {
@@ -79,6 +89,8 @@ func run(args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "guard":
+		return guard.Command(root, args[1:])
 	case "test":
 		return acceptance.Command(root, args[1:])
 	case "appimage":
@@ -91,7 +103,7 @@ func run(args []string) error {
 			return signing.VerifyClients(root, args[2:])
 		}
 		if len(args) < 2 || args[1] != "sign" && args[1] != "verify-signatures" {
-			return errors.New(usage)
+			return release.Command(root, args[1:])
 		}
 		return signing.Command(root, args[2:], args[1] == "verify-signatures")
 	case "package":
@@ -208,6 +220,9 @@ func run(args []string) error {
 }
 
 func main() {
+	if guard.Trap() {
+		os.Exit(125)
+	}
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

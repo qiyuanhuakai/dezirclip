@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-version=$(node -p 'require("./package.json").version')
+version=$(dist/dzc-dev version check | jq -er '.Version')
 source=$(git rev-parse HEAD)
 test "$source" = "$DZC_BUILD_REVISION"
 test -z "$(git status --porcelain)"
@@ -13,25 +13,20 @@ case "$DZC_MAC_TARGET:$(uname -m)" in
 esac
 target="$arch-apple-darwin"
 build_app() {
-  mkdir -p "$app/Contents/"{MacOS,Helpers,Resources}
+  mkdir -p "$app/Contents/"{MacOS,Helpers,Resources,Frameworks}
   cp packaging/icons/icon.icns "$app/Contents/Resources/DezirClip.icns"
-  node scripts/build-surface.mjs --desktop --target "$target"
-  cargo build --locked --release -p dzc-host -p dzc-cli --features dzc-host/darwin-helper,dzc-cli/offline-tools \
-    --bin dzc-darwin-host --bin dzc-offline --target "$target"
+  dist/dzc-dev build --target "$target"
+  cp "artifacts/dzc-desktop/$target/libdzc_native.dylib" "$app/Contents/Frameworks/"
   cp "artifacts/dzc-desktop/$target/dzc-desktop" "$app/Contents/MacOS/DezirClip"
   cp "target/$target/release/dzc-darwin-host" "$app/Contents/Helpers/dzc-darwin-host"
   cp "target/$target/release/dzc-offline" "$app/Contents/Helpers/dzc"
-  python3 - "$app" "$version" "$source" <<'PY'
-import plistlib, sys
-app, version, revision = sys.argv[1:]
-with open(app + '/Contents/Info.plist', 'wb') as file:
-    plistlib.dump(dict(CFBundleExecutable='DezirClip', CFBundleName='DezirClip',
-        CFBundleIdentifier='io.github.qiyuanhuakai.dezirclip.mygo', CFBundlePackageType='APPL',
-        CFBundleVersion=version.split('-')[0], CFBundleShortVersionString=version.split('-')[0],
-        CFBundleIconFile='DezirClip.icns', LSMinimumSystemVersion='13.0', LSUIElement=True,
-        CFBundleDevelopmentRegion="en", CFBundleLocalizations=["en","zh-Hans","zh-Hant"],
-        NSHighResolutionCapable=True, DezirClipCoreVersion=version, DezirClipSource=revision), file)
-PY
+  info="$app/Contents/Info.plist"
+  cp packaging/macos/Info.plist "$info"
+  plutil -insert CFBundleVersion -string "${version%%-*}" "$info"
+  plutil -insert CFBundleShortVersionString -string "${version%%-*}" "$info"
+  plutil -insert DezirClipCoreVersion -string "$version" "$info"
+  plutil -insert DezirClipSource -string "$source" "$info"
+  plutil -convert xml1 "$info"
   plutil -lint "$app/Contents/Info.plist"
   cargo run --locked --release --target "$target" -p dzc-host --features darwin-helper --example darwin_pasteboard_check
 }
@@ -69,10 +64,12 @@ ditto "$mount/DezirClip.app" "$bundle"
 hdiutil detach "$mount"
 trap - EXIT
 codesign --verify --deep --strict "$bundle"
-for file in MacOS/DezirClip Helpers/dzc-darwin-host Helpers/dzc; do
+for file in MacOS/DezirClip Helpers/dzc-darwin-host Helpers/dzc Frameworks/libdzc_native.dylib; do
+  codesign --verify --strict "$bundle/Contents/$file"
   test "$(lipo -archs "$bundle/Contents/$file")" = "$(uname -m)"
 done
 bin="$bundle/Contents/MacOS/DezirClip"
+"$bin" --native-tools-check
 "$bin" --build-info | jq -e --arg rev "$source" --arg ver "$version" --arg target "$target" \
   '.target == $target and .source_revision == $rev and .component_version == $ver and .source_state == "verified_checkout"'
 cli="$bundle/Contents/Helpers/dzc"

@@ -1,0 +1,182 @@
+// Package guard makes accidental use of retired project runtimes visible,
+// including probes whose exit status is ignored by a caller.
+package guard
+
+import (
+	"errors"
+	"fmt"
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/regexp"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+)
+
+var programs = []string{"node", "nodejs", "npm", "npx", "pnpm", "pnpx", "yarn", "corepack", "python", "python2", "python3", "py", "pip", "pip3", "pipx", "tauri", "deno", "bun"}
+
+func binary(name string) string {
+	if runtime.GOOS == "windows" {
+		return name + ".exe"
+	}
+	return name
+}
+func Trap() bool {
+	name := strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe")
+	if !slices.Contains(programs, name) {
+		return false
+	}
+	path, e := os.Executable()
+	if e == nil {
+		f, err := os.OpenFile(filepath.Join(filepath.Dir(path), "attempts.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+		if err == nil {
+			fmt.Fprintln(f, time.Now().UTC().Format(time.RFC3339Nano), name)
+			f.Close()
+		}
+	}
+	fmt.Fprintln(os.Stderr, "retired project runtime invoked:", name)
+	return true
+}
+func install(dir string) error {
+	path, e := os.Executable()
+	if e != nil {
+		return e
+	}
+	if dir == "" {
+		return errors.New("expected guard directory")
+	}
+	if e = os.Mkdir(dir, 0755); e != nil {
+		return e
+	}
+	// Keep one private copy so rebuilding dzc-dev cannot replace a sentinel.
+	data, e := os.ReadFile(path)
+	if e != nil {
+		return e
+	}
+	first := filepath.Join(dir, binary(programs[0]))
+	if e = os.WriteFile(first, data, 0755); e != nil {
+		return e
+	}
+	existing := map[string]string{}
+	for i, n := range programs {
+		if f, err := exec.LookPath(n); err == nil {
+			existing[n] = f
+		}
+		if i == 0 {
+			continue
+		}
+		dest := filepath.Join(dir, binary(n))
+		if e = os.Link(first, dest); e != nil {
+			return e
+		}
+	}
+	test := exec.Command(first, "--version")
+	if e = test.Run(); e == nil || test.ProcessState == nil || test.ProcessState.ExitCode() != 125 {
+		return errors.New("runtime sentinel failed its self-test")
+	}
+	file := filepath.Join(dir, "attempts.log")
+	b, e := os.ReadFile(file)
+	if e != nil || !strings.HasSuffix(strings.TrimSpace(string(b)), " node") {
+		return errors.New("sentinel did not record execution")
+	}
+	if e = os.Truncate(file, 0); e != nil {
+		return e
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"sentinels": programs, "preinstalled": existing})
+}
+func check(dir string) error {
+	b, e := os.ReadFile(filepath.Join(dir, "attempts.log"))
+	if e != nil {
+		return e
+	}
+	if len(b) != 0 {
+		return fmt.Errorf("retired project runtime detected: %s", b)
+	}
+	for _, n := range programs {
+		got, e := exec.LookPath(n)
+		if e != nil {
+			return e
+		}
+		info, e := os.Stat(got)
+		if e != nil {
+			return e
+		}
+		expected, e := os.Stat(filepath.Join(dir, binary(n)))
+		if e != nil || !os.SameFile(info, expected) {
+			return fmt.Errorf("sentinel for %s was shadowed by %s", n, got)
+		}
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]int{"protected": len(programs), "attempts": 0})
+}
+
+var removed = regexp.MustCompile(`(?i)(^|/)([^/]*\.(py|pyc|pyw|pyo|mjs|cjs|ts|tsx)|package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|requirements[^/]*\.txt|pyproject\.toml|Pipfile|\.npmrc)$`)
+var retired = regexp.MustCompile(`(?im)(?:^|[/\\\x22'\s$(|&;])(?:python(?:[23](?:\.[0-9]+)?)?|pip[23]?|node(?:js)?|npx|pnpm|npm|corepack|tauri|deno|bun)(?:\.exe|\.cmd)?(?:\s+(?:-|[./$a-z0-9_])|[\x22'](?:\)|\s*,)|\s*$)|\.(?:py|mjs)\b|setup-(?:node|python)@|pnpm/action-setup|[p]npm-lock\.yaml|tauri-winres|@tauri-apps/cli`)
+
+func audit(root string) error {
+	c := exec.Command("git", "ls-files", "-z")
+	c.Dir = root
+	data, e := c.Output()
+	if e != nil {
+		return e
+	}
+	var violations []string
+	count := 0
+	for _, name := range strings.Split(string(data), "\x00") {
+		if name == "" {
+			continue
+		}
+		if removed.MatchString(name) {
+			violations = append(violations, name)
+			continue
+		}
+		if strings.HasSuffix(name, ".js") && !strings.HasSuffix(name, "/extension.js") {
+			violations = append(violations, name)
+		}
+		if strings.HasPrefix(name, "tools/internal/guard/") {
+			continue
+		}
+		ext := filepath.Ext(name)
+		switch ext {
+		case ".yaml", ".yml", ".sh", ".ps1", ".bat", ".cmd", ".Dockerfile", ".nsi", ".toml", ".lock", ".go", ".rs", ".swift":
+		default:
+			if !strings.Contains(filepath.Base(name), "Dockerfile") {
+				continue
+			}
+		}
+		b, e := os.ReadFile(filepath.Join(root, name))
+		if e != nil {
+			return e
+		}
+		count++
+		for i, line := range strings.Split(string(b), "\n") {
+			v := strings.TrimSpace(line)
+			if strings.HasPrefix(v, "//") || strings.HasPrefix(v, "# ") || strings.HasPrefix(v, ";") {
+				continue
+			}
+			if retired.MatchString(v) {
+				violations = append(violations, fmt.Sprintf("%s:%d", name, i+1))
+			}
+		}
+	}
+	if len(violations) > 0 {
+		return fmt.Errorf("check retired dependencies at %s", strings.Join(violations, ", "))
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]int{"checked_sources": count, "retired_dependencies": 0})
+}
+func Command(root string, args []string) error {
+	if len(args) == 1 && args[0] == "audit" {
+		return audit(root)
+	}
+	if len(args) == 2 {
+		switch args[0] {
+		case "install":
+			return install(args[1])
+		case "check":
+			return check(args[1])
+		}
+	}
+	return errors.New("guard install DIR | check DIR | audit")
+}

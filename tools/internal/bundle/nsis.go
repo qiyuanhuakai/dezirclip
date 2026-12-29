@@ -9,8 +9,6 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -160,10 +158,7 @@ Abort "Could not remove a MyGo file. Close the application and retry."
 	return ExtractInstaller(dest, j.stage, filepath.Join(j.work, "check"))
 }
 func ExtractInstaller(installer, stage, dir string) error {
-	seven, e := exec.LookPath("7z")
-	if e != nil {
-		seven = filepath.Join(os.Getenv("ProgramFiles"), "7-Zip", "7z.exe")
-	}
+	seven := sevenzip()
 	if _, err := run(filepath.Dir(installer), nil, 2*time.Minute, seven, "x", "-y", "-o"+dir, installer); err != nil {
 		return err
 	}
