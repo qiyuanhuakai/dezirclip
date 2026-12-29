@@ -22,7 +22,7 @@ path = "src/offline.rs"
 required-features = ["offline-tools"]
 
 [build-dependencies]
-tauri-winres = "0.3.6"
+embed-resource.workspace = true
 
 [dependencies]
 dzc-core.workspace = true

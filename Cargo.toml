@@ -9,6 +9,7 @@ edition = "2021"
 authors = ["qiyuanhuakai"]
 
 [workspace.dependencies]
+embed-resource = "=3.0.9"
 dzc-core = { path = "crates/dzc-core" }
 dzc-platform = { path = "crates/dzc-platform" }
 dzc-protocol = { path = "crates/dzc-protocol" }

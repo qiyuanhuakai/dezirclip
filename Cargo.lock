@@ -1168,13 +1168,13 @@ dependencies = [
  "dzc-core",
  "dzc-host",
  "dzc-platform",
+ "embed-resource",
  "image",
  "ratatui",
  "rusqlite",
  "semver",
  "serde",
  "serde_json",
- "tauri-winres",
  "tempfile",
  "tokio",
  "unicode-segmentation",
@@ -1304,8 +1304,8 @@ dependencies = [
  "dzc-host",
  "dzc-platform",
  "dzc-protocol",
+ "embed-resource",
  "serde_json",
- "tauri-winres",
  "tokio",
 ]
 
@@ -3919,17 +3919,6 @@ name = "target-lexicon"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
-
-[[package]]
-name = "tauri-winres"
-version = "0.3.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc65d45c68858bfe420dd29e834b5d15dbecf8a07a8a16cf4d532c7b1f69d4b6"
-dependencies = [
- "dunce",
- "embed-resource",
- "toml",
-]
 
 [[package]]
 name = "tempfile"
