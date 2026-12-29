@@ -36,6 +36,22 @@ func (t Target) Triple() string {
 }
 func (t Target) Arch() string { return map[string]string{"aarch64": "arm64", "x86_64": "amd64"}[t.CPU] }
 func (t Target) Native() bool { return t.Arch() == runtime.GOARCH && t.OS == runtime.GOOS }
+func (t Target) Module() string {
+	return map[string]string{"windows": "dzc_native.dll", "darwin": "libdzc_native.dylib", "linux": "libdzc_native.so"}[t.OS]
+}
+
+func (t Target) CheckModule(data []byte, version, revision string) error {
+	if err := Machine(data, t); err != nil {
+		return err
+	}
+	for _, marker := range []string{"dzc-native-v1:" + version + "@" + revision + ":" + t.Triple(),
+		"dzc_native_v1_theme", "dzc_native_v1_matches", "dzc_native_v1_free"} {
+		if !bytes.Contains(data, []byte(marker)) {
+			return fmt.Errorf("missing native module identity or export %s", marker)
+		}
+	}
+	return nil
+}
 func (t Target) Exe() string {
 	if t.OS == "windows" {
 		return ".exe"

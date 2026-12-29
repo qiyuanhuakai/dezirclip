@@ -5,15 +5,16 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/MoeForge/moego/regexp"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"github.com/MoeForge/moego/regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/generate"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/mygo"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/output"
@@ -208,7 +209,21 @@ func Run(root string, opts Options) (map[string]any, error) {
 	}
 	bin := filepath.Join(paths.Output, t.triple, profile)
 	result := map[string]any{"target": t.triple, "rust": bin, "revision": initial.revision, "source_state": state, "version": v.Version}
-	var files []output.File
+	machine, err := artifact.Parse(t.triple)
+	if err != nil {
+		return nil, err
+	}
+	lib, err := os.ReadFile(filepath.Join(bin, machine.Module()))
+	if err != nil {
+		return nil, err
+	}
+	if err = machine.CheckModule(lib, e.Version, e.Revision); err != nil {
+		return nil, err
+	}
+	module := output.File{Name: machine.Module(), Data: lib, Executable: true}
+	result["native_module"] = module.Name
+	result["native_module_sha256"] = hash(lib)
+	files := []output.File{module}
 	if t.os != "darwin" {
 		for _, part := range []struct{ name, kind string }{{"dzc", "cli"}, {"dzc-service", "service"}} {
 			name := part.name + t.ext
@@ -234,7 +249,7 @@ func Run(root string, opts Options) (map[string]any, error) {
 	if err = os.MkdirAll(out, 0755); err != nil {
 		return nil, err
 	}
-	built, err := desktop(root, out, t, e, initial, host == t.triple)
+	built, err := desktop(root, out, t, e, initial, module, host == t.triple)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +262,7 @@ func Run(root string, opts Options) (map[string]any, error) {
 	return result, nil
 }
 
-func desktop(root, out string, t target, e expected, initial checkout, native bool) ([]output.File, error) {
+func desktop(root, out string, t target, e expected, initial checkout, module output.File, native bool) ([]output.File, error) {
 	goTool := os.Getenv("DZC_GO")
 	if goTool == "" {
 		goTool = "go"
@@ -297,6 +312,16 @@ func desktop(root, out string, t target, e expected, initial checkout, native bo
 		if err != nil {
 			return nil, err
 		}
+		modulePath := filepath.Join(filepath.Dir(tmp), module.Name)
+		if err = os.WriteFile(modulePath, module.Data, 0755); err != nil {
+			return nil, err
+		}
+		defer os.Remove(modulePath)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if b, err := exec.CommandContext(ctx, tmp, "--native-tools-check").CombinedOutput(); err != nil {
+			return nil, fmt.Errorf("offline module probe: %w: %s", err, b)
+		}
 		verification = "executed_native_build_info"
 	}
 	after, err := patch.Snapshot()
@@ -326,6 +351,7 @@ func desktop(root, out string, t target, e expected, initial checkout, native bo
 		"executable": dest, "sha256": hash(data), "expected": e, "build_info": info,
 		"identity_verification": verification, "toolchain": toolchain, "command": append([]string{goTool}, args...),
 		"inputs": initial.inputs, "toolkit_patch": toolkit,
+		"native_tools": map[string]any{"file": module.Name, "sha256": hash(module.Data), "abi": 1, "executed": native},
 	}
 	b, err := json.MarshalIndent(proof, "", "  ")
 	if err != nil {

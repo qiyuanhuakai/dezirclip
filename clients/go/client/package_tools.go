@@ -3,8 +3,8 @@ package client
 import (
 	"bytes"
 	"context"
-	"github.com/MoeForge/moego/json"
 	"errors"
+	"github.com/MoeForge/moego/json"
 	"os/exec"
 	"strings"
 	"time"
@@ -34,6 +34,12 @@ func InspectTheme(ctx context.Context, source []byte) (*protocol.DesktopThemePac
 	if err != nil {
 		return nil, err
 	}
+	return DecodePreviewTheme(raw)
+}
+
+// DecodePreviewTheme decodes the existing offline compiler DTO. The returned
+// package owns its data even when the input is a short-lived native buffer.
+func DecodePreviewTheme(raw []byte) (*protocol.DesktopThemePackage, error) {
 	var entry protocol.DesktopThemePackage
 	if err := json.Unmarshal(raw, &entry); err != nil {
 		return nil, err

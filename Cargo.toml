@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/dzc-core", "crates/dzc-platform", "crates/dzc-protocol", "crates/dzc-host", "crates/dzc-service", "crates/dzc-cli"]
+members = ["crates/dzc-core", "crates/dzc-platform", "crates/dzc-protocol", "crates/dzc-host", "crates/dzc-service", "crates/dzc-cli", "crates/dzc-native-tools"]
 default-members = ["crates/dzc-cli", "crates/dzc-service"]
 resolver = "2"
 
@@ -61,5 +61,6 @@ codegen-units = 1
 opt-level = "s"
 # 移除符号表和调试信息
 strip = true
-# 启用 panic = abort 减少 unwinding 代码
-panic = "abort"
+# Keep the desktop module's panic barrier effective in production. Cargo
+# shares this profile across the helper binaries and their dependencies.
+panic = "unwind"

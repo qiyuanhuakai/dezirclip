@@ -25,6 +25,9 @@ func TestProductionTargets(t *testing.T) {
 				t.Fatal(flags)
 			}
 			cargo := target.cargo(false)
+			if !slices.Contains(cargo, "--lib") || !slices.Contains(cargo, "dzc-native-tools") {
+				t.Fatal(cargo)
+			}
 			if !slices.Contains(cargo, "--locked") || !slices.Contains(cargo, "--release") || slices.Contains(target.cargo(true), "--release") || slices.Contains(cargo, "dzc-darwin-host") != (target.os == "darwin") || slices.Contains(cargo, "dzc-service") != (target.os != "darwin") {
 				t.Fatal(cargo)
 			}

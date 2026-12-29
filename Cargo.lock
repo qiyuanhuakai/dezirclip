@@ -1238,6 +1238,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dzc-native-tools"
+version = "0.4.4"
+dependencies = [
+ "dzc-core",
+ "dzc-protocol",
+ "serde_json",
+]
+
+[[package]]
 name = "dzc-platform"
 version = "0.4.4"
 dependencies = [

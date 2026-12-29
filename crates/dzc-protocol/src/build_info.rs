@@ -2,6 +2,13 @@
 use serde::{Deserialize, Serialize};
 use crate::{ProtocolVersion, PROTOCOL_VERSION};
 
+/// Compile-time marker for the offline desktop module, also checked during
+/// cross packaging when its code cannot execute on the build host.
+pub const NATIVE_TOOLS_ID: &str = concat!(
+    "dzc-native-v1:", env!("CARGO_PKG_VERSION"), "@", env!("DZC_SOURCE_REVISION"),
+    ":", env!("DZC_BUILD_TARGET")
+);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Component { Desktop, Cli, Service }

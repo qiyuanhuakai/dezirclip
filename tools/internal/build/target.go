@@ -28,7 +28,7 @@ func resolve(triple string) (target, error) {
 }
 
 func (t target) cargo(debug bool) []string {
-	args := []string{"build", "--locked", "--target", t.triple}
+	args := []string{"build", "--locked", "--target", t.triple, "-p", "dzc-native-tools", "--lib"}
 	if !debug {
 		args = append(args, "--release")
 	}

@@ -2,18 +2,18 @@ package main
 
 import (
 	"context"
-	"github.com/MoeForge/moego/json"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/png"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 
-	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/nativetools"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/paint"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/themefile"
 )
@@ -84,7 +84,7 @@ func (o sampleOptions) load(ctx context.Context) (*sampleTheme, error) {
 	if err != nil {
 		return nil, err
 	}
-	entry, err := client.InspectTheme(ctx, data)
+	entry, err := nativetools.InspectTheme(ctx, data)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +215,9 @@ func (sample *sampleTheme) export(o sampleOptions) (err error) {
 			if e != nil {
 				return fmt.Errorf("%s %s: %w", o.mode, o.scene, e)
 			}
-			if err = write(frame.File, func(w io.Writer) error { return (&png.Encoder{CompressionLevel: png.BestSpeed, KeepColorType: true}).Encode(w, img) }); err != nil {
+			if err = write(frame.File, func(w io.Writer) error {
+				return (&png.Encoder{CompressionLevel: png.BestSpeed, KeepColorType: true}).Encode(w, img)
+			}); err != nil {
 				return err
 			}
 			report = append(report, frame)

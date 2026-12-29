@@ -4,8 +4,8 @@ package main
 import (
 	"context"
 	_ "embed"
-	"github.com/MoeForge/moego/json"
 	"fmt"
+	"github.com/MoeForge/moego/json"
 	"os"
 	"runtime"
 	"strconv"
@@ -21,6 +21,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/nativetools"
 )
 
 //go:embed tray-icon.png
@@ -621,6 +622,9 @@ func main() {
 	launch := run
 	if len(os.Args) > 1 && os.Args[1] == "--theme-preview" {
 		launch = func() error { return runThemePreview(os.Args[2:]) }
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--native-tools-check" {
+		launch = nativetools.Check
 	}
 	if err := launch(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

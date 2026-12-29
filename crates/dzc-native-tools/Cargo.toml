@@ -1,0 +1,15 @@
+[package]
+name = "dzc-native-tools"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+name = "dzc_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+dzc-core.workspace = true
+dzc-protocol.workspace = true
+serde_json.workspace = true
