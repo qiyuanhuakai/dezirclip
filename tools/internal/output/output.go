@@ -16,8 +16,9 @@ type File struct {
 	Name string
 	Data []byte
 	// Previous, when supplied, must still match the preflight read.
-	Previous []byte
-	Text     bool
+	Previous   []byte
+	Text       bool
+	Executable bool
 }
 
 type change struct {
@@ -77,6 +78,9 @@ func apply(root string, files []File, check bool, rename func(string, string) er
 			}
 		} else if !errors.Is(e, os.ErrNotExist) {
 			return e
+		}
+		if f.Executable {
+			mode |= 0111
 		}
 		if f.Previous != nil && (info == nil || !bytes.Equal(old, f.Previous)) {
 			return fmt.Errorf("%s changed during preflight", name)

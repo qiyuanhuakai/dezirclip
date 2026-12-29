@@ -4,10 +4,12 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/build"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/generate"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/mygo"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/version"
@@ -23,6 +25,7 @@ const usage = `dzc-dev [--root DIR] COMMAND
   generate themes --native-source DIR --presets-source DIR [--check]
   mygo prepare DIR          prepare an isolated, verified replacement module
   windows-icon ARCH FILE    write the desktop COFF resource (amd64 or arm64)
+  build [--target TRIPLE] [--debug] [--helpers-only]
 `
 
 func repository(dir string, explicit bool) (string, error) {
@@ -61,6 +64,23 @@ func run(args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "build":
+		var opts build.Options
+		fs := flag.NewFlagSet("build", flag.ContinueOnError)
+		fs.StringVar(&opts.Target, "target", "", "Rust target triple (default host)")
+		fs.BoolVar(&opts.Debug, "debug", false, "use Cargo debug profile")
+		fs.BoolVar(&opts.HelpersOnly, "helpers-only", false, "build Rust companions only")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if fs.NArg() != 0 {
+			return errors.New(usage)
+		}
+		result, err := build.Run(root, opts)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
 	case "windows-icon":
 		if len(args) != 3 {
 			return errors.New(usage)

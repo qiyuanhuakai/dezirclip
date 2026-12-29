@@ -116,6 +116,9 @@ func review(root string) (toolkit, plan, error) {
 	if !found {
 		return t, p, fmt.Errorf("expected %s %s", moduleName, t.Version)
 	}
+	if m.Go == nil || m.Go.Version != "1.27.3" {
+		return t, p, fmt.Errorf("unexpected frontend Go version")
+	}
 	b, err = read(frontend + "/go.sum")
 	if err != nil {
 		return t, p, err
@@ -153,6 +156,45 @@ func tree(dir string) (map[string]string, error) {
 		return nil
 	})
 	return hashes, err
+}
+
+// Snapshot also covers untouched dependencies and the temporary replacement
+// manifest. The Go proof uses path-sorted maps, independent of host locale.
+type Snapshot struct {
+	Upstream string `json:"upstream_tree_sha256"`
+	Patched  string `json:"patched_tree_sha256"`
+	Count    int    `json:"file_count"`
+	Mod, Sum string
+}
+
+func (p Prepared) Snapshot() (Snapshot, error) {
+	var s Snapshot
+	for _, part := range []struct {
+		path string
+		dst  *string
+	}{{p.Upstream, &s.Upstream}, {p.Patched, &s.Patched}} {
+		files, err := tree(part.path)
+		if err != nil {
+			return s, err
+		}
+		s.Count = len(files)
+		b, err := json.Marshal(files)
+		if err != nil {
+			return s, err
+		}
+		*part.dst = digest(b)
+	}
+	for _, part := range []struct {
+		path string
+		dst  *string
+	}{{p.Modfile, &s.Mod}, {filepath.Join(filepath.Dir(p.Modfile), "surface.sum"), &s.Sum}} {
+		b, err := os.ReadFile(part.path)
+		if err != nil {
+			return s, err
+		}
+		*part.dst = digest(b)
+	}
+	return s, nil
 }
 
 func patchCopy(root, source, dest string, p plan) (map[string]string, error) {
