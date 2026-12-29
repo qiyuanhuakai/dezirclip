@@ -2,7 +2,7 @@ package quickpaste
 
 import (
 	"context"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"fmt"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/skinlayout"
 	"log"

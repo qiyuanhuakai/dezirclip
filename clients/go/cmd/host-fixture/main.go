@@ -3,7 +3,7 @@
 package main
 import (
     "context"
-    "encoding/json"
+    "github.com/MoeForge/moego/json"
     "fmt"
     "os"
     "time"

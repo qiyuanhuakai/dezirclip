@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"os"
 )
 

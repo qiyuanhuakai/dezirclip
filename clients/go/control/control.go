@@ -3,7 +3,7 @@ package control
 
 import (
     "encoding/binary"
-    "encoding/json"
+    "github.com/MoeForge/moego/json"
     "errors"
     "io"
     "regexp"

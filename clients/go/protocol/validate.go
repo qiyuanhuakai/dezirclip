@@ -3,7 +3,7 @@ package protocol
 import (
     "bytes"
     _ "embed"
-    "encoding/json"
+    "github.com/MoeForge/moego/json"
     "errors"
     "reflect"
     "strings"
@@ -88,7 +88,7 @@ func decodeBounded(name string, raw []byte, result any, maximum int) error {
     return nil
 }
 
-// encoding/json otherwise accepts case-insensitive field aliases. Project only
+// The JSON codec otherwise accepts case-insensitive field aliases. Project only
 // the exact tags in the generated DTO, recursively, before typed decoding. This
 // mirrors serde's unknown-field behavior without maintaining a second schema.
 // Keep each selected raw value intact so nested Result/Params decoding checks
@@ -141,7 +141,7 @@ func exactFields(raw []byte, destination reflect.Type) ([]byte, error) {
 
 func validUnicodeEscapes(raw []byte) bool {
     // Syntax is checked by the JSON parser too; this scan rejects the lone
-    // surrogate escapes that encoding/json would silently replace with U+FFFD.
+    // surrogate escapes that the JSON codec would silently replace with U+FFFD.
     inside := false
     for index := 0; index < len(raw); index++ {
         if raw[index] == '"' { inside = !inside; continue }

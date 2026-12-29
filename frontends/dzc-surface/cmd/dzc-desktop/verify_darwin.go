@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"fmt"
 	"os"
 	"os/exec"

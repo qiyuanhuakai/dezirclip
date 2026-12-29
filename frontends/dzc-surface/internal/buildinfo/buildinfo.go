@@ -3,7 +3,7 @@ package buildinfo
 
 import (
 	_ "embed"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"runtime"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/control"

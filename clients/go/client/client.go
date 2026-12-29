@@ -4,7 +4,7 @@ package client
 import (
     "context"
     "encoding/binary"
-    "encoding/json"
+    "github.com/MoeForge/moego/json"
     "errors"
     "io"
     "net"

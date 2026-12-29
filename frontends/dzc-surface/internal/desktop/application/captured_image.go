@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"image/png"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"

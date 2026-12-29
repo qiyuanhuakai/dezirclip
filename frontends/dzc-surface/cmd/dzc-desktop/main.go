@@ -4,7 +4,7 @@ package main
 import (
 	"context"
 	_ "embed"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"fmt"
 	"os"
 	"runtime"

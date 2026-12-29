@@ -2,7 +2,7 @@ package main
 
 import (
 	_ "embed"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"os"
 	"runtime"
 	"strings"

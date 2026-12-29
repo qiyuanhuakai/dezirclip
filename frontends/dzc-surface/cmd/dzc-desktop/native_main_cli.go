@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"

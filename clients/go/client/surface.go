@@ -2,7 +2,7 @@ package client
 
 import (
     "context"
-    "encoding/json"
+    "github.com/MoeForge/moego/json"
     "errors"
     "sync"
     "github.com/qiyuanhuakai/dezirclip/clients/go/control"

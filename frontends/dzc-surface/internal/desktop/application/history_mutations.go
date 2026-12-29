@@ -3,7 +3,7 @@ package application
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"errors"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"

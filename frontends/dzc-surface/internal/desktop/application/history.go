@@ -2,7 +2,7 @@ package application
 
 import (
 	"context"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"errors"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"

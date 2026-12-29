@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"flag"
 	"fmt"
 	"image/png"

@@ -2,7 +2,7 @@ package screenshot
 
 import (
 	"context"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"errors"
 	"log"
 	"math"

@@ -3,7 +3,7 @@ package version
 
 import (
 	"bytes"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"errors"
 	"fmt"
 	"os"

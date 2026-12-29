@@ -3,7 +3,7 @@ package client
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"errors"
 	"fmt"
 	"io"

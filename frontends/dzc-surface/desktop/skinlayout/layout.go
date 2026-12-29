@@ -3,7 +3,7 @@
 package skinlayout
 
 import (
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"fmt"
 )
 

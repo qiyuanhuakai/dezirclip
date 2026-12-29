@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
+	"github.com/MoeForge/moego/json"
 	"math"
 	"strings"
 	"time"
