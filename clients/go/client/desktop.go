@@ -3,7 +3,7 @@ package client
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
+	"github.com/MoeForge/moego/base64"
 	"errors"
 	"image/png"
 	"slices"

@@ -1,7 +1,7 @@
 package screenshot
 
 import (
-	"encoding/base64"
+	"github.com/MoeForge/moego/base64"
 	"time"
 
 	"github.com/egoist/mygo"

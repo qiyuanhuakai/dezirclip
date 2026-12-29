@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"encoding/base64"
+	"github.com/MoeForge/moego/base64"
 	"errors"
 	"fmt"
 	"io"

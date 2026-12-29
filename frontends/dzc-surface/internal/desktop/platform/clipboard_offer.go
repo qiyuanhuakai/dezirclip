@@ -1,7 +1,7 @@
 package platform
 
 import (
-	"encoding/base64"
+	"github.com/MoeForge/moego/base64"
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"

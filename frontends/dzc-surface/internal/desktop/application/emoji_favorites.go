@@ -2,7 +2,7 @@ package application
 
 import (
 	"context"
-	"encoding/base64"
+	"github.com/MoeForge/moego/base64"
 	"errors"
 	"io"
 	"os"

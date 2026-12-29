@@ -1,7 +1,7 @@
 package platform
 
 import (
-	"encoding/base64"
+	"github.com/MoeForge/moego/base64"
 	"errors"
 	"slices"
 	"strings"

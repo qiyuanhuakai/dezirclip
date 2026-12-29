@@ -2,7 +2,7 @@ package preview
 
 import (
 	"bytes"
-	"encoding/base64"
+	"github.com/MoeForge/moego/base64"
 	"html"
 	"image"
 	_ "image/gif"

@@ -2,7 +2,7 @@ package native
 
 import (
 	"bytes"
-	"encoding/base64"
+	"github.com/MoeForge/moego/base64"
 	"image"
 	"image/png"
 	"math"
