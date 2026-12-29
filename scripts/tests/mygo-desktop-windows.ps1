@@ -1,9 +1,8 @@
-param([Parameter(Mandatory)][string]$Desktop, [string]$UpdateInstaller, [switch]$NativeMain, [switch]$Emoji, [switch]$Capture, [switch]$PinPreview, [switch]$Elevation, [switch]$InstalledElevation, [switch]$MiddleShortcut, [switch]$RichPaste, [switch]$DisabledPanels, [switch]$Quit, [switch]$RecoverService, [switch]$QuickPasteInput, [switch]$QuickPasteFollowPointer, [switch]$FileDrag, [switch]$Lifecycle, [switch]$WakeTiming, [switch]$WakeBackground, [switch]$TrayPaste, [switch]$LegacyCloseAfterPaste, [ValidateSet(5, 16)][int]$ExpectedPointerMargin = 16)
+param([Parameter(Mandatory)][string]$Desktop, [string]$UpdateInstaller, [switch]$NativeMain, [switch]$Emoji, [switch]$Capture, [switch]$PinPreview, [switch]$Elevation, [switch]$InstalledElevation, [switch]$MiddleShortcut, [switch]$RichPaste, [switch]$DisabledPanels, [switch]$Quit, [switch]$RecoverService, [switch]$QuickPasteInput, [switch]$QuickPasteFollowPointer, [switch]$FileDrag, [switch]$Lifecycle, [switch]$WakeTiming, [switch]$WakeBackground, [switch]$TrayPaste)
 
 $ErrorActionPreference = 'Stop'
-# The pinned alpha.9 installer retains its original Ctrl+Shift+V binding.
-# Current builds exercise the actual Alt+C default with SendKeys.
-$quickPasteKeys = if ($LegacyCloseAfterPaste) { '^+v' } else { '%c' }
+$quickPasteKeys = '%c'
+$ExpectedPointerMargin = 16
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     [Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
     throw 'The clipboard and foreground-window test requires a disposable GitHub-hosted Windows STA session'
@@ -273,7 +272,7 @@ function Get-ControlPoint($root, [string]$Name, [Windows.Automation.ControlType]
     } "Control missing from the main-window accessibility tree: $Name"
 }
 
-function Get-SettingsCheckbox($root, [string]$Label = 'Disable WebView GPU') {
+function Get-SettingsCheckbox($root, [string]$Label) {
     $name = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Label)
     $type = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::CheckBox)
     $root.FindFirst([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.AndCondition]::new($type, $name))
@@ -302,12 +301,12 @@ function Test-EdgeDocking($Main, $Root) {
     $toggle.Toggle()
     $null = Wait-Until { $toggle.Current.ToggleState -eq [Windows.Automation.ToggleState]::On } 'Edge docking setting did not turn on'
     $null = [MyGoInput]::SetCursorPos($screen.Left + 20, $insideY)
-    $null = Wait-Until { ![MyGoInput]::IsWindowVisible($window) } 'Windows edge docking did not retract the WebView'
+    $null = Wait-Until { ![MyGoInput]::IsWindowVisible($window) } 'Windows edge docking did not retract the renderer'
     $null = [MyGoInput]::SetCursorPos($screen.Right - 1, $screen.Top + 10)
     Start-Sleep -Milliseconds 550
-    if ([MyGoInput]::IsWindowVisible($window)) { throw 'Unrelated edge position revealed the WebView' }
+    if ([MyGoInput]::IsWindowVisible($window)) { throw 'Unrelated edge position revealed the renderer' }
     $null = [MyGoInput]::SetCursorPos($screen.Right - 1, $insideY)
-    $null = Wait-Until { [MyGoInput]::IsWindowVisible($window) } 'Moving onto the original edge did not reveal the WebView'
+    $null = Wait-Until { [MyGoInput]::IsWindowVisible($window) } 'Moving onto the original edge did not reveal the renderer'
     $revealed = [MyGoInput+Rect]::new()
     if (![MyGoInput]::GetWindowRect($window, [ref]$revealed) -or $revealed.right -gt $screen.Right -or $revealed.left -lt $screen.Left) { throw 'Revealed window is clipped' }
     $null = [MyGoInput]::SetCursorPos($screen.Left + 20, $insideY)
@@ -320,21 +319,16 @@ function Test-EdgeDocking($Main, $Root) {
     $null = Wait-Until { $toggle.Current.ToggleState -eq [Windows.Automation.ToggleState]::Off } 'Edge docking setting did not turn off'
     $null = [MyGoInput]::SetCursorPos($screen.Left + 20, $insideY)
     Start-Sleep -Milliseconds 1100
-    if (![MyGoInput]::IsWindowVisible($window)) { throw 'Disabled edge docking still retracted the WebView' }
+    if (![MyGoInput]::IsWindowVisible($window)) { throw 'Disabled edge docking still retracted the renderer' }
     $null = [MyGoInput]::SetWindowPos($window, [IntPtr]::Zero, $before.left, $before.top, 0, 0, 0x15)
-    Write-Output 'Verified WebView2 edge docking from Settings, right-edge retraction, bounded reveal and disabling'
+    Write-Output 'Verified renderer edge docking from Settings, right-edge retraction, bounded reveal and disabling'
 }
 
-function Test-SymbolPaste($main, $root, $edit, $form, $cli, [string]$serviceInstance, [switch]$Native) {
-    if ($Native) {
-        $renderer = 'MyGo Native'
-        $panelLabel = 'Emoji'
-        if (Get-DesktopProcesses @($main.Id) | Where-Object Name -eq 'msedgewebview2.exe') {
-            throw 'The native symbol picker started WebView2'
-        }
-    } else {
-        $renderer = 'WebView2'
-        $panelLabel = 'Stickers'
+function Test-SymbolPaste($main, $root, $edit, $form, $cli, [string]$serviceInstance) {
+    $renderer = 'MyGo Native'
+    $panelLabel = 'Emoji'
+    if (Get-DesktopProcesses @($main.Id) | Where-Object Name -eq 'msedgewebview2.exe') {
+        throw 'The native symbol picker started WebView2'
     }
     Click-Control $main (Get-ControlPoint $root $panelLabel)
     Click-Control $main (Get-ControlPoint $root 'Symbols')
@@ -423,7 +417,7 @@ function Test-RegisteredCli($root, $cli) {
         $null = Wait-Until { $root.FindFirst($scope, $configured) -and !$root.FindFirst($scope, $add) } 'Installed CLI was still reported missing'
         $info = & $cli desktop-tools info | ConvertFrom-Json
         if (!$info.cli_registered_for_user) { throw 'Fresh sibling CLI did not read the persisted user registration' }
-        Write-Output 'Verified WebView2 reports the persisted Windows CLI registration after refreshing in a fresh child'
+        Write-Output 'Verified renderer reports the persisted Windows CLI registration after refreshing in a fresh child'
     } finally {
         try {
             if ($null -ne $before) { $environment.SetValue('Path', $before, $kind) }
@@ -437,7 +431,7 @@ function Test-ResidentPanel($Resident, [string]$Shortcut, [string]$Title, $Edito
     $null = $Editor.Focus()
     $null = Wait-Until { $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'Independent editor did not regain foreground'
     [Windows.Forms.SendKeys]::SendWait($Shortcut)
-    if ($Shortcut -eq $quickPasteKeys -and !$LegacyCloseAfterPaste) {
+    if ($Shortcut -eq $quickPasteKeys) {
         $panel = Get-ResidentPanel $Resident $Title $Form.Handle
         if (!$Editor.Focused) { throw 'Quick Paste took keyboard focus from the editor' }
         Focus-QuickPasteSearch $panel
@@ -477,7 +471,7 @@ function Test-QuickPastePosition($Resident, $Editor, $Form) {
 }
 
 function Test-QuickPasteInput($Resident, $Editor, $Form, [string]$Marker) {
-    'import os, sqlite3; db=sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]); db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", ("app.delete_after_paste", "true")); db.commit()' | python -
+    & $profileTool $fixtureDatabase set app.delete_after_paste true
     if ($LASTEXITCODE) { throw 'Cannot seed quick-paste history retention setting' }
     # Reusing the same row across mouse and keyboard pastes verifies that this
     # panel preserves history even when main-window paste is set to delete.
@@ -560,7 +554,7 @@ function Test-QuickPasteInput($Resident, $Editor, $Form, [string]$Marker) {
 }
 
 function Get-SavedMainHotkeys {
-    $value = 'import os, json, sqlite3; print(json.dumps(sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]).execute("SELECT value FROM settings WHERE key=?", ("app.hotkey",)).fetchone()[0]))' | python -
+    $value = & $profileTool $fixtureDatabase setting app.hotkey
     if ($LASTEXITCODE) { throw 'Cannot read saved main shortcut list' }
     return ($value | ConvertFrom-Json)
 }
@@ -611,16 +605,16 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
         [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'New main shortcut did not show the passive library'
     [Windows.Forms.SendKeys]::SendWait('^+{F9}')
     $handle = $Main.MainWindowHandle
-    $null = Wait-Until { ![MyGoInput]::IsWindowVisible($handle) } 'New main shortcut did not hide the foreground WebView'
-    if ($Main.HasExited) { throw 'Main shortcut destroyed the foreground WebView' }
+    $null = Wait-Until { ![MyGoInput]::IsWindowVisible($handle) } 'New main shortcut did not hide the foreground renderer'
+    if ($Main.HasExited) { throw 'Main shortcut destroyed the foreground renderer' }
     [Windows.Forms.SendKeys]::SendWait('^+{F9}')
     $reopened = Wait-Until {
         if ($Resident.HasExited) { throw 'Main shortcut closed the resident' }
         Get-Process -Name dzc-desktop -ErrorAction SilentlyContinue | Where-Object {
             $_.Id -ne $Resident.Id -and $_.Path -eq $Executable -and $_.MainWindowTitle -eq 'DezirClip'
         } | Select-Object -First 1
-    } 'Saved shortcut did not reveal the main WebView'
-    if ($reopened.Id -ne $Main.Id) { throw 'Shortcut wake replaced the hidden WebView' }
+    } 'Saved shortcut did not reveal the main renderer'
+    if ($reopened.Id -ne $Main.Id) { throw 'Shortcut wake replaced the hidden renderer' }
     $newRoot = [Windows.Automation.AutomationElement]::FromHandle($reopened.MainWindowHandle)
     Click-Control $reopened (Get-ControlPoint $newRoot 'Clipboard')
     $removeCondition = [Windows.Automation.AndCondition]::new($type,
@@ -840,17 +834,17 @@ function Test-PinnedPreview($root, $main, $resident, [string]$marker) {
     [uint32]$ownerId = 0
     $null = [MyGoInput]::GetWindowThreadProcessId($pin,[ref]$ownerId)
     if ($ownerId -ne $resident.Id) { throw 'Pinned preview did not belong to the native resident' }
-    if (!$main.HasExited -and !$main.CloseMainWindow()) { throw 'Could not close the main WebView' }
-    $null = Wait-Until { $main.HasExited } 'Main WebView process did not exit'
+    if (!$main.HasExited -and !$main.CloseMainWindow()) { throw 'Could not close the main renderer' }
+    $null = Wait-Until { $main.HasExited } 'Main renderer process did not exit'
     Test-PreviewPixels $pin
     $controls = [Windows.Automation.AutomationElement]::FromHandle($pin)
     Click-WindowPoint $pin (Get-ControlPoint $controls 'Background opacity')
     $null = Wait-Until {
-        $value = 'import os, sqlite3; print(sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]).execute("SELECT value FROM settings WHERE key=?", ("app.preview_opacity",)).fetchone()[0])' | python -
+        $value = & $profileTool $fixtureDatabase setting app.preview_opacity | ConvertFrom-Json
         $LASTEXITCODE -eq 0 -and [int]$value -ge 45 -and [int]$value -le 55
-    } 'Native slider did not persist its midpoint after the WebView exited'
+    } 'Native slider did not persist its midpoint after the renderer exited'
     Test-PreviewPixels $pin -HalfOpacity
-    Write-Output 'Verified resident pin updates its on-screen background after the WebView process exits'
+    Write-Output 'Verified resident pin updates its on-screen background after the renderer process exits'
 }
 
 function Test-ExternalEdit($root, $main, [string]$marker) {
@@ -870,13 +864,9 @@ function Test-ExternalEdit($root, $main, [string]$marker) {
     $bounds = $button.Current.BoundingRectangle
     Click-Control $main ([Drawing.Point]::new([int]($bounds.Left + $bounds.Width/2), [int]($bounds.Top + $bounds.Height/2)))
     $null = Get-ControlPoint $root ($marker + ' externally edited')
-    @'
-import os, sqlite3, sys
-with sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]) as db:
-    assert db.execute("SELECT use_count FROM clipboard_history WHERE content=?", (sys.argv[1]+" externally edited",)).fetchall() == [(1,)]
-'@ | python - $marker
+    & $profileTool $fixtureDatabase used-once ($marker + ' externally edited')
     if ($LASTEXITCODE) { throw 'The edited Windows row did not record exactly one external open' }
-    Write-Output 'Verified a WebView2 Open click launched the selected editor and the Service refreshed the same history row'
+    Write-Output 'Verified a renderer Open click launched the selected editor and the Service refreshed the same history row'
 }
 
 function Assert-CustomBackgroundPresent($window) {
@@ -918,7 +908,7 @@ function Test-ScreenshotShortcutPreservesMain($Main, $Resident, [string]$Cli, [s
         $window = [MyGoInput]::WindowWithTitle([regex]::Unescape('DezirClip \u622a\u56fe'))
         if ($window -and [MyGoInput]::IsWindowVisible($window)) { return $window }
     } 'Region screenshot shortcut did not show the selector'
-    # Exceed the Host idle pipe interval while the full-screen native selector occludes WebView2.
+    # Exceed the Host idle pipe interval while the full-screen native selector occludes renderer.
     $until = [DateTime]::UtcNow.AddSeconds(35)
     while ([DateTime]::UtcNow -lt $until) {
         [Windows.Forms.Application]::DoEvents()
@@ -951,19 +941,14 @@ function Test-OcrAfterReopen($Main, $Resident, [string]$Executable, $Form, $Edit
     $image = [Drawing.Image]::FromFile((Resolve-Path -LiteralPath $fixture).Path)
     try { [Windows.Forms.Clipboard]::SetImage($image) } finally { $image.Dispose() }
     $null = Wait-Until {
-        $recognized = @'
-import os, sqlite3
-with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-    rows = db.execute("SELECT ocr_status,ocr_text FROM clipboard_history WHERE content_type='image'").fetchall()
-    print(len(rows) == 1 and rows[0][0] == 'done' and ' '.join((rows[0][1] or '').split()) == 'DESKTOP TEST')
-'@ | python -
+        $recognized = & $profileTool $fixtureDatabase ocr | ConvertFrom-Json
         if ($LASTEXITCODE) { throw 'Could not read the synthetic OCR fixture history' }
-        $recognized -ceq 'True'
+        $recognized -eq $true
     } 'The single OCR fixture image was not captured and recognized' 40
     foreach ($reopen in @($false, $true)) {
         if ($reopen) {
-            if (!$Main.CloseMainWindow()) { throw 'Could not close the OCR WebView' }
-            $null = Wait-Until { $Main.HasExited } 'OCR WebView did not exit'
+            if (!$Main.CloseMainWindow()) { throw 'Could not close the OCR renderer' }
+            $null = Wait-Until { $Main.HasExited } 'OCR renderer did not exit'
         }
         if (!$reopen -and [MyGoInput]::IsWindowVisible($Main.MainWindowHandle)) {
             if (![MyGoInput]::ClickResidentTray($Resident.Id)) { throw 'Cannot hide OCR window through tray' }
@@ -1034,7 +1019,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         $tree = [Windows.Automation.AutomationElement]::FromHandle($window)
         $null = Get-ControlPoint $tree 'DESKTOP TEST'
     }
-    Write-Host 'Verified automatic OCR text survives a fresh WebView and the main window remains reopenable'
+    Write-Host 'Verified automatic OCR text survives a fresh renderer and the main window remains reopenable'
     return $Main
 }
 
@@ -1065,6 +1050,11 @@ function Invoke-ResidentTrayExit($Resident) {
 $exe = (Resolve-Path -LiteralPath $Desktop).Path
 $installer = if ($UpdateInstaller) { (Resolve-Path -LiteralPath $UpdateInstaller).Path }
 $cli = Join-Path (Split-Path $exe) 'dzc.exe'
+$profileTool = if ($env:DZC_PROFILE_FIXTURE) {
+    (Resolve-Path -LiteralPath $env:DZC_PROFILE_FIXTURE).Path
+} else {
+    (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../target/debug/examples/profile_fixture.exe')).Path
+}
 $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString()))
 $env:DEZIRCLIP_DB_PATH = Join-Path $dir.FullName 'clipboard.db'
 $fixtureDatabase = $env:DEZIRCLIP_DB_PATH
@@ -1083,56 +1073,34 @@ $startedServiceProcess = $null
 $serviceCrashReceipt = $null
 $quitVerified = $false
 try {
+    & $profileTool $fixtureDatabase init
+    if ($LASTEXITCODE) { throw 'Failed to reserve a synthetic profile' }
     & $cli add $marker | Out-Null
     if ($LASTEXITCODE) { throw 'Could not seed isolated clipboard history' }
-    @'
-import os, sqlite3
-with sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]) as db:
-    db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
-                   [("app.hotkey", "Ctrl+Shift+F8"), ("app.silent_start", "false"), ("app.emoji_panel_enabled", "true"), ("app.language","en"), ("app.theme", "acrylic"), ("app.color_mode", "dark"), ("app.show_app_border", "false"), ("app.window_width","670"), ("app.window_height","608"), ("app.idle_destroy_enabled","true"), ("app.idle_destroy_seconds","5")])
-'@ | python -
+    & $profileTool $fixtureDatabase set app.hotkey 'Ctrl+Shift+F8' app.silent_start false app.emoji_panel_enabled true app.language en app.theme acrylic app.color_mode dark app.show_app_border false app.window_width 670 app.window_height 608 app.idle_destroy_enabled true app.idle_destroy_seconds 5
     if ($LASTEXITCODE) { throw 'Could not seed isolated window appearance' }
     if ($FileDrag) {
-        'import os, sqlite3; db=sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]); db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", [("app.window_pinned","true"),("app.capture_files","true")]); db.commit()' | python -
+        & $profileTool $fixtureDatabase set app.window_pinned true app.capture_files true
         if ($LASTEXITCODE) { throw 'Could not pin native drag fixture' }
     }
     if ($DisabledPanels) {
-        @'
-import os, sqlite3
-with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-    db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)',
-                   [('app.quick_paste_enabled','false'), ('app.screenshot_enabled','false')])
-'@ | python -
+        & $profileTool $fixtureDatabase set app.quick_paste_enabled false app.screenshot_enabled false
         if ($LASTEXITCODE) { throw 'Could not seed disabled native panels' }
     }
     if ($RichPaste) {
-        @'
-import os, sqlite3
-with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-    db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)',
-                   [('app.rich_paste_hotkey','Ctrl+Shift+F10'), ('app.delete_after_paste','true')])
-'@ | python -
+        & $profileTool $fixtureDatabase set app.rich_paste_hotkey 'Ctrl+Shift+F10' app.delete_after_paste true
         if ($LASTEXITCODE) { throw 'Could not seed rich paste preferences' }
     }
     if ($MiddleShortcut) {
-        @'
-import os, sqlite3
-with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-    db.execute("UPDATE settings SET value='MButton' WHERE key='app.hotkey'")
-'@ | python -
+        & $profileTool $fixtureDatabase set app.hotkey MButton
         if ($LASTEXITCODE) { throw 'Could not seed middle-button shortcut' }
     }
     if ($Capture -or $PinPreview) {
-        @'
-import os, sqlite3
-with sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]) as db:
-    db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
-                   [('app.compact_mode','true'), ('app.preview_opacity','0')])
-'@ | python -
+        & $profileTool $fixtureDatabase set app.compact_mode true app.preview_opacity 0
         if ($LASTEXITCODE) { throw 'Could not seed the isolated preview preferences' }
     }
     if ($PinPreview) {
-        'import os, sqlite3; db=sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]); db.execute("UPDATE settings SET value=? WHERE key=?", ("macos", "app.theme")); db.commit()' | python -
+        & $profileTool $fixtureDatabase set app.theme macos
         if ($LASTEXITCODE) { throw 'Could not select FlatWhite for the pinned preview' }
     }
     if ($Capture -or $WakeBackground) {
@@ -1145,27 +1113,10 @@ with sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]) as db:
             $graphics.Clear([Drawing.Color]::Magenta)
             $bitmap.Save($wallpaper, [Drawing.Imaging.ImageFormat]::Png)
         } finally { $graphics.Dispose(); $bitmap.Dispose() }
-        @'
-import os, sqlite3, sys
-with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-    db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)',
-                   [('app.custom_background',sys.argv[1]), ('app.custom_background_opacity','100'), ('app.surface_opacity','20')])
-'@ | python - $wallpaper
+        & $profileTool $fixtureDatabase set app.custom_background $wallpaper app.custom_background_opacity 100 app.surface_opacity 20
         if ($LASTEXITCODE) { throw 'Could not seed the isolated custom background' }
         if ($WakeBackground) {
-            @'
-import random, struct, sys, zlib
-rng = random.Random(17)
-def chunk(kind, data):
-    return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data))
-rows = bytearray()
-for y in range(1024):
-    rows.append(0)
-    for x in range(1024):
-        rows.extend((rng.randrange(192,256),rng.randrange(0,48),rng.randrange(192,256)))
-with open(sys.argv[1],'wb') as out:
-    out.write(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',1024,1024,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(rows))+chunk(b'IEND',b''))
-'@ | python - $wallpaper
+            & $profileTool $fixtureDatabase wallpaper
             if ($LASTEXITCODE) { throw 'Could not generate the large synthetic background' }
             Write-Host "Wake fixture PNG bytes=$((Get-Item -LiteralPath $wallpaper).Length)"
         }
@@ -1187,24 +1138,12 @@ public class FixtureEditor {
     }
 }
 '@
-        @'
-import os, sqlite3, sys
-with sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]) as db:
-    db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('app.text',?)", (sys.argv[1],))
-    db.execute("UPDATE settings SET value='true' WHERE key='app.silent_start'")
-    # Automatic OCR is scheduled for new persistent images. This fixture must
-    # opt into persistence rather than relying on the RAM-only profile default.
-    db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
-                   [('app.persistent','true'), ('app.ocr_enabled','true')])
-'@ | python - $fixtureEditor
+        # Automatic OCR requires persistent images in the isolated profile.
+        & $profileTool $fixtureDatabase set app.text $fixtureEditor app.silent_start true app.persistent true app.ocr_enabled true
         if ($LASTEXITCODE) { throw 'Could not select the isolated external editor' }
     }
     if ($RecoverService) {
-        @'
-import os, sqlite3
-with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-    db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('app.search_hotkey','Ctrl+Shift+F9')")
-'@ | python -
+        & $profileTool $fixtureDatabase set app.search_hotkey 'Ctrl+Shift+F9'
         if ($LASTEXITCODE) { throw 'Could not seed the recovery search shortcut' }
     }
     if ($InstalledElevation) {
@@ -1317,7 +1256,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
     } 'MyGo did not restore the existing physical client dimensions'
     $root = [Windows.Automation.AutomationElement]::FromHandle($main.MainWindowHandle)
     if ($Emoji) {
-        Test-SymbolPaste $main $root $edit $form $cli $startedService.state.service_instance_id -Native
+        Test-SymbolPaste $main $root $edit $form $cli $startedService.state.service_instance_id
         return
     }
     if ($NativeMain) {
@@ -1367,13 +1306,11 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             if (![MyGoInput]::SetCursorPos(($dragX - 18), ($dragY + 14))) { throw 'Cannot start the title-bar gesture' }
             $null = Wait-Until { [MyGoInput]::IsMovingWindow($main.MainWindowHandle) } 'Windows did not start a native move operation' 2
             if (![MyGoInput]::SetCursorPos(($dragX - 50), ($dragY + 42))) { throw 'Cannot move the pointer during the native drag' }
-            if (!$LegacyCloseAfterPaste) {
-                if ($cursorWasSuppressed -and [MyGoInput]::IsCursorSuppressed()) {
-                    Write-Host 'Windows reports a suppressed cursor before and during the drag; verifying native movement'
-                } else {
-                    $null = Wait-Until { [MyGoInput]::HasMoveCursor() } 'Dragging the native title bar did not show the move cursor' 2
-                    $verifyCursorRestoration = $true
-                }
+            if ($cursorWasSuppressed -and [MyGoInput]::IsCursorSuppressed()) {
+                Write-Host 'Windows reports a suppressed cursor before and during the drag; verifying native movement'
+            } else {
+                $null = Wait-Until { [MyGoInput]::HasMoveCursor() } 'Dragging the native title bar did not show the move cursor' 2
+                $verifyCursorRestoration = $true
             }
         } finally {
             [MyGoInput]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
@@ -1485,10 +1422,10 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
                 # Visibility, rather than focus, determines whether a tray action hides.
                 if ($iteration -eq 2) { $form.Activate() }
                 Invoke-TrayToggle $left
-                $null = Wait-Until { $main.Refresh(); !$main.HasExited -and $main.MainWindowHandle -eq [IntPtr]::Zero } 'Tray hide did not retain the live WebView'
+                $null = Wait-Until { $main.Refresh(); !$main.HasExited -and $main.MainWindowHandle -eq [IntPtr]::Zero } 'Tray hide did not retain the live renderer'
             } else {
-                if (!$main.CloseMainWindow()) { throw 'Cannot close the main WebView for reconstruction timing' }
-                $null = Wait-Until { $main.HasExited } 'Main WebView did not exit before reconstruction'
+                if (!$main.CloseMainWindow()) { throw 'Cannot close the main renderer for reconstruction timing' }
+                $null = Wait-Until { $main.HasExited } 'Main renderer did not exit before reconstruction'
             }
             $readsBefore = Get-BackgroundReadCount
             $beforeIo = [MyGoInput+IoCounters]::new()
@@ -1568,23 +1505,14 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         Click-Control $main (Get-ControlPoint $root $search.Current.Name)
         $value = $search.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
         $before = $value.Current.Value
-        $richRow = @'
-import json, os, sqlite3
-with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-    row = db.execute('SELECT id,content FROM clipboard_history ORDER BY timestamp DESC,id DESC LIMIT 1').fetchone()
-    print(json.dumps({'id':row[0], 'content':row[1]}))
-'@ | python - | ConvertFrom-Json
+        $richRow = & $profileTool $fixtureDatabase latest | ConvertFrom-Json
         if ($LASTEXITCODE -or !$richRow) { throw 'Could not read isolated rich paste row' }
         [Windows.Forms.SendKeys]::SendWait('^+{F10}')
         $null = Wait-Until {
             (Get-Content -LiteralPath (Join-Path $dir.FullName 'desktop.log') -Raw) -match 'Paste shortcut target unavailable'
         } 'Rich paste did not reject the resident own main-window target'
         if ($value.Current.Value -cne $before) { throw 'Rich paste changed its own search field' }
-        $remaining = @'
-import os, sqlite3, sys
-with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-    print(db.execute('SELECT count(*) FROM clipboard_history WHERE id=?',(int(sys.argv[1]),)).fetchone()[0])
-'@ | python - $richRow.id
+        $remaining = & $profileTool $fixtureDatabase count $richRow.id
         if ($LASTEXITCODE -or $remaining -ne '1') { throw 'Rejected self paste deleted history' }
         $form.Activate()
         $null = $edit.Focus()
@@ -1592,11 +1520,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         [Windows.Forms.SendKeys]::SendWait('^+{F10}')
         $null = Wait-Until { $edit.Text -ceq $richRow.content } 'Rich paste did not deliver to the external editor'
         $null = Wait-Until {
-            $count = @'
-import os, sqlite3, sys
-with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-    print(db.execute('SELECT count(*) FROM clipboard_history WHERE id=?',(int(sys.argv[1]),)).fetchone()[0])
-'@ | python - $richRow.id
+            $count = & $profileTool $fixtureDatabase count $richRow.id
             $LASTEXITCODE -eq 0 -and $count -eq '0'
         } 'Successful external rich paste did not apply delete-after-paste'
         Write-Output 'Verified rich paste rejects its own search without deleting history and pastes into an external editor before deleting history'
@@ -1609,8 +1533,8 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         [MyGoInput]::mouse_event(0x20, 0, 0, 0, [UIntPtr]::Zero)
         [MyGoInput]::mouse_event(0x40, 0, 0, 0, [UIntPtr]::Zero)
         $handle = $main.MainWindowHandle
-        $null = Wait-Until { ![MyGoInput]::IsWindowVisible($handle) } 'Middle button did not hide the focused WebView'
-        if ($main.HasExited) { throw 'Middle button destroyed the focused WebView' }
+        $null = Wait-Until { ![MyGoInput]::IsWindowVisible($handle) } 'Middle button did not hide the focused renderer'
+        if ($main.HasExited) { throw 'Middle button destroyed the focused renderer' }
         $form.Activate()
         $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $form.Handle } 'Editor did not reacquire foreground'
         [MyGoInput]::mouse_event(0x20, 0, 0, 0, [UIntPtr]::Zero)
@@ -1620,10 +1544,10 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             Get-Process -Name dzc-desktop -ErrorAction SilentlyContinue | Where-Object {
                 $_.Id -eq $previousMainId -and $_.Path -eq $exe -and $_.MainWindowTitle -eq 'DezirClip'
             } | Select-Object -First 1
-        } 'Middle button did not reveal the same WebView'
+        } 'Middle button did not reveal the same renderer'
         $root = [Windows.Automation.AutomationElement]::FromHandle($main.MainWindowHandle)
-        $null = Wait-Until { Get-ControlPoint $root $marker } 'Recreated WebView lost its history'
-        Write-Output 'Verified native middle-button toggle preserves the WebView process'
+        $null = Wait-Until { Get-ControlPoint $root $marker } 'Recreated renderer lost its history'
+        Write-Output 'Verified native middle-button toggle preserves the renderer process'
         return
     }
     if ($Elevation) {
@@ -1673,20 +1597,13 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         }
         return
     }
-    if ($LegacyCloseAfterPaste) {
-        # The pinned alpha.9 payload has a WebView main window and native panels.
-        $null = Wait-Until {
-            Get-DesktopProcesses @($main.Id) -Since $main.StartTime | Where-Object Name -eq 'msedgewebview2.exe'
-        } 'The published alpha.9 main window did not start WebView2'
-    } else {
-        $mainLifecycleLog = Join-Path $dir.FullName 'desktop-lifecycle-main.log'
-        $null = Wait-Until {
-            (Test-Path -LiteralPath $mainLifecycleLog) -and
-            (Select-String -LiteralPath $mainLifecycleLog -Pattern '"event":"native-content-ready"' -Quiet)
-        } 'MyGo did not render the native main window'
-        if (Get-DesktopProcesses @($main.Id) | Where-Object Name -eq 'msedgewebview2.exe') {
-            throw 'The MyGo main window started a WebView2 process'
-        }
+    $mainLifecycleLog = Join-Path $dir.FullName 'desktop-lifecycle-main.log'
+    $null = Wait-Until {
+        (Test-Path -LiteralPath $mainLifecycleLog) -and
+        (Select-String -LiteralPath $mainLifecycleLog -Pattern '"event":"native-content-ready"' -Quiet)
+    } 'MyGo did not render the native main window'
+    if (Get-DesktopProcesses @($main.Id) | Where-Object Name -eq 'msedgewebview2.exe') {
+        throw 'The MyGo main window started a WebView2 process'
     }
     $build = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuildNumber
     if ($build -ge 22621) {
@@ -1724,8 +1641,8 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         $expectedService = Join-Path (Split-Path $exe) 'dzc-service.exe'
         if ($serviceProcess.Path -ne $expectedService) { throw 'Recovery fixture Service executable mismatch' }
         $null = $serviceProcess.Handle
-        if (!$main.CloseMainWindow()) { throw 'Cannot close the idle main WebView' }
-        $null = Wait-Until { $main.HasExited } 'Idle main WebView did not exit'
+        if (!$main.CloseMainWindow()) { throw 'Cannot close the idle main renderer' }
+        $null = Wait-Until { $main.HasExited } 'Idle main renderer did not exit'
         # This process belongs to the isolated CI profile. End it without a
         # graceful protocol stop, then exercise the existing resident's tray.
         $serviceProcess.Kill()
@@ -1775,7 +1692,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             Get-Process -Name dzc-desktop -ErrorAction SilentlyContinue | Where-Object {
                 $_.Id -ne $resident.Id -and $_.Path -eq $exe -and $_.MainWindowTitle -eq 'DezirClip'
             } | Select-Object -First 1
-        } 'Tray activation did not recreate the main WebView' 40
+        } 'Tray activation did not recreate the main renderer' 40
         $root = [Windows.Automation.AutomationElement]::FromHandle($main.MainWindowHandle)
         if ($recoveryAction -eq 'settings') {
             $null = Get-ControlPoint $root 'Launch at Startup'
@@ -1796,7 +1713,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         if ($LASTEXITCODE -or $replacement.instance -eq $endpoint.instance -or $replacement.database -cne $endpoint.database) {
             throw 'Recovery did not authenticate a new Service for the same profile'
         }
-        Write-Output "Verified $recoveryAction recovered after Service exit with a fresh native owner, Host identity and requested WebView destination"
+        Write-Output "Verified $recoveryAction recovered after Service exit with a fresh native owner, Host identity and requested renderer destination"
         $serviceProcess.Dispose()
       }
         return
@@ -1819,11 +1736,11 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         try {
             Invoke-ResidentTrayExit $resident
             $null = Wait-Until { $resident.HasExited -and $serviceProcess.HasExited -and
-                @($children | Where-Object { !$_.HasExited }).Count -eq 0 } 'Tray Exit left Desktop, WebView or Service processes running'
+                @($children | Where-Object { !$_.HasExited }).Count -eq 0 } 'Tray Exit left Desktop, renderer or Service processes running'
             Write-Output "Exit codes: resident=$($resident.ExitCode), main=$($main.ExitCode), service=$($serviceProcess.ExitCode)"
             if ($resident.ExitCode -ne 0 -or $main.ExitCode -ne 0 -or $serviceProcess.ExitCode -ne 0) { throw 'Application exit was not clean' }
             $quitVerified = $true
-            Write-Output 'Verified tray Exit stopped the resident, main WebView process tree and authenticated Service without fixture cleanup'
+            Write-Output 'Verified tray Exit stopped the resident, main renderer process tree and authenticated Service without fixture cleanup'
         } finally {
             Write-Output "Exit observation: resident=$($resident.HasExited), main=$($main.HasExited), service=$($serviceProcess.HasExited)"
             foreach ($process in $children) { Write-Output "Child $($process.Id) $($process.ProcessName): exited=$($process.HasExited)" }
@@ -1848,7 +1765,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         $main = Test-OcrAfterReopen $main $resident $exe $form $edit
         Test-ScreenshotShortcutPreservesMain $main $resident $cli ($marker + ' externally edited')
         Assert-CustomBackgroundPresent $main
-        Write-Output 'Verified custom background is present at the initial visible-window check and after WebView recreation'
+        Write-Output 'Verified custom background is present at the initial visible-window check and after renderer recreation'
         $root = [Windows.Automation.AutomationElement]::FromHandle($main.MainWindowHandle)
         Click-Control $main (Get-ControlPoint $root 'Settings')
         Test-EdgeDocking $main $root
@@ -1876,29 +1793,21 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         Write-Output 'Verified native buttons copy the full display and present the resident region selector'
         return
     }
-    if ($LegacyCloseAfterPaste) {
-        # The pinned alpha.9 installer activates its WebView and Quick Paste.
-        # Check that it restores the original editor after pasting.
-        $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $main.MainWindowHandle } 'Legacy WebView did not activate before paste'
-    } else {
-        $form.Activate()
-        $null = $edit.Focus()
-        $null = Wait-Until { $edit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $form.Handle } 'Paste target did not acquire focus after showing the library'
-        $losses = $edit.FocusLosses
-    }
+    $form.Activate()
+    $null = $edit.Focus()
+    $null = Wait-Until { $edit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $form.Handle } 'Paste target did not acquire focus after showing the library'
+    $losses = $edit.FocusLosses
     Click-Control $main (Get-ControlPoint $root $marker)
     $null = Wait-Until {
         $edit.Text -ceq $marker -and $edit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $form.Handle
     } 'Click did not paste the exact history text into the original editor'
-    if (!$LegacyCloseAfterPaste -and $edit.FocusLosses -ne $losses) { throw 'Clicking the history row interrupted external editing' }
+    if ($edit.FocusLosses -ne $losses) { throw 'Clicking the history row interrupted external editing' }
     $clipboardSequence = [MyGoInput]::GetClipboardSequenceNumber()
     $null = Wait-Until { [MyGoInput]::CheckClipboardText($marker, $clipboardSequence, $form.Handle) } 'Clipboard remained locked after delivery' 3
-    if (!$LegacyCloseAfterPaste) {
-        $null = Wait-Until { !$main.HasExited -and ![MyGoInput]::IsWindowVisible($main.MainWindowHandle) } 'Paste destroyed the WebView instead of hiding it'
-    }
-    $null = Wait-Until { $main.HasExited } 'Hidden WebView2 did not exit after its configured idle interval'
+    $null = Wait-Until { !$main.HasExited -and ![MyGoInput]::IsWindowVisible($main.MainWindowHandle) } 'Paste destroyed the renderer instead of hiding it'
+    $null = Wait-Until { $main.HasExited } 'Hidden renderer did not exit after its configured idle interval'
     if ($resident.HasExited) { throw 'Native resident exited with the main window' }
-    Write-Output 'Verified shared WebView2 row click, exact clipboard and editor text, restored focus, and independent native resident'
+    Write-Output 'Verified shared renderer row click, exact clipboard and editor text, restored focus, and independent native resident'
     # The file must also parse as Windows PowerShell 5.1 without a UTF-8 BOM.
     Test-ResidentPanel $resident $quickPasteKeys ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $edit $form
     if ($QuickPasteInput -or $QuickPasteFollowPointer) { Test-QuickPastePosition $resident $edit $form }
@@ -1958,13 +1867,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
       Write-Host ("Clipboard matches selected entry: " + ([Windows.Forms.Clipboard]::GetText() -ceq $marker))
     } catch { Write-Host ("Diagnostic query failed: " + $_.Exception.Message) }
     if ($Capture) {
-        @'
-import json, os, sqlite3
-with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-    settings=dict(db.execute("SELECT key,value FROM settings WHERE key IN ('app.persistent','app.ocr_enabled')"))
-    rows=db.execute("SELECT ocr_status,count(*),sum(length(COALESCE(ocr_text,''))>0) FROM clipboard_history WHERE content_type='image' GROUP BY ocr_status").fetchall()
-    print('Synthetic OCR diagnostics:', json.dumps({'settings':settings,'status_counts':rows}))
-'@ | python -
+        & $profileTool $fixtureDatabase ocr-summary
     }
     $log = Join-Path $dir.FullName 'desktop.log'
     if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 12 | Write-Host }

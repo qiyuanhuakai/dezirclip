@@ -1,0 +1,234 @@
+//! Test-only operations on a newly reserved synthetic profile. No default
+//! database, unrestricted query, shell command or application-data lookup.
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
+use serde_json::{json, Value};
+use std::{
+    env,
+    error::Error,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+type Checked<T> = Result<T, Box<dyn Error>>;
+
+fn marker(db: &Path) -> PathBuf {
+    db.with_extension("dzc-synthetic")
+}
+fn initialize(db: &Path) -> Checked<()> {
+    if !db.is_absolute()
+        || !matches!(
+            db.extension().and_then(|s| s.to_str()),
+            Some("db" | "sqlite" | "sqlite3")
+        )
+    {
+        return Err("expected an absolute new fixture database path".into());
+    }
+    let db_file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(db)?;
+    let mut tag = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(marker(db))?;
+    tag.write_all(
+        db.canonicalize()?
+            .to_str()
+            .ok_or("invalid path")?
+            .as_bytes(),
+    )?;
+    drop(db_file);
+    Ok(())
+}
+fn open(db: &Path, write: bool) -> Checked<Connection> {
+    if !db.is_absolute()
+        || !db.symlink_metadata()?.is_file()
+        || !marker(db).symlink_metadata()?.is_file()
+        || fs::read_to_string(marker(db))? != db.canonicalize()?.to_str().ok_or("invalid path")?
+    {
+        return Err("unreserved fixture profile".into());
+    }
+    let flags = if write {
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    };
+    let c = Connection::open_with_flags(db, flags | OpenFlags::SQLITE_OPEN_NOFOLLOW)?;
+    c.busy_timeout(Duration::from_secs(4))?;
+    c.execute_batch("PRAGMA secure_delete=ON;PRAGMA foreign_keys=ON;")?;
+    if c.query_row("PRAGMA secure_delete", [], |r| r.get::<_, i64>(0))? != 1 {
+        return Err("secure_delete unavailable".into());
+    }
+    dzc_core::register_fixture_privacy(&c)?;
+    Ok(c)
+}
+fn settings(db: &Connection) -> Checked<Value> {
+    let mut q = db.prepare("SELECT key,value FROM settings ORDER BY key")?;
+    let mut data = json!({});
+    let mut rows = q.query([])?;
+    while let Some(row) = rows.next()? {
+        let key: String = row.get(0)?;
+        if key.starts_with("app.") {
+            data[key] = json!(row.get::<_, Option<String>>(1)?);
+        }
+    }
+    Ok(data)
+}
+fn run(db: &Path, cmd: &str, args: &[String]) -> Checked<()> {
+    if cmd == "init" && args.is_empty() {
+        return initialize(db);
+    }
+    let mut c = open(
+        db,
+        matches!(cmd, "set" | "order" | "edit" | "mark-sensitive"),
+    )?;
+    let value = match (cmd, args) {
+        ("set", pairs) if !pairs.is_empty() && pairs.len() % 2 == 0 => {
+            let tx = c.transaction()?;
+            for pair in pairs.chunks_exact(2) {
+                if !pair[0].starts_with("app.") || pair[0].len() > 120 || pair[1].len() > 1 << 20 {
+                    return Err("invalid fixture setting".into());
+                }
+                tx.execute(
+                    "INSERT OR REPLACE INTO settings(key,value) VALUES (?1,?2)",
+                    params![pair[0], pair[1]],
+                )?;
+            }
+            tx.commit()?;
+            return Ok(());
+        }
+        ("setting", [key]) => c
+            .query_row("SELECT value FROM settings WHERE key=?1", [key], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()?
+            .into(),
+        ("settings", []) => settings(&c)?,
+        ("latest", []) => c.query_row(
+            "SELECT id,content FROM clipboard_history ORDER BY timestamp DESC,id DESC LIMIT 1",
+            [],
+            |r| Ok(json!({"id":r.get::<_,i64>(0)?,"content":r.get::<_,String>(1)?})),
+        )?,
+        ("count", [id]) => json!(c.query_row(
+            "SELECT count(*) FROM clipboard_history WHERE id=?1",
+            [id.parse::<i64>()?],
+            |r| r.get::<_, i64>(0)
+        )?),
+        ("used-once", [text]) => {
+            let n:(i64,i64)=c.query_row("SELECT count(*),coalesce(sum(use_count),0) FROM clipboard_history WHERE content=?1",[text],|r|Ok((r.get(0)?,r.get(1)?)))?;
+            if n != (1, 1) {
+                return Err("expected one matching entry with exactly one use".into());
+            }
+            return Ok(());
+        }
+        ("ocr", []) => {
+            let (count,status,text):(i64,Option<String>,Option<String>)=c.query_row(
+            "SELECT count(*),min(ocr_status),min(ocr_text) FROM clipboard_history WHERE content_type='image'",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+            json!(
+                count == 1
+                    && status.as_deref() == Some("done")
+                    && text
+                        .unwrap_or_default()
+                        .split_whitespace()
+                        .eq(["DESKTOP", "TEST"])
+            )
+        }
+        ("ocr-summary", []) => {
+            let all = settings(&c)?;
+            let mut q=c.prepare("SELECT ocr_status,count(*),sum(length(COALESCE(ocr_text,''))>0) FROM clipboard_history WHERE content_type='image' GROUP BY ocr_status")?;
+            let rows = q
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, Option<String>>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            json!({"persistent":all["app.persistent"],"enabled":all["app.ocr_enabled"],"status_counts":rows})
+        }
+        ("order", []) => json!(c.execute("UPDATE clipboard_history SET timestamp=id", [])?),
+        ("edit", [id, content, preview]) => json!(c.execute(
+            "UPDATE clipboard_history SET content=?1,preview=?2 WHERE id=?3",
+            params![content, preview, id.parse::<i64>()?]
+        )?),
+        ("mark-sensitive", [id]) => json!(c.execute(
+            "UPDATE clipboard_history SET tags='[\"sensitive\"]' WHERE id=?1",
+            [id.parse::<i64>()?]
+        )?),
+        ("wallpaper", []) => {
+            let folder = db.parent().ok_or("missing parent")?.join("emoji_favorites");
+            if !folder.symlink_metadata()?.is_dir() {
+                return Err("expected a fixture asset directory".into());
+            }
+            let image_file = folder.join("fav_ca01.png");
+            if !image_file.symlink_metadata()?.is_file() {
+                return Err("expected a synthetic wallpaper".into());
+            }
+            let mut state = 17u32;
+            let mut sample = || {
+                state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                (state >> 24) as u8
+            };
+            let pixels = image::RgbImage::from_fn(1024, 1024, |_, _| {
+                image::Rgb([192 + (sample() & 63), sample() % 48, 192 + (sample() & 63)])
+            });
+            pixels.save(image_file)?;
+            return Ok(());
+        }
+        _ => return Err("invalid profile fixture operation or argument count".into()),
+    };
+    println!("{value}");
+    Ok(())
+}
+fn main() -> Checked<()> {
+    let mut args = env::args().skip(1);
+    let db = PathBuf::from(args.next().ok_or("missing fixture DB")?);
+    let cmd = args.next().ok_or("missing operation")?;
+    run(&db, &cmd, &args.collect::<Vec<_>>())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn requires_new_private_database_and_rolls_back_failed_settings() {
+        let root = env::temp_dir().join(format!("dzc-profile-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let other = root.join("existing.db");
+        fs::write(&other, b"untouched").unwrap();
+        assert!(initialize(&other).is_err());
+        assert!(open(&other, true).is_err());
+        let db = root.join("profile.db");
+        initialize(&db).unwrap();
+        {
+            let c = open(&db, true).unwrap();
+            c.execute_batch("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
+                .unwrap();
+            run(&db, "set", &["app.test".into(), "original".into()]).unwrap();
+            assert!(run(
+                &db,
+                "set",
+                &[
+                    "app.test".into(),
+                    "other".into(),
+                    "bad".into(),
+                    "value".into()
+                ]
+            )
+            .is_err());
+            assert_eq!(settings(&c).unwrap()["app.test"], "original");
+            assert!(!c
+                .query_row(
+                    "SELECT dc_search_visible('[\"sensitive\"]','private',NULL,NULL,NULL)",
+                    [],
+                    |r| r.get::<_, bool>(0)
+                )
+                .unwrap());
+            assert_eq!(fs::read(&other).unwrap(), b"untouched");
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+}

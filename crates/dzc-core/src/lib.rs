@@ -7,6 +7,9 @@ pub mod media_preview;
 pub mod privacy;
 pub use dzc_protocol as protocol;
 pub use services::{capture, classification, qr, transforms};
+#[cfg(feature = "fixture")]
+#[doc(hidden)]
+pub use infrastructure::repository::migrations::register_privacy_functions as register_fixture_privacy;
 /// The shared backup file format, usable without opening a history profile.
 pub mod backup_format {
     pub use crate::services::backup::{

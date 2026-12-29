@@ -15,7 +15,7 @@ import (
 )
 
 func platformScenarios() []scenario {
-	return []scenario{{"desktop", "windows-viewer", "windows", 2, windowsViewer}}
+	return append([]scenario{{"desktop", "windows-viewer", "windows", 2, windowsViewer}}, windowsInteractions()...)
 }
 
 var user = windows.NewLazySystemDLL("user32.dll")

@@ -8,7 +8,11 @@ publish = false
 
 [features]
 portable = []
-# Temporary desktop migration access; excluded from the stable business API.
+fixture = []
+
+[[example]]
+name = "profile_fixture"
+required-features = ["fixture"]
 
 [dependencies]
 dzc-protocol.workspace = true

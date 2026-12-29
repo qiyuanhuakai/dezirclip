@@ -96,6 +96,7 @@ func scenarios() []scenario {
 			}
 			return s.unit("", exe, "generate", "--check")
 		}},
+		{"unit", "delayed-wheel", "", 10, delayedWheel},
 		{"unit", "go-tools", "", 10, goTests("tools")},
 		{"unit", "go-client", "", 6, goTests("clients/go")},
 		{"unit", "go-desktop", "", 12, goTests("frontends/dzc-surface")},

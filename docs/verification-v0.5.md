@@ -272,3 +272,26 @@ M1 仍需迁移表情字形预览源、复核平台打包版本派生、补齐�
 | --- | --- |
 | [v0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.3.3/DezirClip-v0.3.3-windows-x64-MyGo-setup.exe) | `d05542d401ce26cc8ae3f597c4479d44e1e0b957fcd8c9b221773c121a3d2407` |
 | [v0.4.4](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.4.4/DezirClip-v0.4.4-windows-x64-MyGo-setup.exe) | `55a83faee2ae49b42185d6e60226002caa3d651aacb4a31e201d52992878725c` |
+
+### M2　真实桌面与独立消费者
+
+在 `fc9ac719` 和 `2e72553f` 上用 `dzc-dev test <组> --scenario <名称> --desktop-dir <同一构建目录>` 驱动 `059152af` 的桌面构建。`--report FILE` 保存逐项状态，未选项和缺环境分开，缺环境、没有实际执行或断言失败均返回非零。使用合成资料。
+
+| 组与场景 | 本轮 x64 本地结果 |
+| --- | --- |
+| integration / headless | 在仓库以外的独立模块关闭 cgo，实际连接隔离 Service。Windows 179 个依赖、Linux 168 个，允许 MoeGo 而拒绝 GUI 框架。43 行分页、授权、事件、编辑、二维码和快贴通过。Windows.Media.Ocr 识别与延迟读取成功，Linux 无 Tesseract 时明确拒绝。 |
+| desktop / windows-viewer | 通过独立 Win32 桌面创建真实离线预览。按 PID、标题和 HWND 确认同一个窗口调整大小并正常退出。未切换用户桌面，未打开资料库。 |
+| desktop / x11-canvas | WSL Ubuntu 24.04，独立 Xvfb、Openbox 与会话总线。用 AT-SPI 定位，XTEST 点击和键入，读取选中像素和真实系统剪贴板。40 → 43 行、置顶、空搜索和重新筛选均通过。关窗前保留的响应无法应用到新窗口。 |
+| desktop / x11-platform、x11-service | 15 项平台用例含 XFixes 断开和同号服务器重启。监听启停两种 Service 均验证了前台变更、活动窗口暂空、外来会话、目标原文和一次性票据。`03f7fb59` 将匿名选择所有者、屏幕像素和焦点确认迁入 Rust 测试。 |
+| desktop / wayland-platform、wayland-history | WSL 独立命名空间，Sway 1.9、wlr、pixman。四种 MIME 在写入方退出后仍逐字节可读。无协议、无 seat、拒绝授权、seat 不存在、主动禁用、断连、无效继承文件描述符和合成器退出通过。真实窗口冷启、两次再次启动及外部复制后的可见历史通过。第一次检查错误地要求 RAM 条目已落盘，修正为同时验证系统原文和同一渲染进程的历史。没有据此推断 GNOME 或 KWin。 |
+
+**场景编排选择**　三类系统都已用 Go 进程管理、上下文和条件等待完成真实操作。自绘用例的操作表可直接标注失败步骤。Sway 断开、X11 私有授权和 Windows 作业对象涉及各自的资源生命周期，引入 MoeLua 仍需保留这些 Go 适配器和取消逻辑。本轮继续用 Go，用户程序和开发工具都不新增脚本运行时。
+
+### M4　实现对照
+
+| 改动 | 决策与证据 |
+| --- | --- |
+| `3caad442`、`0ca9c4b2`、`721b6875` | 先锁定 MoeGo alpha.6，再切换 JSON。超过 1 KiB 的完整响应使用 ojson 借用视图检查字段。大小写别名、未知和重复字段保留严格处理，Schema 与原 Unicode 检查继续执行，DTO 持有独立数据。Windows x64、Go 1.27.3、GOMAXPROCS=6，`BenchmarkScreenFrame` 的 192 KiB 组每轮 500 ms，三轮仅换 JSON 为 2384296、2384636、2384572 B/op，92 次分配。增加字段检查快路径后为 1840926、1840724、1840663 B/op，72 次分配。只据此判断局部分配变化。 |
+| `064e1370`、`b8a9370a` | 生产代码统一使用 MoeGo Base64、PNG、regexp。测试以标准库为互通参照。保留图像解码注册，预览保持色型。验证坏填充、逐像素透明通道和中文正则。原图和剪贴板格式不变。 |
+| `8ae7e1a2` | 在 v1 请求中可选声明 PNG 大小，仅服务端原样确认才去掉内层数据 URL。外层仍是 192 KiB 分块。5 MiB 样本写入由 36 次降到 27 次。两条连接并发，原文、取消、截断和会话隔离通过。三轮完成后强制 GC 的 Go 活堆 13482176、13392328、13595728 字节，仅作诊断。断开时最后一个阻塞工作退出后即回收上传。 |
+| `059152af` | `--theme-preview` 保持独立隔离进程，直接通过 MyGo FFI 调用同一 Rust 主题编译器，省去启动 CLI 和通过管道传输主题。缺模块或版本、ABI 不匹配时保留随包命令。解析错误不会重试。同步调用期间借用输入，Rust 返回的字节由同一模块释放，取消丢弃结果。release 使用 unwind 支持 panic 边界。Windows x64 的真实 DLL 四路并发、360 次成功与 360 次拒绝通过。Windows 和 Linux 原生构建均实际加载模块，`desktop / offline-preview` 在两端分别比对两条路径的 20 张 PNG，逐字节相同。历史条目的转换、二维码仍需 Host 授权读取和最终写入，未在渲染端增加正文副本。 |
