@@ -218,4 +218,36 @@
 
 ## 进度与证据
 
-基线建立时所有迁移均待验。实施后按分组追加实际系统、正反例结果及替代或移除提交。未列出的平台和实际子进程检查均未验收。
+### M1 第一批 · 本地结果
+
+基线盘点在 `912cde67`。以下提交只更新仓库工具及其调用方。版本号仍为 0.4.4，没有写入发行标签或通道。脚本清单保留迁移前的路径和消费者。当前 Git 跟踪 104 个 Python 文件、44 个 Node 模块，三份 TS 字典均已替换。
+
+| 能力 | 接替及退役提交 | 已执行的对照与反例 |
+| --- | --- | --- |
+| 版本 | `c403b26d`、`3b37ff07` · `version check / set` | Windows 隔离副本使用真实清单执行 0.4.4 → 0.5.0-rc.1 → 0.5.0 → 1.0.0，每次重新核对。测试同版、降级、仅改元数据、缺本地成员、同名登记包、写入中断回滚和预发布排序。旧发行调用仍待迁移。 |
+| 三语消息、表情嵌入 | `81fdec98` · 删除三份 TS、`generate-mygo-main-messages.mjs` 和 `emoji-catalog/sync-embed.mjs` | 每语种 957 个词条，嵌入 751 个。消息、表情目录和 16 份预览与基线一致。测试缺键、占位符错配、输出缺失、过期和多余预览。字形重绘脚本未迁移。 |
+| 内置主题 | `2f8d5b36` · 删除 `generate-surface-tokens.mjs` | 离线读锁定的 Deziro UI 0.10.5，八套 V3、Iris 与契约共 16 个输出，只有 Go 与 Rust 的生成器署名变化。测试重复 ID、非法路径、未知默认值、许可错误、上游漂移。 |
+| 协议 | `f18378d4` · 删除 `generate-protocol.py` | 两份离线 schema 一致，五份源文件仅更新生成器署名。测试重复键、非本地引用、带符号和无符号整数边界、Swift 可空和可选字段、设置冲突、帧限制漂移。未在 macOS 执行 Swift 编译。 |
+| MyGo、图标 | `9acb33b1` · 删除 `build-windows-icon.py`，原 Node 补丁入口委托 Go | 48 处唯一替换、一个新增文件，隔离副本 4,831 个文件与旧实现相同。旧格式树摘要 `bf5ace41bf7f1a3fd6e4d99261a059aaf48ff7193648fbb796918eb57bcdaf16`。故意更改输入、命中数、输出或复用目标目录均拒绝。AMD64 和 ARM64 COFF 资源与旧版逐字节相同。 |
+| 桌面与配套程序 | `afd092bc`、`2d6f4b40`、`3b37ff07` · `build` | Windows x64 本机编译和身份读回通过，见下。验证六种目标参数、生产构建标签、工具包与协议身份错配。已更换本地和 Windows Service 诊断的构建入口，未运行远端工作流。 |
+| 预览 | `2d6f4b40` · 删除 `preview-native-theme.mjs` | Windows x64 上从 Rust 校验、编译到 MyGo 离屏渲染，澄湾 10 张、折页 8 张，明暗两种模式下所有 PNG 文件名和 SHA-256 与旧脚本一致。 |
+
+#### 怎样复核
+
+在干净检出中按[构建说明](ci.md)构建工具。Windows x64 使用 Go 1.27.3、已缓存的 Go 和 Cargo 依赖，设置 `GOWORK=off`、`GOPROXY=off`、`CARGO_NET_OFFLINE=true`，从 PATH 移除 Python、Node 和 pnpm 并确认命令不可用。在带空格及中文的目录执行以下命令。
+
+```text
+dzc-dev version check v0.4.4
+dzc-dev generate --check
+dzc-dev generate themes --refresh --check
+dzc-dev build --debug --target x86_64-pc-windows-msvc
+git status --porcelain
+```
+
+在 `3b37ff07` 复测，常规检查 35 个输出，主题刷新检查 16 个输出，两个集合有交集。桌面凭据中的 SHA-256 与实际程序一致，`dzc build-info --json`、`dzc-service --build-info`、`dzc-desktop --build-info` 三者均为 `verified_checkout` 和 `0.4.4@3b37ff07e8cc930e57bcd8c13a43f32db3ed7b65`，工作树干净。Rust 使用 debug profile，MyGo 关闭运行库下载及检查器。此次未测试正式签名、安装或升级。
+
+Windows 通过 `go -C tools test -mod=readonly ./...`、`go -C tools vet ./...`、`go -C clients/go test -mod=readonly ./...` 和 `cargo test --locked --offline -p dzc-protocol --features wire`（13 项）。Ubuntu WSL x64 执行由 Windows 交叉编译的七组工具测试、版本与生成检查，包含 POSIX 可执行位验收。未在 Linux 实际装配或启动桌面。另用 Python 3.13 运行旧 portable 合同 329 项、Node 运行构建、版本、补丁和 Windows Surface 合同 32 项，均通过。
+
+### 后续范围
+
+M1 仍需迁移表情字形预览源、复核平台打包版本派生、补齐其他系统实机构建并替换发行调用方。M2–M5 的 Rofi、平台自动化、旧桌面清理、签名与恢复、运行时 MoeGo 与 MyGo FFI、跨版本验收和发布仍待推进。新工具使用 MoeGo JSON 读取有序协议与生成资源，版本编辑使用标准库 Decoder 的字节偏移保留原文件格式。桌面运行时依赖与 RPC 保持原状。
