@@ -1214,6 +1214,21 @@ public class FixtureEditor {
     $form.Show()
     $form.Activate()
     $null = $edit.Focus()
+    [Windows.Forms.Application]::DoEvents()
+    if ([MyGoInput]::GetForegroundWindow() -ne $form.Handle) {
+        # The hosted shell can deny the first programmatic activation. Enter
+        # the synthetic editor by a real hit-tested click before launching the
+        # desktop. All subsequent checks still observe raw focus transitions.
+        $form.TopMost = $true
+        try {
+            [Windows.Forms.Application]::DoEvents()
+            $point = $edit.PointToScreen([Drawing.Point]::new(6, 6))
+            Click-WindowPoint $form.Handle $point
+            [Windows.Forms.Application]::DoEvents()
+        } finally {
+            $form.TopMost = $false
+        }
+    }
     $null = Wait-Until { $edit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $form.Handle } 'Editor did not acquire foreground'
     $workArea = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     $cursorY = $workArea.Top + 16
