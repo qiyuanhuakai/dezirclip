@@ -2,16 +2,17 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/MoeForge/moego/json"
 	"os"
 	"path/filepath"
 
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/build"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/generate"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/mygo"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/standalone"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/version"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/winicon"
 )
@@ -27,6 +28,8 @@ const usage = `dzc-dev [--root DIR] COMMAND
   mygo prepare DIR          prepare an isolated, verified replacement module
   windows-icon ARCH FILE    write the desktop COFF resource (amd64 or arm64)
   build [--target TRIPLE] [--debug] [--helpers-only]
+  package --target TRIPLE [--binary FILE] [--out DIR] [--revision SHA]
+  verify package FILE [--static-only] [--revision SHA]
   theme preview SOURCE NEW_DIR   render light and dark offline fixtures
 `
 
@@ -66,6 +69,13 @@ func run(args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "package":
+		return standalone.Command(root, args[1:], false)
+	case "verify":
+		if len(args) < 2 || args[1] != "package" {
+			return errors.New(usage)
+		}
+		return standalone.Command(root, args[2:], true)
 	case "theme":
 		if len(args) != 4 || args[1] != "preview" || args[2] == "" || args[3] == "" {
 			return errors.New(usage)

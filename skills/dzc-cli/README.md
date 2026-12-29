@@ -85,7 +85,7 @@ cat examples/search-and-add.md
 ```
 Verify the YAML frontmatter is well-formed and the body describes the expected workflow.
 
-When the `skill-creator` tooling is available, run its `scripts/quick_validate.py` against this directory. This checks the skill manifest; validate command behavior separately against the matching CLI.
+Verify the packaged skill files and exercise the matching CLI with `dzc-dev verify package ARCHIVE` in a source checkout.
 
 ## Versioning
 

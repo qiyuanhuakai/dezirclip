@@ -31,7 +31,7 @@ $env:DZC_BIN = 'C:\Tools\dzc\dzc.exe'
 dzc pick
 ```
 
-原生 `dzc pick`、`dzc tui`、`dzc mcp` 和 `dzc bash/zsh/fish/nu/pwsh` 已内置于 CLI，无需 Python 或单独的脚本目录。默认选择界面和 Ctrl-G 插件使用内置 TUI。只有 `--backend fzf/dmenu/rofi` 需要对应的外部选择器。Shell 加载与 MCP 设置见 [集成指南](../integrations/README.md)。这些原生入口自 `v0.1.20-alpha.2` 起提供。旧包应使用自己的随包说明。
+原生 `dzc pick`、`dzc tui`、`dzc mcp` 和 `dzc bash/zsh/fish/nu/pwsh` 已内置于 CLI，无需 Python 或单独的脚本目录。默认选择界面和 Ctrl-G 插件使用内置 TUI。只有 `--backend fzf/dmenu/rofi` 需要对应的外部选择器。Shell 加载与 MCP 设置见 [集成指南](../integrations/README.md)。这些原生入口自 `v0.1.20-alpha.2` 起提供。0.5 起归档不再包含旧脚本。直接调用 `dzc-integrations.py` 的配置需按[迁移表](../integrations/README.md)改成 `dzc` 子命令。Rofi 脚本模式改用 `dzc rofi`，原来的 `dzc pick --backend rofi` 保持不变。
 
 压缩包包含 [CLI 工作流](../skills/dzc-cli/SKILL.md)、[主题创作](../skills/dezirclip-theme/SKILL.md)和[旧主题样例](../skills/dezirclip-theme/assets/forest.theme.json)。要交给 Agent 使用，请复制整个对应目录。独立 CLI 支持离线创建、校验、迁移和打包。预览使用同一发行版桌面附带的 CLI。导入、导出和布局重置需连接运行中的匹配服务。详见[主题指南](./THEMES.md)。
 
