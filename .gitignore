@@ -10,6 +10,7 @@ dist/
 # Rust and Native build outputs
 /target/
 artifacts/dzc/
+artifacts/standalone/
 artifacts/dzc-surface/
 artifacts/dzc-desktop/
 

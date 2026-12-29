@@ -12,6 +12,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/build"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/generate"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/mygo"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/signing"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/standalone"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/version"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/winicon"
@@ -29,6 +30,9 @@ const usage = `dzc-dev [--root DIR] COMMAND
   windows-icon ARCH FILE    write the desktop COFF resource (amd64 or arm64)
   build [--target TRIPLE] [--debug] [--helpers-only]
   package --target TRIPLE [--binary FILE] [--out DIR] [--revision SHA]
+  release sign [--rehearsal-public-key FILE] ARTIFACT...
+  release verify-clients --version VERSION [--public-key FILE] ARTIFACT...
+  release verify-signatures [--version VERSION] [--public-key FILE] ARTIFACT...
   verify package FILE [--static-only] [--revision SHA]
   theme preview SOURCE NEW_DIR   render light and dark offline fixtures
 `
@@ -69,6 +73,14 @@ func run(args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "release":
+		if len(args) >= 2 && args[1] == "verify-clients" {
+			return signing.VerifyClients(root, args[2:])
+		}
+		if len(args) < 2 || args[1] != "sign" && args[1] != "verify-signatures" {
+			return errors.New(usage)
+		}
+		return signing.Command(root, args[2:], args[1] == "verify-signatures")
 	case "package":
 		return standalone.Command(root, args[1:], false)
 	case "verify":
