@@ -251,3 +251,24 @@ Windows 通过 `go -C tools test -mod=readonly ./...`、`go -C tools vet ./...`�
 ### 后续范围
 
 M1 仍需迁移表情字形预览源、复核平台打包版本派生、补齐其他系统实机构建并替换发行调用方。M2–M5 的 Rofi、平台自动化、旧桌面清理、签名与恢复、运行时 MoeGo 与 MyGo FFI、跨版本验收和发布仍待推进。新工具使用 MoeGo JSON 读取有序协议与生成资源，版本编辑使用标准库 Decoder 的字节偏移保留原文件格式。桌面运行时依赖与 RPC 保持原状。
+
+## 0.5 开发检出的首轮跨平台验证
+
+本节记录在版本切换前运行的测试，程序自报 0.4.4。正式候选的运行、签名、安装与重启分别验收。
+
+| 变更 | 环境与结果 |
+| --- | --- |
+| `85f2ed0f` 的 `dzc rofi` | Windows x64 与 WSL Ubuntu 的 Rust 回调测试通过。独立 Xvfb、D-Bus 会话使用隐藏 ID 选中条目，伪造显示文字无法改变复制目标。失效 ID 被拒绝且原剪贴板未改。 |
+| `08f39e66` 的设置退役 | Windows x64 的 Core 529 项、Protocol 13 项、Go 客户端、桌面与设置测试通过。保留旧数据，只移除无效读取、默认写入和界面选项。 |
+| `51f40df4` 的 Windows 资源 | 在 Windows x64 对 `dzc.exe`、`dzc-service.exe` 使用 `ExtractIconExW` 提取大小图标，核对文件标识、产品名与版本。 |
+| `a1091f21` 的字形映射 | 从六份改名后的字体子集重新读取 cmap。7,577 个符号和旗帜顺序与旧清单逐项相等。错误顺序、无字形、坏字体、坏图集和缺少授权文件均拒绝。 |
+| `977ae0bb` 的独立包 | 在中文及空格路径用 Windows x64 的静态 CRT 产物验证构建信息和归档。WSL 中的 Linux x64 发布构建使用 AlmaLinux 8，再在 AlmaLinux 8、Ubuntu 22.04、Debian 12 逐包执行 `verify package`。覆盖空 PATH、5 个 Shell 入口、MCP 只读清单与调用、Rofi、编辑和备份往返、超前数据库逐字节保护。未来库夹具由 `cargo run --locked -p dzc-core --example history_fixture -- future NEW_FILE` 创建。 |
+
+### 更新签名互通
+
+`9a2dcdc8` 在替换旧签名工具前用锁定的 2.12.3 CLI 创建带密码的一次性密钥。使用该工具及新工具分别签同一个 0.5.0-rc.1 合成文件。新工具能读取两份签名和旧加密密钥。`release verify-clients` 按完整提交取出历史客户端和公钥配置，以 `go test -overlay` 增加入口，直接在原桌面包内调用当时的 `verifyMyGoUpdate`。0.3.3 (`522da9db`) 与 0.4.4 (`8f73703a`) 均接受上述两份测试签名，也都验证了以下两份公开的 x64 Windows 产物。错误文件名、版本、缺签和截断均拒绝。新工具另外拒绝错误公钥、被改动的可信注释及合法签名中重复的绑定字段。
+
+| 历史安装包 | SHA-256 |
+| --- | --- |
+| [v0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.3.3/DezirClip-v0.3.3-windows-x64-MyGo-setup.exe) | `d05542d401ce26cc8ae3f597c4479d44e1e0b957fcd8c9b221773c121a3d2407` |
+| [v0.4.4](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.4.4/DezirClip-v0.4.4-windows-x64-MyGo-setup.exe) | `55a83faee2ae49b42185d6e60226002caa3d651aacb4a31e201d52992878725c` |
