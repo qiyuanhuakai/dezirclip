@@ -10,8 +10,8 @@ on:
         description: Verify, recover, sync, or publish a blocked preview without macOS (run from its original tag)
         required: true
         type: choice
-        default: sync-dual-channel
-        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, verify-published-seal, replay-release-recovery, replay-windows-candidate, replay-windows-arm64, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft, publish-preview-without-macos]
+        default: verify-release-builds
+        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, verify-published-seal, replay-release-recovery, replay-windows-candidate, replay-windows-arm64, replay-linux-runtime, sync-dual-channel, resume-dual-draft, publish-preview-without-macos]
       tag:
         description: Original version tag for verification, explicit ARM64 replay, channel synchronization or draft recovery
         required: false
@@ -27,9 +27,17 @@ on:
         default: '1'
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
 env:
+  GOWORK: 'off'
+  CGO_ENABLED: '0'
+  CARGO_INCREMENTAL: '0'
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
+  ORIGINAL_TAG: ${{ inputs.tag }}
+  ORIGINAL_RUN: ${{ inputs.release-run-id }}
+  ORIGINAL_ATTEMPT: ${{ inputs.release-run-attempt }}
   CARGO_TERM_COLOR: always
   DZC_ARCH_BUILDER_IMAGE: archlinux:base-devel@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91
   DZC_BUILD_REVISION: ${{ github.sha }}
@@ -41,190 +49,118 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  create-release:
-    name: Create GitHub release
-    if: github.event_name == 'push'
+  request:
+    name: Validate source and release request
     runs-on: ubuntu-24.04
     outputs:
-      review_before_seal: ${{ steps.policy.outputs.review_before_seal }}
-      release_id: ${{ steps.release.outputs.release_id }}
-      source: ${{ github.sha }}
+      source: ${{ steps.plan.outputs.source }}
+      products: ${{ steps.plan.outputs.products }}
+      review: ${{ steps.plan.outputs.review }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
           persist-credentials: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - uses: actions/setup-go@v6
         with:
-          node-version: 22
-
-      - name: Check for explicit prerelease review before sealing
-        id: policy
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          review="$(node scripts/updater-release.mjs review-policy "$GITHUB_REF_NAME" "$GITHUB_SHA")"
-          if [[ "$review" == true ]]; then
-            echo "Retain the verified prerelease draft for independent resume-dual-draft review." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "review_before_seal=$review" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci/release-inputs.sh
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
 
-      - name: Require signed updater configuration
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-        run: node scripts/updater-release.mjs preflight "$GITHUB_REF_NAME"
-
-      - name: Require synchronized source versions matching the release tag
-        run: node scripts/set-release-version.mjs --check "$GITHUB_REF_NAME"
-
-      - name: Verify updater release logic
-        run: node --test scripts/tests/appimage-update.node.mjs scripts/tests/set-release-version.node.mjs scripts/tests/updater-release.node.mjs scripts/tests/release-windows-desktop.node.mjs
-
-      - name: Create or reuse release
-        id: release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          release_args=()
-          if [[ "${GITHUB_REF_NAME%%+*}" == *-* ]]; then
-            release_args+=(--prerelease --latest=false)
-          fi
-          source_notes="docs/releases/${GITHUB_REF_NAME}.md"
-          if [[ -f "$source_notes" ]]; then
-            release_notes="$RUNNER_TEMP/dezirclip-release-notes.md"
-            node -e 'const fs=require("node:fs"); const base=`https://github.com/${process.env.GITHUB_REPOSITORY}/blob/${process.env.GITHUB_REF_NAME}`; fs.writeFileSync(process.argv[2], fs.readFileSync(process.argv[1], "utf8").replaceAll("](../specs/", `](${base}/docs/specs/`));' "$source_notes" "$release_notes"
-            notes_args=(--notes-file "$release_notes")
-          else
-            notes_args=(--notes "Native dzc includes pick, TUI, Shell initialization and read-only MCP. Download the matching DezirClip installer or standalone dzc archive for your platform; SHA-256 checksums accompany standalone archives.")
-          fi
-          if ! gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release create "${GITHUB_REF_NAME}" \
-              --draft \
-              --verify-tag \
-              --title "DezirClip ${GITHUB_REF_NAME}" \
-              --generate-notes \
-              "${release_args[@]}" \
-              "${notes_args[@]}"
-          fi
-          test "$(gh release view "${GITHUB_REF_NAME}" --json isDraft --jq '.isDraft')" = true
-          release_id="$(gh release view "${GITHUB_REF_NAME}" --json databaseId --jq '.databaseId')"
-          echo "release_id=${release_id}" >> "$GITHUB_OUTPUT"
-          {
-            echo '### If a platform is blocked before sealing'
-            echo 'Use **Re-run failed jobs** or re-run the cancelled platform job. Successful builds are retained.'
-            if [[ "${GITHUB_REF_NAME%%+*}" == *-* && "${{ steps.policy.outputs.review_before_seal }}" == false ]]; then
-              echo 'If only macOS remains blocked, maintainers can publish this preview for Windows and Linux. Use the latest failed attempt.'
-              printf '[Instructions](%s/%s/blob/%s/docs/ci.md#只补跑失败的平台) · Run `%s` · Tag `%s`\n' \
-                "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_REF_NAME"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+  accept-source:
+    name: Source acceptance
+    needs: request
+    if: needs.request.outputs.source == 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      mode: source-acceptance
 
   build-standalone-cli:
     name: Build compatible standalone CLI
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'verify-standalone-candidate' || inputs.mode == 'verify-release-builds'))
+    needs: request
+    if: needs.request.outputs.products == 'true' || inputs.mode == 'verify-standalone-candidate'
     uses: ./.github/workflows/standalone-cli.yml
-    permissions:
-      contents: read
     with:
       artifact-prefix: release-cli
       version: ${{ github.event_name == 'push' && github.ref_name || '' }}
       package-only: true
 
-  accept-source:
-    name: Source acceptance
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-source-candidate')
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/ci.yml
+  publish-macos:
+    name: MyGo macOS
+    needs: request
+    if: needs.request.outputs.products == 'true'
+    uses: ./.github/workflows/macos-mygo.yml
     with:
-      mode: source-acceptance
+      release: ${{ github.event_name == 'push' }}
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+      MACOS_DEVELOPER_ID_P12: ${{ github.event_name == 'push' && secrets.MACOS_DEVELOPER_ID_P12 || '' }}
+      MACOS_DEVELOPER_ID_PASSWORD: ${{ github.event_name == 'push' && secrets.MACOS_DEVELOPER_ID_PASSWORD || '' }}
+      MACOS_TEAM_ID: ${{ github.event_name == 'push' && secrets.MACOS_TEAM_ID || '' }}
 
-  publish-standalone-cli:
-    name: Publish verified standalone archives
-    if: github.event_name == 'push'
-    needs: [create-release, build-standalone-cli]
-    permissions:
-      contents: write
-      actions: read
-    runs-on: ubuntu-24.04
-    outputs:
-      readback: ${{ steps.readback.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: Resolve the four standalone producer artifact IDs
-        id: producers
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          ids="$(node scripts/updater-release.mjs standalone-artifact-ids "$GITHUB_REF_NAME" "$GITHUB_SHA")"
-          echo "ids=$ids" >> "$GITHUB_OUTPUT"
-      - name: Download independently built CLI archives
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ github.run_id }}
-          artifact-ids: ${{ steps.producers.outputs.ids }}
-          path: ${{ runner.temp }}/standalone-candidates
-          merge-multiple: true
-      - name: Attach verified archives and read back their asset IDs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DZC_PRODUCER_IDS: ${{ steps.producers.outputs.ids }}
-          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
-        run: |
-          set -euo pipefail
-          node scripts/updater-release.mjs attach-standalone "$GITHUB_REF_NAME" "$GITHUB_SHA" "$RUNNER_TEMP/standalone-candidates" "$RELEASE_ID" > "$RUNNER_TEMP/standalone-readback.json"
-      - uses: actions/upload-artifact@v4
-        id: readback
-        with:
-          name: verified-standalone-assets-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/standalone-readback.json
-          if-no-files-found: error
-
-  publish-desktop:
+  build-native:
     name: Native desktop release (${{ matrix.name }})
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
-    permissions: &desktop_build_permissions
-      contents: read
-    runs-on: ${{ matrix.platform }}
-    env: &desktop_build_env
+    needs: request
+    if: needs.request.outputs.products == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
       CARGO_PROFILE_RELEASE_LTO: thin
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '8'
+      DZC_TARGET: ${{ matrix.target }}
+      DZC_PLATFORM: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: linux-x86_64
-            platform: ubuntu-24.04
-            msvc_arch: ''
-            target: x86_64-unknown-linux-gnu
-          - name: linux-aarch64
-            platform: ubuntu-24.04-arm
-            msvc_arch: ''
-            target: aarch64-unknown-linux-gnu
-    steps: &desktop_build_steps
-      - name: Checkout
-        uses: actions/checkout@v5
+          - { name: linux-x86_64, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
+          - { name: linux-aarch64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { name: windows-x86_64, runner: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: windows-aarch64, runner: windows-latest, target: aarch64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: matrix.name == 'windows-aarch64'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64_arm64
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: native-${{ matrix.name }}-v05
+          cache-workspace-crates: true
       - name: Select the Linux compatibility baseline
         if: runner.os == 'Linux'
         shell: bash
         run: |
           echo "DZC_APPIMAGE_BUILDER=dzc-appimage:jammy" >> "$GITHUB_ENV"
+          echo "DZC_GTK_SDK=$RUNNER_TEMP/gtk-sdk" >> "$GITHUB_ENV"
           echo "DZC_SDK_WEEK=$(date -u +%G-%V)" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
@@ -244,1011 +180,397 @@ jobs:
           build-args: REFRESH=${{ env.DZC_SDK_WEEK }}
           cache-from: type=gha,scope=appimage-jammy-${{ runner.arch }}
           cache-to: type=gha,scope=appimage-jammy-${{ runner.arch }},mode=min,ignore-error=true
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Verify Cargo helper ownership and bundle configuration
-        run: node scripts/check-desktop-companions.mjs
-
-      - name: Setup MSVC ARM64 toolchain
-        if: matrix.msvc_arch != ''
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ matrix.msvc_arch }}
-
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.27.3'
-          cache-dependency-path: |
-            clients/go/go.sum
-            frontends/dzc-surface/go.sum
-
-      - name: Cache Rust artifacts
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: . -> target
-          shared-key: release-thin-lto-${{ runner.os == 'Linux' && 'jammy-' || '' }}${{ matrix.name }}
-
-      - name: Install RPM and standard AppImage update tools
+      - name: Package Linux with private GTK and standard AppImage update metadata
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zsync rpm
-
-      - name: Cache Linux packaging tools
-        if: runner.os == 'Linux'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/dezirclip-appimage
-          key: appimage-tools-${{ runner.arch }}-${{ hashFiles('scripts/compat/appimage-tools.sh') }}
-
-      - name: Verify the pinned AppImage tools
-        if: runner.os == 'Linux'
-        run: bash scripts/compat/appimage-tools.sh
-
-      - name: Locate NSIS
+        run: |
+          bash scripts/ci/linux-dependencies.sh package
+          bash scripts/ci/desktop-release.sh linux
+      - name: Build the Windows desktop and NSIS installer
         if: runner.os == 'Windows'
-        shell: pwsh
         run: |
-          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
-          if (!(Test-Path (Join-Path $nsis 'makensis.exe'))) {
-            choco install nsis --yes --no-progress
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-          if (!(Test-Path (Join-Path $nsis 'makensis.exe'))) { throw 'Missing NSIS compiler' }
-          $nsis >> $env:GITHUB_PATH
-
-      - name: Install isolated signing and packaging tools
-        run: pnpm install --frozen-lockfile
-
-      - name: Check the desktop package version
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            tag="v$(node -p 'require("./package.json").version')"
-          fi
-          node scripts/set-release-version.mjs --check "$tag"
-          echo "DZC_CANDIDATE_TAG=$tag" >> "$GITHUB_ENV"
-
-      - name: Build the Rust helpers and MyGo Native
-        id: desktop
-        shell: pwsh
-        env:
-          DZC_TARGET: ${{ matrix.target }}
-          DZC_BUILD_REVISION: ${{ github.sha }}
-        run: |
-          if ($IsLinux) {
-            bash scripts/compat/build-appimage.sh helpers
-          } else {
-            node scripts/build-native.mjs --helpers-only --target "$env:DZC_TARGET"
-          }
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node scripts/build-surface.mjs --desktop --target "$env:DZC_TARGET"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $metadata = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $buildRoot = Join-Path $metadata.target_directory $env:DZC_TARGET
-          "sidecars=$(Join-Path $buildRoot 'release')" >> $env:GITHUB_OUTPUT
-
-      - name: Create a disposable rehearsal signing key
-        if: github.event_name == 'workflow_dispatch'
-        shell: pwsh
-        run: |
-          $key = Join-Path $env:RUNNER_TEMP 'desktop-rehearsal.key'
-          pnpm exec tauri signer generate --ci --password= --write-keys $key
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          "DZC_REHEARSAL_KEY_PATH=$key" >> $env:GITHUB_ENV
-
-      - name: Package and sign MyGo Native
+          $PSNativeCommandUseErrorActionPreference = $true
+          dist/dzc-dev.exe build --target $env:DZC_TARGET
+          dist/dzc-dev.exe package desktop --revision $env:GITHUB_SHA --target $env:DZC_PLATFORM --out "$env:RUNNER_TEMP/desktop-candidate"
+      - name: Sign updater products
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
-          MYGO_TARGET: ${{ matrix.target }}
-          MYGO_PLATFORM: ${{ matrix.name }}
-          SIDECARS: ${{ steps.desktop.outputs.sidecars }}
-        run: |
-          set -euo pipefail
-          if [[ -n "${DZC_REHEARSAL_KEY_PATH:-}" ]]; then
-            TAURI_SIGNING_PRIVATE_KEY="$(cat "$DZC_REHEARSAL_KEY_PATH")"
-            export TAURI_SIGNING_PRIVATE_KEY
-          fi
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            export DZC_MYGO_GTK4_LAYER_SHELL="$SIDECARS"
-          fi
-          python scripts/bundle-mygo.py --target "$MYGO_PLATFORM" --sidecars "$SIDECARS" \
-            --native "artifacts/dzc-desktop/$MYGO_TARGET" --output "$RUNNER_TEMP/mygo-release" \
-            --revision "$GITHUB_SHA" --tag "$DZC_CANDIDATE_TAG" --smoke
-
-      - name: Build Arch Linux packages and AUR recipes
-        if: matrix.name == 'linux-x86_64'
+        run: bash scripts/ci/desktop-release.sh sign
+      - name: Verify final files and bind the producer, build identity and attempt
         shell: bash
-        run: |
-          set -euo pipefail
-          version="${DZC_CANDIDATE_TAG#v}"
-          install -d "$RUNNER_TEMP/arch-release"
-          docker run --rm --network none --user "$(id -u):$(id -g)" \
-            --volume "$GITHUB_WORKSPACE/scripts/bundle-archlinux.sh:/bundle.sh:ro" \
-            --volume "$RUNNER_TEMP/mygo-release:/mygo:ro" \
-            --volume "$RUNNER_TEMP/arch-release:/output" \
-            "$DZC_ARCH_BUILDER_IMAGE" \
-            bash /bundle.sh "$DZC_CANDIDATE_TAG" \
-            "/mygo/DezirClip-MyGo_${version}_amd64.deb" /output
-
-      - name: Stage the Native desktop with provenance
-        shell: pwsh
-        env:
-          PLATFORM: ${{ matrix.name }}
-        run: |
-          $files = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'mygo-release') -File |
-            Select-Object -ExpandProperty FullName)
-          $archPackages = Join-Path $env:RUNNER_TEMP 'arch-release'
-          if (Test-Path -LiteralPath $archPackages) {
-            $files += @(Get-ChildItem -LiteralPath $archPackages -File | Select-Object -ExpandProperty FullName)
-          }
-          node scripts/updater-release.mjs stage-desktop "$env:DZC_CANDIDATE_TAG" "$env:GITHUB_SHA" "$env:PLATFORM" "$env:RUNNER_TEMP/desktop-candidate" @files
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Open the signed AppImage offline on Ubuntu 22.04
-        if: runner.os == 'Linux'
+        run: bash scripts/ci/desktop-release.sh stage
+      - name: Check project runtime guard
+        if: always()
         shell: bash
-        run: |
-          docker build --target smoke -t dzc-appimage:smoke -f scripts/compat/appimage-jammy.Dockerfile scripts
-          docker run --rm --network=none --cap-drop ALL \
-            -v "$RUNNER_TEMP/desktop-candidate:/packages:ro" dzc-appimage:smoke
-      - name: Upload the signed desktop build for verification
-        uses: actions/upload-artifact@v4
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+      - uses: actions/upload-artifact@v6
         with:
-          name: ${{ github.event_name == 'push' && 'release-desktop' || 'desktop-rehearsal' }}-${{ matrix.name }}-${{ github.run_attempt }}
+          name: release-desktop-${{ matrix.name }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/desktop-candidate/
-          if-no-files-found: error
           compression-level: 0
+          if-no-files-found: error
 
-  # Installer checks consume their own platform's artifacts. The complete
-  # inventory still depends on all three producer jobs.
-  # A skipped matrix retains its literal, unexpanded name on manual runs.
-  # Reference matrix.name to suppress GitHub's automatic matrix suffix.
-  # Distinct fallbacks keep raw names unique on skipped jobs.
-  publish-desktop-windows-x64:
-    name: Native desktop release (${{ matrix.name || 'windows-x86_64' }})
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
-    permissions: *desktop_build_permissions
-    runs-on: ${{ matrix.platform }}
-    env: *desktop_build_env
+  runtime:
+    name: ${{ startsWith(matrix.target, 'windows-') && 'Verify final Windows installer' || 'Verify final Linux desktop runtime' }} (${{ matrix.target }})
+    needs: [request, build-native]
+    if: >-
+      !cancelled() && needs.request.result == 'success' &&
+      (needs.build-native.result == 'success' || inputs.mode == 'verify-rehearsed-runtime' ||
+       inputs.mode == 'replay-windows-arm64' || inputs.mode == 'replay-windows-candidate' || inputs.mode == 'replay-linux-runtime')
+    timeout-minutes: 50
     strategy:
+      fail-fast: false
       matrix:
-        include:
-          - name: windows-x86_64
-            platform: windows-latest
-            msvc_arch: ''
-            target: x86_64-pc-windows-msvc
-    steps: *desktop_build_steps
+        target: ${{ fromJSON(inputs.mode == 'replay-windows-arm64' && '["windows-aarch64"]' || inputs.mode == 'replay-windows-candidate' && '["windows-x86_64"]' || inputs.mode == 'replay-linux-runtime' && '["linux-x86_64","linux-aarch64"]' || '["windows-x86_64","windows-aarch64","linux-x86_64","linux-aarch64"]') }}
+    runs-on: ${{ matrix.target == 'windows-aarch64' && 'windows-11-arm' || matrix.target == 'windows-x86_64' && 'windows-latest' || matrix.target == 'linux-aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      DZC_PLATFORM: ${{ matrix.target }}
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: bash scripts/ci/linux-dependencies.sh runtime
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: profile-fixture-${{ matrix.target }}
+      - name: Build the synthetic profile helper
+        run: cargo build --locked -p dzc-core --features fixture --example profile_fixture
+      - name: Select and verify both signed stable baselines and exact candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/runtime.sh fetch
+      - name: Prepare clean, offline Linux install targets
+        if: runner.os == 'Linux'
+        run: bash scripts/ci/linux-upgrade-images.sh
+      - name: Test real package replacements, shutdown, relaunch, retained profiles and rollback
+        shell: bash
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          if [[ $RUNNER_OS == Linux ]]; then
+            bash scripts/ci/isolated-linux.sh bash scripts/ci/runtime.sh test
+          else
+            bash scripts/ci/runtime.sh test
+          fi
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-runtime-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime/receipt.json
+          if-no-files-found: error
 
-  publish-desktop-windows-arm64:
-    name: Native desktop release (${{ matrix.name || 'windows-aarch64' }})
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
-    permissions: *desktop_build_permissions
-    runs-on: ${{ matrix.platform }}
-    env: *desktop_build_env
-    strategy:
-      matrix:
-        include:
-          - name: windows-aarch64
-            platform: windows-latest
-            msvc_arch: amd64_arm64
-            target: aarch64-pc-windows-msvc
-    steps: *desktop_build_steps
-
-  verify-rehearsed-archives:
+  rehearse:
     name: Verify rehearsed release archives
-    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds'
-    needs: [publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64, build-standalone-cli]
-    permissions:
-      contents: read
-      actions: read
+    needs: [accept-source, build-standalone-cli, publish-macos, build-native, runtime]
+    if: inputs.mode == 'verify-release-builds'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
         with:
-          node-version: 22
-      - name: Resolve rehearsal and CLI artifacts from this attempt
-        id: producers
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - name: Ensure DMG and historical client support
+        run: |
+          command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
+          git cat-file -e 'v0.3.3^{commit}'
+          git cat-file -e 'v0.4.4^{commit}'
+      - name: Reconstruct all inputs, exercise both previous clients and test recovery without writes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          tag="v$(node -p 'require("./package.json").version')"
-          desktop="$(node scripts/updater-release.mjs desktop-rehearsal-artifact-ids "$tag" "$GITHUB_SHA")"
-          standalone="$(node scripts/updater-release.mjs standalone-artifact-ids "$tag" "$GITHUB_SHA")"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
-          echo "standalone=$standalone" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
-        with:
-          artifact-ids: ${{ steps.producers.outputs.desktop }}
-          path: ${{ runner.temp }}/desktop-rehearsal
-      - uses: actions/download-artifact@v4
-        with:
-          artifact-ids: ${{ steps.producers.outputs.standalone }}
-          path: ${{ runner.temp }}/standalone-rehearsal
-          merge-multiple: true
-      - name: Verify the signed rehearsal package inventory and payloads
-        env:
-          REHEARSAL_TAG: ${{ steps.producers.outputs.tag }}
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends p7zip-full libarchive-tools rpm squashfs-tools
-          node scripts/updater-release.mjs inspect-rehearsed-release "$REHEARSAL_TAG" "$GITHUB_SHA" \
-            "$RUNNER_TEMP/desktop-rehearsal" "$RUNNER_TEMP/standalone-rehearsal" > "$RUNNER_TEMP/release-build-rehearsal.json"
-      - uses: actions/upload-artifact@v4
+          dist/dzc-dev release rehearse --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" > "$RUNNER_TEMP/rehearsal.json"
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+      - uses: actions/upload-artifact@v6
         with:
           name: release-build-rehearsal-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release-build-rehearsal.json
+          path: ${{ runner.temp }}/rehearsal.json
           if-no-files-found: error
 
-  publish-macos:
-    name: MyGo macOS
-    if: github.event_name == 'push'
-    needs: create-release
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/macos-mygo.yml
-    secrets:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      MACOS_DEVELOPER_ID_P12: ${{ secrets.MACOS_DEVELOPER_ID_P12 }}
-      MACOS_DEVELOPER_ID_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_PASSWORD }}
-      MACOS_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
-
-  upload-desktop:
-    name: Upload verified desktop assets
+  upload:
+    name: Attach and read back verified products
+    needs: [request, accept-source, build-standalone-cli, publish-macos, build-native, runtime]
     if: >-
-      ${{ !cancelled() && (
-        (github.event_name == 'push' && needs.create-release.result == 'success'
-        && needs.publish-desktop.result == 'success' && needs.publish-desktop-windows-x64.result == 'success'
-        && needs.publish-desktop-windows-arm64.result == 'success' && needs.publish-macos.result == 'success')
-        || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish-preview-without-macos')) }}
-    needs: [create-release, publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64, publish-macos]
+      !cancelled() && needs.request.result == 'success' &&
+      (inputs.mode == 'publish-preview-without-macos' ||
+       (github.event_name == 'push' && needs.accept-source.result == 'success' && needs.accept-source.outputs.accepted_source == github.sha &&
+        needs.build-standalone-cli.result == 'success' && needs.publish-macos.result == 'success' &&
+        needs.build-native.result == 'success' && needs.runtime.result == 'success'))
     permissions:
       contents: write
       actions: read
     runs-on: ubuntu-24.04
-    outputs:
-      readback: ${{ steps.readback.outputs.artifact-id }}
-      release_id: ${{ steps.fallback.outputs.release_id || needs.create-release.outputs.release_id }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
         with:
-          node-version: 22
-      - name: Authorize preview without macOS from ${{ inputs.release-run-id }}/${{ inputs.release-run-attempt }}
-        id: fallback
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ORIGINAL_RUN: ${{ inputs.release-run-id }}
-          ORIGINAL_ATTEMPT: ${{ inputs.release-run-attempt }}
-          REQUESTED_TAG: ${{ inputs.tag }}
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REF_TYPE" = tag
-          test -z "$REQUESTED_TAG" || test "$REQUESTED_TAG" = "$GITHUB_REF_NAME"
-          result="$(node scripts/updater-release.mjs preview-without-macos-plan "$GITHUB_REF_NAME" "$GITHUB_SHA" "$ORIGINAL_RUN" "$ORIGINAL_ATTEMPT")"
-          jq -r 'to_entries[] | "\(.key)=\(.value)"' <<< "$result" >> "$GITHUB_OUTPUT"
-          echo "Explicit preview without macOS. Reusing verified Windows and Linux artifacts from $ORIGINAL_RUN, attempt $ORIGINAL_ATTEMPT." >> "$GITHUB_STEP_SUMMARY"
-      - name: Check the original draft against its standalone upload
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.release-run-id }}
-          artifact-ids: ${{ steps.fallback.outputs.standalone_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/original-standalone
-      - name: Resolve desktop producer artifact IDs including DMGs
-        id: producers
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          ids="$(node scripts/updater-release.mjs desktop-artifact-ids "$GITHUB_REF_NAME" "$GITHUB_SHA")"
-          echo "ids=$ids" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ github.event_name == 'push' && github.run_id || inputs.release-run-id }}
-          artifact-ids: ${{ steps.producers.outputs.ids || steps.fallback.outputs.ids }}
-          path: ${{ runner.temp }}/desktop-candidates
-      - name: Prepare desktop archive readers
-        run: |
-          set -euo pipefail
-          packages=()
-          command -v 7z >/dev/null || packages+=(p7zip-full)
-          command -v bsdtar >/dev/null || packages+=(libarchive-tools)
-          command -v rpm >/dev/null || packages+=(rpm)
-          command -v unsquashfs >/dev/null || packages+=(squashfs-tools)
-          if (( ${#packages[@]} )); then
-            sudo -n apt-get update -qq
-            sudo -n apt-get install -y --no-install-recommends "${packages[@]}"
-          fi
-      - name: Verify desktop archives, attach bytes and read back asset IDs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DZC_PRODUCER_IDS: ${{ steps.producers.outputs.ids || steps.fallback.outputs.ids }}
-          RELEASE_ID: ${{ steps.fallback.outputs.release_id || needs.create-release.outputs.release_id }}
-          DZC_UPSTREAM_RUN: ${{ inputs.release-run-id }}
-          DZC_UPSTREAM_ATTEMPT: ${{ inputs.release-run-attempt }}
-        run: |
-          set -euo pipefail
-          node scripts/updater-release.mjs attach-desktop "$GITHUB_REF_NAME" "$GITHUB_SHA" "$RUNNER_TEMP/desktop-candidates" "$RELEASE_ID" \
-            "$RUNNER_TEMP/original-standalone/standalone-readback.json" > "$RUNNER_TEMP/desktop-readback.json"
-      - uses: actions/upload-artifact@v4
-        id: readback
-        with:
-          name: verified-desktop-assets-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/desktop-readback.json
-          if-no-files-found: error
-
-  verify-windows-candidate:
-    name: Verify final Windows installer (${{ matrix.variant }}${{ matrix.target == 'windows-aarch64' && ' ARM64' || '' }})
-    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop-windows-x64.result == 'success') || inputs.mode == 'replay-windows-candidate' || (inputs.mode == 'replay-windows-arm64' && (!(inputs.tag != '' || inputs.release-run-id != '' || inputs.release-run-attempt != '1') || needs.verify-published-seal.result == 'success')) || needs.plan-rehearsed-runtime.result == 'success') }}
-    needs: [publish-desktop-windows-x64, plan-rehearsed-runtime, verify-published-seal]
-    runs-on: ${{ matrix.target == 'windows-aarch64' && 'windows-11-arm' || 'windows-latest' }}
-    timeout-minutes: 12
-    permissions:
-      actions: read
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: ${{ fromJSON((inputs.mode == 'replay-windows-candidate' || (inputs.mode == 'replay-windows-arm64' && (inputs.tag == '' || startsWith(inputs.tag, 'v0.3.') || startsWith(inputs.tag, 'v0.2.')))) && '["tauri","mygo"]' || '["mygo"]') }}
-        target: ${{ fromJSON(inputs.mode == 'verify-rehearsed-runtime' && '["windows-x86_64","windows-aarch64"]' || inputs.mode == 'replay-windows-arm64' && '["windows-aarch64"]' || '["windows-x86_64"]') }}
-    env:
-      VARIANT: ${{ matrix.variant }}
-      WINDOWS_RUNTIME_TARGET: ${{ matrix.target }}
-      DZC_PUBLISHED_REPLAY_TAG: ${{ inputs.mode == 'replay-windows-arm64' && inputs.tag || '' }}
-      DZC_PUBLISHED_REPLAY_RUN: ${{ inputs.mode == 'replay-windows-arm64' && inputs.release-run-id || '' }}
-      DZC_PUBLISHED_REPLAY_ATTEMPT: ${{ inputs.mode == 'replay-windows-arm64' && (inputs.tag != '' || inputs.release-run-id != '' || inputs.release-run-attempt != '1') && inputs.release-run-attempt || '' }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13.15'
-          architecture: ${{ matrix.target == 'windows-aarch64' && 'arm64' || 'x64' }}
-      - name: Resolve the exact Windows x64 producer artifact
-        if: github.event_name == 'push'
-        id: producer
-        env:
-          GH_TOKEN: ${{ github.token }}
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
         shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - name: Ensure DMG and historical client support
         run: |
-          set -euo pipefail
-          artifact_id="$(node scripts/updater-release.mjs windows-producer-id "$GITHUB_REF_NAME" "$GITHUB_SHA")"
-          echo "artifact_id=$artifact_id" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
-        if: github.event_name == 'push'
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ github.run_id }}
-          artifact-ids: ${{ steps.producer.outputs.artifact_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/windows-producer
-      - uses: actions/download-artifact@v4
-        if: inputs.mode == 'verify-rehearsed-runtime'
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.release-run-id }}
-          artifact-ids: ${{ needs.plan-rehearsed-runtime.outputs[matrix.target == 'windows-aarch64' && 'windows_arm64' || 'windows'] }},${{ needs.plan-rehearsed-runtime.outputs.receipt }}
-          path: ${{ runner.temp }}/rehearsal-inputs
-      - uses: actions/download-artifact@v4
-        if: inputs.mode == 'replay-windows-arm64' && needs.verify-published-seal.result == 'success'
-        with:
-          artifact-ids: ${{ needs.verify-published-seal.outputs.receipt }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/published-replay-seal
-      - name: Authenticate the installer and its published predecessor
-        shell: pwsh
+          command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
+          git cat-file -e 'v0.3.3^{commit}'
+          git cat-file -e 'v0.4.4^{commit}'
+      - name: Reconstruct verified candidate, create draft, upload and compare all bytes
         env:
           GH_TOKEN: ${{ github.token }}
-          PRODUCER_ID: ${{ steps.producer.outputs.artifact_id }}
-          RELEASE_MODE: ${{ inputs.mode }}
-          REHEARSAL_RUN: ${{ inputs.release-run-id }}
-          REHEARSAL_ATTEMPT: ${{ inputs.release-run-attempt }}
         run: |
-          $fixture = Join-Path $env:RUNNER_TEMP "windows-candidate-inputs"
-          if ($env:GITHUB_EVENT_NAME -eq 'push') {
-            node scripts/updater-release.mjs stage-windows-candidate "$env:GITHUB_REF_NAME" "$env:GITHUB_SHA" "$env:VARIANT" `
-              (Join-Path $env:RUNNER_TEMP "windows-producer") $fixture "$env:PRODUCER_ID"
-          } elseif ($env:RELEASE_MODE -eq 'verify-rehearsed-runtime') {
-            $inputs = Join-Path $env:RUNNER_TEMP 'rehearsal-inputs'
-            node scripts/updater-release.mjs stage-rehearsed-runtime "$env:REHEARSAL_RUN" "$env:REHEARSAL_ATTEMPT" "$env:WINDOWS_RUNTIME_TARGET" `
-              (Join-Path $inputs "desktop-rehearsal-$env:WINDOWS_RUNTIME_TARGET-$env:REHEARSAL_ATTEMPT") `
-              (Join-Path $inputs "release-build-rehearsal-$env:REHEARSAL_ATTEMPT/release-build-rehearsal.json") $fixture "$env:VARIANT"
-          } elseif ($env:DZC_PUBLISHED_REPLAY_TAG) {
-            $seal = Join-Path $env:RUNNER_TEMP 'published-replay-seal/verified-published-seal.json'
-            node scripts/updater-release.mjs "$env:RELEASE_MODE" "$env:VARIANT" $fixture $seal
-          } else {
-            node scripts/updater-release.mjs "$env:RELEASE_MODE" "$env:VARIANT" $fixture
-          }
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Upgrade, launch, reinstall and uninstall the signed Windows package
-        shell: pwsh
-        run: |
-          python scripts/release_windows_candidate.py (Join-Path $env:RUNNER_TEMP "windows-candidate-inputs") `
-            (Join-Path $env:RUNNER_TEMP "windows-candidate-$env:VARIANT.json") --target "$env:WINDOWS_RUNTIME_TARGET"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-candidate-${{ matrix.target == 'windows-aarch64' && 'arm64-' || '' }}${{ matrix.variant }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/windows-candidate-${{ matrix.variant }}.json
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: windows-candidate-diagnostics-${{ matrix.target == 'windows-aarch64' && 'arm64-' || '' }}${{ matrix.variant }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/windows-candidate-inputs/**/*.log
-
-  verify-linux-runtime:
-    name: Verify final Linux desktop runtime (${{ matrix.target }})
-    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop.result == 'success') || inputs.mode == 'replay-linux-runtime' || needs.plan-rehearsed-runtime.result == 'success') }}
-    needs: [publish-desktop, plan-rehearsed-runtime]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: linux-x86_64
-            runner: ubuntu-24.04
-            rehearsal_output: linux_x64
-          - target: linux-aarch64
-            runner: ubuntu-24.04-arm
-            rehearsal_output: linux_arm64
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: Prepare native Linux acceptance
-        run: |
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          sudo apt-get update
-          extra=()
-          if [[ "${{ inputs.mode }}" == replay-linux-runtime ]]; then
-            extra+=(webkit2gtk-driver libwebkit2gtk-4.1-0 libayatana-appindicator3-1)
+          options=()
+          if [[ $DZC_RELEASE_MODE == publish-preview-without-macos ]]; then
+            options=(--without-macos --run-id "$ORIGINAL_RUN" --attempt "$ORIGINAL_ATTEMPT")
           fi
-          sudo apt-get install -y --no-install-recommends bubblewrap xvfb xauth openbox dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core libgtk-4-1 libpipewire-0.3-0 libgbm1 libarchive-tools squashfs-tools "${extra[@]}"
-          setting=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
-          if [ -f "$setting" ] && [ "$(cat "$setting")" = 1 ]; then
-            sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-          bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / --proc /proc /usr/bin/true
-      - name: Resolve the exact Linux producer artifact
-        if: github.event_name == 'push'
-        id: producer
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          artifact_id="$(node scripts/updater-release.mjs linux-runtime-producer-id "$GITHUB_REF_NAME" "$GITHUB_SHA" "$TARGET")"
-          echo "artifact_id=$artifact_id" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
-        if: github.event_name == 'push'
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ github.run_id }}
-          artifact-ids: ${{ steps.producer.outputs.artifact_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/linux-producer
-      - uses: actions/download-artifact@v4
-        if: inputs.mode == 'verify-rehearsed-runtime'
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.release-run-id }}
-          artifact-ids: ${{ needs.plan-rehearsed-runtime.outputs[matrix.rehearsal_output] }},${{ needs.plan-rehearsed-runtime.outputs.receipt }}
-          path: ${{ runner.temp }}/rehearsal-inputs
-      - name: Authenticate exact Linux assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET: ${{ matrix.target }}
-          PRODUCER_ID: ${{ steps.producer.outputs.artifact_id }}
-          RELEASE_MODE: ${{ inputs.mode }}
-          REHEARSAL_RUN: ${{ inputs.release-run-id }}
-          REHEARSAL_ATTEMPT: ${{ inputs.release-run-attempt }}
-        run: |
-          set -euo pipefail
-          fixture="$RUNNER_TEMP/linux-runtime-inputs"
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            node scripts/updater-release.mjs stage-linux-runtime "$GITHUB_REF_NAME" "$GITHUB_SHA" "$TARGET" \
-              "$RUNNER_TEMP/linux-producer" "$fixture" "$PRODUCER_ID"
-          elif [ "$RELEASE_MODE" = verify-rehearsed-runtime ]; then
-            inputs="$RUNNER_TEMP/rehearsal-inputs"
-            node scripts/updater-release.mjs stage-rehearsed-runtime "$REHEARSAL_RUN" "$REHEARSAL_ATTEMPT" "$TARGET" \
-              "$inputs/desktop-rehearsal-$TARGET-$REHEARSAL_ATTEMPT" \
-              "$inputs/release-build-rehearsal-$REHEARSAL_ATTEMPT/release-build-rehearsal.json" "$fixture"
-          else
-            node scripts/updater-release.mjs replay-linux-runtime "$TARGET" "$fixture"
-          fi
-      - name: Verify shipped launchers and native package transactions
-        id: exercise
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          /usr/bin/python3 scripts/release_linux_runtime.py "$RUNNER_TEMP/linux-runtime-inputs" "$RUNNER_TEMP/linux-runtime-evidence"
-          cp "$RUNNER_TEMP/linux-runtime-evidence/linux-runtime.json" "$RUNNER_TEMP/linux-runtime-$TARGET.json"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-runtime-${{ matrix.target }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/linux-runtime-${{ matrix.target }}.json
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: failure() && steps.exercise.outcome == 'failure'
-        with:
-          name: linux-runtime-diagnostics-${{ matrix.target }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/linux-runtime-evidence/
-
-  plan-rehearsed-runtime:
-    name: Resolve completed rehearsal artifacts
-    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-rehearsed-runtime'
-    permissions:
-      actions: read
-      contents: read
-    runs-on: ubuntu-24.04
-    outputs:
-      windows: ${{ steps.plan.outputs.windows }}
-      windows_arm64: ${{ steps.plan.outputs.windows_arm64 }}
-      linux_x64: ${{ steps.plan.outputs.linux_x64 }}
-      linux_arm64: ${{ steps.plan.outputs.linux_arm64 }}
-      receipt: ${{ steps.plan.outputs.receipt }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: Bind the exact successful rehearsal and producer IDs
-        id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REHEARSAL_RUN: ${{ inputs.release-run-id }}
-          REHEARSAL_ATTEMPT: ${{ inputs.release-run-attempt }}
-        run: |
-          set -euo pipefail
-          node scripts/updater-release.mjs rehearsal-runtime-plan "$REHEARSAL_RUN" "$REHEARSAL_ATTEMPT" |
-            jq -r '"windows=\(.producers["windows-x86_64"])\nwindows_arm64=\(.producers["windows-aarch64"])\nlinux_x64=\(.producers["linux-x86_64"])\nlinux_arm64=\(.producers["linux-aarch64"])\nreceipt=\(.receipt)"' >> "$GITHUB_OUTPUT"
-
-  seal-candidate:
-    name: Seal verified release candidate
-    if: >-
-      ${{ !cancelled() && needs.upload-desktop.result == 'success' && (
-      (github.event_name == 'push'
-      && needs.create-release.outputs.review_before_seal == 'false'
-      && needs.create-release.result == 'success'
-      && needs.publish-standalone-cli.result == 'success'
-      && contains(fromJSON('["success","skipped"]'), needs.accept-source.result)
-      && needs.verify-windows-candidate.result == 'success'
-      && needs.verify-linux-runtime.result == 'success')
-      || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish-preview-without-macos')) }}
-    needs: [create-release, upload-desktop, publish-standalone-cli, accept-source, verify-windows-candidate, verify-linux-runtime]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      actions: read
-    outputs:
-      asset_id: ${{ steps.seal.outputs.asset_id }}
-      sha256: ${{ steps.seal.outputs.sha256 }}
-      release_id: ${{ needs.upload-desktop.outputs.release_id }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: Resolve verified reports by producer job and attempt
-        id: reports
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_SOURCE: ${{ needs.create-release.outputs.source }}
-          ACCEPTED_SOURCE: ${{ needs.accept-source.outputs.accepted_source }}
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            test "$RELEASE_SOURCE" = "$GITHUB_SHA"
-          fi
-          if [[ -n "$ACCEPTED_SOURCE" ]]; then
-            test "$ACCEPTED_SOURCE" = "$GITHUB_SHA"
-          fi
-          plan="$(node scripts/updater-release.mjs seal-input-plan "$GITHUB_REF_NAME" "$GITHUB_SHA")"
-          jq -r 'to_entries[] | "\(.key)=\(.value)"' <<< "$plan" >> "$GITHUB_OUTPUT"
-      - name: Download verified reports retained from the failed Mac release
-        if: steps.reports.outputs.upstream_ids != ''
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.reports.outputs.upstream_run }}
-          artifact-ids: ${{ steps.reports.outputs.upstream_ids }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/candidate-readbacks
-      - name: Download source acceptance and native package reports
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ github.run_id }}
-          artifact-ids: ${{ steps.reports.outputs.local_ids || steps.reports.outputs.report_ids }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/candidate-readbacks
-      - name: Attach and read back the immutable release candidate
-        id: seal
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.upload-desktop.outputs.release_id }}
-          REPORT_IDS: ${{ steps.reports.outputs.report_ids }}
-        run: |
-          set -euo pipefail
-          receipt="$RUNNER_TEMP/release-seal.json"
-          node scripts/updater-release.mjs seal-dual "$GITHUB_REF_NAME" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
-            "$RUNNER_TEMP/candidate-readbacks" "$RELEASE_ID" "$REPORT_IDS" > "$receipt"
-          asset_id="$(jq -er .id "$receipt")"
-          sha256="$(jq -er .sha256 "$receipt")"
-          echo "asset_id=$asset_id" >> "$GITHUB_OUTPUT"
-          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-seal-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release-seal.json
-          if-no-files-found: error
-
-  verify-publish-and-promote:
-    name: Verify signed artifacts, publish and synchronize update channel
-    if: >-
-      ${{ !cancelled() && needs.seal-candidate.result == 'success' && (
-        (github.event_name == 'push' && needs.create-release.result == 'success') ||
-        (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish-preview-without-macos')) }}
-    needs: [create-release, seal-candidate]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: Verify the seal and activate the update channel
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.seal-candidate.outputs.release_id }}
-          SEAL_ID: ${{ needs.seal-candidate.outputs.asset_id }}
-          SEAL_SHA256: ${{ needs.seal-candidate.outputs.sha256 }}
-          DZC_PUBLICATION_TRACE: ${{ runner.temp }}/publication-stages.ndjson
-        run: |
-          set -euo pipefail
-          node scripts/updater-release.mjs publish-sealed-dual "$GITHUB_REF_NAME" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
-            "$RELEASE_ID" "$SEAL_ID" "$SEAL_SHA256" | tee "$RUNNER_TEMP/updater-channel-sync.json"
-      - uses: actions/upload-artifact@v4
+          dist/dzc-dev release upload --tag "$GITHUB_REF_NAME" "${options[@]}" --out "$RUNNER_TEMP/upload/receipt.json"
+      - name: Check project runtime guard
         if: always()
-        with:
-          name: updater-channel-sync-attempt-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/updater-channel-sync.json
-            ${{ runner.temp }}/publication-stages.ndjson
-          if-no-files-found: warn
-      - name: Record the first-attempt release time
-        if: github.event_name == 'push' && github.run_attempt == '1'
         shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-upload-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/upload/receipt.json
+          if-no-files-found: error
+
+  seal:
+    name: Seal verified release candidate
+    needs: [request, upload]
+    if: "!cancelled() && needs.upload.result == 'success' && needs.request.outputs.review == 'false'"
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - name: Ensure DMG and historical client support
         run: |
-          node --input-type=module - "$RUNNER_TEMP/updater-channel-sync.json" <<'JS'
-          import { appendFileSync, readFileSync } from 'node:fs';
-          const { workflow, channel_verified_at } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-          const elapsed = Math.round((Date.parse(channel_verified_at) - Date.parse(workflow.run_started_at)) / 1000);
-          if (Number.isFinite(elapsed) && elapsed >= 0) {
-            const minutes = (elapsed / 60).toFixed(1);
-            appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-              `### Release timing\nFirst attempt: **${minutes} minutes** from workflow start to channel publication. Target: **15–20 minutes**.\n`);
-          }
-          JS
+          command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
+          git cat-file -e 'v0.3.3^{commit}'
+          git cat-file -e 'v0.4.4^{commit}'
+      - name: Verify the upload record against GitHub and seal the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ $DZC_RELEASE_MODE == publish-preview-without-macos ]]; then flags+=(--without-macos); fi
+          dist/dzc-dev release seal --tag "$GITHUB_REF_NAME" "${flags[@]}" --out "$RUNNER_TEMP/seal/receipt.json"
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-seal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/seal/receipt.json
+          if-no-files-found: error
+
+  publish:
+    name: Verify signed artifacts, publish and synchronize update channel
+    needs: seal
+    if: "!cancelled() && needs.seal.result == 'success'"
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - name: Ensure DMG and historical client support
+        run: |
+          command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
+          git cat-file -e 'v0.3.3^{commit}'
+          git cat-file -e 'v0.4.4^{commit}'
+      - name: Validate the sealed candidate and advance only its Native channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ $DZC_RELEASE_MODE == publish-preview-without-macos ]]; then flags+=(--without-macos); fi
+          dist/dzc-dev release publish --tag "$GITHUB_REF_NAME" "${flags[@]}"
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
 
   verify-published-seal:
     name: Verify published candidate seal
-    if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'verify-published-seal' || inputs.mode == 'replay-release-recovery' || (inputs.mode == 'replay-windows-arm64' && (inputs.tag != '' || inputs.release-run-id != '' || inputs.release-run-attempt != '1')))
+    needs: request
+    if: inputs.mode == 'verify-published-seal' || inputs.mode == 'replay-release-recovery'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      receipt: ${{ steps.published-proof.outputs.artifact-id }}
-    env:
-      RELEASE_TAG: ${{ inputs.tag }}
-      RELEASE_RUN: ${{ inputs.release-run-id }}
-      RELEASE_ATTEMPT: ${{ inputs.release-run-attempt }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
         with:
-          node-version: 22
-      - name: Resolve the original seal and its reports
-        id: plan
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - name: Ensure DMG and historical client support
+        run: |
+          command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
+          git cat-file -e 'v0.3.3^{commit}'
+          git cat-file -e 'v0.4.4^{commit}'
+      - name: Reconstruct the specified run and compare the published assets without writes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          result="$(node scripts/updater-release.mjs seal-recovery-plan "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" verify-published-seal)"
-          jq -r 'to_entries[] | "\(.key)=\(.value)"' <<< "$result" >> "$GITHUB_OUTPUT"
-      - name: Read original reports for a preview published without macOS
-        if: steps.plan.outputs.upstream_ids != ''
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.plan.outputs.upstream_run }}
-          artifact-ids: ${{ steps.plan.outputs.upstream_ids }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/published-seal-inputs
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.release-run-id }}
-          artifact-ids: ${{ steps.plan.outputs.local_ids || steps.plan.outputs.report_ids }},${{ steps.plan.outputs.original_receipt_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/published-seal-inputs
-      - name: Reconstruct and verify the published candidate bytes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ steps.plan.outputs.release_id }}
-          REPORT_IDS: ${{ steps.plan.outputs.report_ids }}
-        run: |
-          set -euo pipefail
-          node scripts/updater-release.mjs verify-published-seal "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" \
-            "$RUNNER_TEMP/published-seal-inputs" "$RELEASE_ID" "$REPORT_IDS" > "$RUNNER_TEMP/verified-published-seal.json"
-      - uses: actions/upload-artifact@v4
-        id: published-proof
+          dist/dzc-dev release "$DZC_RELEASE_MODE" --tag "$ORIGINAL_TAG" --run-id "$ORIGINAL_RUN" \
+            --attempt "$ORIGINAL_ATTEMPT" > "$RUNNER_TEMP/verified-published-seal.json"
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+      - uses: actions/upload-artifact@v6
         with:
           name: verified-published-seal-${{ github.run_attempt }}
           path: ${{ runner.temp }}/verified-published-seal.json
           if-no-files-found: error
-      - name: Interrupt and recover a disposable copy of the seal and channel
-        if: inputs.mode == 'replay-release-recovery'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPORT_IDS: ${{ steps.plan.outputs.report_ids }}
-        run: |
-          set -euo pipefail
-          node scripts/tests/rehearse-release-recovery.mjs rehearse "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" \
-            "$RUNNER_TEMP/verified-published-seal.json" "$RUNNER_TEMP/published-seal-inputs" "$REPORT_IDS" \
-            > "$RUNNER_TEMP/release-recovery-rehearsal.json"
-      - uses: actions/upload-artifact@v4
-        if: inputs.mode == 'replay-release-recovery'
-        with:
-          name: release-recovery-rehearsal-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release-recovery-rehearsal.json
-          if-no-files-found: error
 
-  review-dual-seal:
+  review:
     name: Review interrupted release seal
-    if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'sync-dual-channel' || inputs.mode == 'resume-dual-draft')
+    needs: request
+    if: inputs.mode == 'resume-dual-draft' || inputs.mode == 'sync-dual-channel'
     runs-on: ubuntu-24.04
-    permissions:
-      # Cancelled seals are reviewed read-only. A skipped seal may attach the reconstructed candidate to its original draft.
-      contents: write
-      actions: read
-    outputs:
-      original_receipt_id: ${{ steps.plan.outputs.original_receipt_id }}
-      review_receipt_id: ${{ steps.proof.outputs.artifact-id }}
     steps:
-      - run: test "$GITHUB_REF" = refs/heads/master
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
         with:
-          node-version: 22
-      - name: Bound recovery to the original run, attempt and producer jobs
-        id: plan
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - name: Ensure DMG and historical client support
+        run: |
+          command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
+          git cat-file -e 'v0.3.3^{commit}'
+          git cat-file -e 'v0.4.4^{commit}'
+      - name: Independently verify the original upload and all surviving evidence
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_MODE: ${{ inputs.mode }}
-          RELEASE_TAG: ${{ inputs.tag }}
-          RELEASE_RUN: ${{ inputs.release-run-id }}
-          RELEASE_ATTEMPT: ${{ inputs.release-run-attempt }}
         run: |
-          set -euo pipefail
-          result="$(node scripts/updater-release.mjs seal-recovery-plan "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" "$RELEASE_MODE")"
-          jq -r 'to_entries[] | select(.value != null) | "\(.key)=\(.value)"' <<< "$result" >> "$GITHUB_OUTPUT"
-          jq -r 'select(.recovery_expires_at) | "Checked \(.evidence_count) original artifacts. The first expires at \(.recovery_expires_at)."' \
-            <<< "$result" >> "$GITHUB_STEP_SUMMARY"
-      - name: Reopen original reports for a preview without macOS
-        if: steps.plan.outputs.upstream_ids != ''
-        uses: actions/download-artifact@v4
+          dist/dzc-dev release review --tag "$ORIGINAL_TAG" --run-id "$ORIGINAL_RUN" \
+            --attempt "$ORIGINAL_ATTEMPT" --mode "$DZC_RELEASE_MODE" --out "$RUNNER_TEMP/review/receipt.json"
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+      - uses: actions/upload-artifact@v6
         with:
-          github-token: ${{ github.token }}
-          run-id: ${{ steps.plan.outputs.upstream_run }}
-          artifact-ids: ${{ steps.plan.outputs.upstream_ids }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/original-readbacks
-      - name: Download the original successful validation reports by ID
-        if: steps.plan.outputs.report_ids != ''
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.release-run-id }}
-          artifact-ids: ${{ steps.plan.outputs.local_ids || steps.plan.outputs.report_ids }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/original-readbacks
-      - name: Reconstruct the candidate and read back its original attachment
-        if: steps.plan.outputs.report_ids != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag }}
-          RELEASE_RUN: ${{ inputs.release-run-id }}
-          RELEASE_ATTEMPT: ${{ inputs.release-run-attempt }}
-          RELEASE_ID: ${{ steps.plan.outputs.release_id }}
-          REPORT_IDS: ${{ steps.plan.outputs.report_ids }}
-        run: |
-          set -euo pipefail
-          node scripts/updater-release.mjs review-interrupted-seal "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" \
-            "$RUNNER_TEMP/original-readbacks" "$RELEASE_ID" "$REPORT_IDS" > "$RUNNER_TEMP/release-seal-review.json"
-      - uses: actions/upload-artifact@v4
-        id: proof
-        if: steps.plan.outputs.report_ids != ''
-        with:
-          name: reviewed-seal-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release-seal-review.json
+          name: release-review-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review/receipt.json
           if-no-files-found: error
 
-  recover-dual-release:
-    name: Resume dual-desktop publication or synchronize its channel
-    if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'sync-dual-channel' || inputs.mode == 'resume-dual-draft')
-    needs: review-dual-seal
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - run: test "$GITHUB_REF" = refs/heads/master
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: Download the immutable original receipt by ID
-        if: needs.review-dual-seal.outputs.original_receipt_id != ''
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.release-run-id }}
-          artifact-ids: ${{ needs.review-dual-seal.outputs.original_receipt_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/original-seal
-      - name: Download the independent review receipt by ID
-        if: needs.review-dual-seal.outputs.review_receipt_id != ''
-        uses: actions/download-artifact@v4
-        with:
-          artifact-ids: ${{ needs.review-dual-seal.outputs.review_receipt_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/reviewed-seal
-      - name: Verify the original dual-desktop jobs and synchronize
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_MODE: ${{ inputs.mode }}
-          RELEASE_TAG: ${{ inputs.tag }}
-          RELEASE_RUN: ${{ inputs.release-run-id }}
-          RELEASE_ATTEMPT: ${{ inputs.release-run-attempt }}
-          SEAL_ARTIFACT: ${{ needs.review-dual-seal.outputs.original_receipt_id }}
-          REVIEW_ARTIFACT: ${{ needs.review-dual-seal.outputs.review_receipt_id }}
-          DZC_PUBLICATION_TRACE: ${{ runner.temp }}/publication-stages.ndjson
-        run: |
-          set -euo pipefail
-          receipt=()
-          if [[ -n "$SEAL_ARTIFACT" ]]; then
-            test -z "$REVIEW_ARTIFACT"
-            receipt+=("$RUNNER_TEMP/original-seal/release-seal.json")
-          elif [[ -n "$REVIEW_ARTIFACT" ]]; then
-            receipt+=("$RUNNER_TEMP/reviewed-seal/release-seal-review.json" "$REVIEW_ARTIFACT")
-          fi
-          node scripts/updater-release.mjs "$RELEASE_MODE" "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" "${receipt[@]}" \
-            | tee "$RUNNER_TEMP/updater-channel-sync.json"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: recovered-channel-attempt-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/updater-channel-sync.json
-            ${{ runner.temp }}/publication-stages.ndjson
-          if-no-files-found: warn
-
-  sync-published-channel:
+  resume:
     name: Resume verified publication or synchronize update channel
-    if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'sync-published-channel' || inputs.mode == 'resume-verified-draft')
-    runs-on: ubuntu-24.04
+    needs: review
+    if: inputs.mode == 'resume-dual-draft' || inputs.mode == 'sync-dual-channel'
     permissions:
       contents: write
       actions: read
+    runs-on: ubuntu-24.04
     steps:
-      - name: Require reviewed synchronization tooling
-        run: test "$GITHUB_REF" = refs/heads/master
-
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
-
-      - uses: actions/setup-node@v6
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
         with:
-          node-version: 22
-
-      - name: Locate the original successful Windows upgrade aggregate artifact
-        id: upgrade-artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DZC_RELEASE_TAG: ${{ inputs.tag }}
-          DZC_RELEASE_RUN_ID: ${{ inputs.release-run-id }}
-          DZC_RELEASE_RUN_ATTEMPT: ${{ inputs.release-run-attempt }}
-        run: node scripts/release-upgrade-artifact.mjs "$DZC_RELEASE_RUN_ID" "$DZC_RELEASE_RUN_ATTEMPT" "$DZC_RELEASE_TAG" "$RUNNER_TEMP/updater-upgrade-artifact.json"
-
-      - name: Download the original release upgrade gate
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.release-run-id }}
-          artifact-ids: ${{ steps.upgrade-artifact.outputs.artifact_id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/updater-release-gates
-
-      - name: Verify the original release gates and publish or synchronize without rebuilding
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DZC_RELEASE_TAG: ${{ inputs.tag }}
-          DZC_RELEASE_RUN_ID: ${{ inputs.release-run-id }}
-          DZC_RELEASE_RUN_ATTEMPT: ${{ inputs.release-run-attempt }}
-          DZC_PUBLICATION_MODE: ${{ inputs.mode == 'resume-verified-draft' && 'resume-verified-draft' || 'sync-published' }}
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - name: Ensure DMG and historical client support
         run: |
-          set -euo pipefail
-          node scripts/updater-release.mjs "$DZC_PUBLICATION_MODE" "$DZC_RELEASE_TAG" "$DZC_RELEASE_RUN_ID" "$DZC_RELEASE_RUN_ATTEMPT" "$RUNNER_TEMP/updater-release-gates/windows-upgrade.json" | tee "$RUNNER_TEMP/updater-channel-sync.json"
-
-      - name: Retain the synchronization receipt
+          command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
+          git cat-file -e 'v0.3.3^{commit}'
+          git cat-file -e 'v0.4.4^{commit}'
+      - name: Require matching independent review before resuming
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dist/dzc-dev release "$DZC_RELEASE_MODE" --tag "$ORIGINAL_TAG" --run-id "$ORIGINAL_RUN" \
+            --attempt "$ORIGINAL_ATTEMPT"
+      - name: Check project runtime guard
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: updater-channel-backfill-attempt-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/updater-channel-sync.json
-            ${{ runner.temp }}/updater-upgrade-artifact.json
-          if-no-files-found: error
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
