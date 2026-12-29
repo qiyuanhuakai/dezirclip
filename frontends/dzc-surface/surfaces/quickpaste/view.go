@@ -7,6 +7,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
@@ -107,6 +108,17 @@ func (p *Panel) ensureRing() *ringMenu {
 	if p.ring == nil {
 		p.ring = newRingMenu(&p.model, func() string { return p.word("hidden") }, p.paste)
 		p.ring.single = p.singleRing
+		// Resolve the connection after NewWindow returns, at interaction time.
+		menu := p.ring
+		menu.onKind = func(kind string) bool {
+			if p.window == nil || p.local == nil && p.init == nil {
+				return false
+			}
+			if p.ring == menu && (p.model.Filter(kind) || p.model.Error != "") {
+				p.query(0)
+			}
+			return true
+		}
 	}
 	return p.ring
 }
@@ -176,6 +188,8 @@ func (p *Panel) drawScene(scene panelScene) {
 		t = ui.DarkTheme()
 	}
 	theme.Apply(t, tokens)
+	// Legacy themes may leave white text on a pale accent.
+	t.AccentText = t.WithAccent(t.Accent).AccentText
 	frame := p.frame
 	if scene.ring || p.outline != nil && p.outline.Kind == "path" {
 		frame = frame.Contour()
@@ -254,6 +268,7 @@ func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, p
 			}
 		})
 		input.OnTextKey(func(key ui.TextKey) bool { return p.linearKey(key, display, list) })
+		p.drawFilters(display)
 		ui.Shortcut(0, ui.KeyEscape, func() {
 			if p.model.Visible && p.model.Display == display {
 				p.dismiss("cancel")
@@ -335,6 +350,51 @@ func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, p
 	})
 }
 
+func (p *Panel) drawFilters(display string) {
+	active := ui.NewSignal(p.model.Kind)
+	options := make([]controls.FilterOption, 0, len(ringCategories))
+	for _, kind := range ringCategories {
+		options = append(options, controls.FilterOption{ID: kind, Label: p.word("kind_" + kind)})
+	}
+	controls.FilterGroup(active, options, controls.FilterGroupAppearance{
+		Group: func(row ui.Element) {
+			size := row.Size()
+			row.Style(style.Gap(4), style.Height(30), style.Shrink(0), style.Dynamic(func() style.Attr {
+				if size.Get().Width >= 396 {
+					return style.Overflow(style.Clip)
+				}
+				return style.Overflow(style.ScrollX)
+			}))
+		},
+		Choice: func(button ui.Element, option controls.FilterOption, selected func() bool) {
+			t := ui.Current().Theme()
+			button.KeepFocus().Style(style.Height(28), style.Grow(1), style.Shrink(0), style.PaddingX(4),
+				style.Align(style.Center), style.Justify(style.Center), style.Radius(min(t.Radius, 14)),
+				style.Dynamic(func() style.Attr {
+					base, over := t.Text.Alpha(.055), t.Accent.Alpha(.16)
+					if selected() {
+						base, over = t.Accent, t.Accent.Mix(t.AccentText, .09)
+					}
+					return style.Of(style.Background(base), style.Hover(style.Background(over)))
+				})).Children(func() {
+				ui.Text(option.Label).Style(style.SingleLine(true), style.FontSize(12), style.TextColor(func() style.Color {
+					if selected() {
+						return style.Palette.AccentText
+					}
+					return style.Palette.Text
+				})).PassThrough(true)
+			})
+		},
+	})
+	ui.Watch(active.Get, func(kind, _ string) {
+		if p.model.Display == display && p.model.Filter(kind) {
+			p.resetList()
+			p.syncStatus()
+			p.query(0)
+		}
+	})
+}
+
 func (p *Panel) linearKey(key ui.TextKey, display string, list *ui.ListElement[patterns.PickerResult, any]) bool {
 	if key.Key == ui.KeyEnter {
 		p.diagnosticRecord(map[string]any{"stage": "enter_gate", "visible": p.model.Visible,
@@ -383,6 +443,10 @@ func (p *Panel) pickerResults() []patterns.PickerResult {
 			label = p.word("rich_text")
 		case "[url]", "[link]":
 			label = p.word("link")
+		case "[file]", "[files]", "[video]", "[code]":
+			if label == "["+row.Kind+"]" {
+				label = p.word("kind_" + ringCategory(row.Kind))
+			}
 		}
 		items = append(items, patterns.PickerResult{Key: row.ID, PickerItem: patterns.PickerItem{Label: label, Detail: row.SourceApp}})
 	}

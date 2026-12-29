@@ -13,30 +13,18 @@ import (
 // leave real holes wherever the compositor cannot blend transparent pixels.
 func (a ringInput) visibleRegion() []mygo.Rectangle {
 	if a.tucked {
-		return windowappearance.RoundedRegion(mygo.Rectangle{Width: a.width, Height: a.height}, 8)
+		return windowappearance.RoundedRegion(mygo.Rectangle{Width: a.width, Height: a.height}, ringTabThickness/2)
 	}
-	cx, cy, radius, handles := a.geometry()
+	cx, cy, radius, _ := a.geometry()
 	if radius < 1 || a.slots > 64 {
 		return nil
 	}
-	result := windowappearance.RoundedRegion(handles[0], 12)
-	if len(handles) > 1 {
-		result = append(result, windowappearance.RoundedRegion(handles[1], 8)...)
-	}
+	result := a.scan(true)
 	size := ui.Size{Width: float32(a.width), Height: float32(a.height)}
 	// Mirror patterns.RadialMenu's clipped paths including its gaps
 	// and the half-step offset on a docked edge. This runs on size or
 	// layout changes, never on pointer motion or selection.
-	start, span, offset, dir := -math.Pi/2, 2*math.Pi, 0.0, 1.0
-	switch a.dock {
-	case "top":
-		start, span, offset, dir = 0, math.Pi, .5, -1
-	case "left", "right":
-		span, offset = math.Pi, .5
-		if a.dock == "right" {
-			dir = -1
-		}
-	}
+	start, span, offset, dir := ringAngles(a.dock)
 	band := func(count int, inner, outer float64) {
 		step := span / float64(count)
 		half := step/2 - min(.018, step/4)
@@ -58,4 +46,18 @@ func (a ringInput) visibleRegion() []mygo.Rectangle {
 		band(len(ringCategories), .28*radius, .66*radius)
 	}
 	return result
+}
+
+func ringAngles(dock string) (start, span, offset, dir float64) {
+	start, span, offset, dir = -math.Pi/2, 2*math.Pi, 0.0, 1.0
+	switch dock {
+	case "top":
+		start, span, offset, dir = 0, math.Pi, .5, -1
+	case "left", "right":
+		span, offset = math.Pi, .5
+		if dock == "right" {
+			dir = -1
+		}
+	}
+	return
 }

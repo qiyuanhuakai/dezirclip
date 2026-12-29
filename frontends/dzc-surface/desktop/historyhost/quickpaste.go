@@ -36,7 +36,7 @@ func needsQuickPastePreview(row protocol.EntrySummary) bool {
 // only IDs admitted by the restricted Surface page; never reveal a hidden row.
 func enrichDesktopPage(ctx context.Context, host *client.Client, request protocol.SurfacePageParams, page *protocol.SurfacePage) error {
 	var snapshot protocol.BodySnapshot
-	params := protocol.DesktopPageParams{Limit: request.Limit, Offset: request.Offset, Query: request.Query}
+	params := protocol.DesktopPageParams{Limit: request.Limit, Offset: request.Offset, Query: request.Query, Kind: request.Kind}
 	if err := host.Call(ctx, protocol.MethodDesktopHistoryPage, params, "BodySnapshot", &snapshot); err != nil {
 		return err
 	}

@@ -69,9 +69,15 @@ func (p *Panel) scheduleRingDock(window *mygo.Window) {
 				}
 			}
 			bounds := window.ContentBounds()
-			x, y := ringGripOrigin(float32(bounds.Width), float32(bounds.Height), p.ringDock)
-			// Native movement ends at release even when the pointer moves on.
-			grip := mygo.Point{X: bounds.X + int(x+ringGripWidth/2), Y: bounds.Y + int(y+ringGripHeight/2)}
+			grip := mygo.Point{X: bounds.X + bounds.Width/2, Y: bounds.Y + bounds.Height/2}
+			switch p.ringDock {
+			case "top":
+				grip.Y = bounds.Y + 24
+			case "left":
+				grip.X = bounds.X + 24
+			case "right":
+				grip.X = bounds.X + bounds.Width - 24
+			}
 			area := mygo.Screen.DisplayNearestPoint(grip).WorkArea
 			if area.Width > 0 && area.Height > 0 {
 				p.applyRingDrop(window, grip, area, false)
@@ -127,22 +133,7 @@ func (p *Panel) layerRingInput(event ui.PointerEvent) {
 	}
 }
 
-const ringGripWidth, ringGripHeight = float32(48), float32(32)
-
-func ringGripOrigin(width, height float32, dock string) (float32, float32) {
-	x, y := (width-ringGripWidth)/2, (height-ringGripHeight)/2
-	switch dock {
-	case "left":
-		x = 5
-	case "right":
-		x = width - ringGripWidth - 5
-	case "top":
-		y = 5
-	}
-	return x, y
-}
-
-const ringTabThickness, ringTabLength = 24, 76
+const ringTabThickness, ringTabLength = 18, 64
 
 func (p *Panel) cancelRingTuck() {
 	if p.ringLeave != nil {

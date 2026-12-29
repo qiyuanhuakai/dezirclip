@@ -25,10 +25,12 @@ func TestRingVisibilityWithoutAlpha(t *testing.T) {
 	}
 	a := ringInput{width: 520, height: 520, slots: 8}
 	check(a, true, 260, 260, 260, 40, 260, 140)
-	// corner, hole, band separation, angular gap at pi/8 and grip corner
-	check(a, false, 0, 0, 260, 215, 260, 87, 344, 56, 236, 244)
+	check(a, true, 260, 215, 236, 244)
+	// corner, hub gap, band separation and angular gap at pi/8
+	check(a, false, 0, 0, 260, 194, 260, 87, 344, 56)
 	a.single = true
-	check(a, false, 260, 140)
+	check(a, true, 260, 140)
+	check(a, false, 260, 90)
 	check(a, true, 260, 40, 260, 260)
 	a = ringInput{width: 520, height: 264, dock: "top", slots: 5}
 	check(a, true, 260, 16, 260, 52, 260, 132, 260, 215)
@@ -42,7 +44,8 @@ func TestRingVisibilityWithoutAlpha(t *testing.T) {
 			return i
 		}
 		check(a, true, x(28), 260, x(72), 260, x(131), 260, x(221), 260)
-		check(a, false, x(0), 1, x(0), 260, x(96), 18)
+		check(a, true, x(0), 260)
+		check(a, false, x(0), 1, x(96), 18)
 	}
 	a = ringInput{width: 26, height: 54, dock: "left", slots: 5, tucked: true}
 	check(a, true, 13, 27)

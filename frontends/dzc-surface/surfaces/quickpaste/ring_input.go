@@ -39,43 +39,48 @@ func (p *Panel) bindRingInput(layer ui.Element) {
 	})
 }
 
-func (a ringInput) geometry() (float64, float64, float64, []mygo.Rectangle) {
+func (a ringInput) geometry() (float64, float64, float64, float64) {
 	if a.width < 1 || a.height < 1 || a.width > 1024 || a.height > 1024 || a.tucked || a.slots <= 0 {
-		return 0, 0, 0, nil
+		return 0, 0, 0, 0
 	}
 	w, h := float64(a.width), float64(a.height)
 	cx, cy := w/2, h/2
 	radius := min(cx, cy) - 4
-	gripX, gripY := ringGripOrigin(float32(w), float32(h), a.dock)
-	result := []mygo.Rectangle{{X: int(gripX), Y: int(gripY), Width: int(ringGripWidth), Height: int(ringGripHeight)}}
 	switch a.dock {
 	case "top":
 		cy = 0
 		radius = min(cx, h) - 4
-		result = append(result, mygo.Rectangle{X: (a.width - 30) / 2, Y: 40, Width: 30, Height: 22})
 	case "left", "right":
 		cx = 0
-		x := 56
 		if a.dock == "right" {
 			cx = w
-			x = a.width - 86
 		}
 		radius = min(cy-4, w-8)
-		result = append(result, mygo.Rectangle{X: x, Y: (a.height - 22) / 2, Width: 30, Height: 22})
 	}
-	return cx, cy, radius, result
+	hub := math.Floor(.245 * radius)
+	if a.single {
+		hub = math.Floor(.64 * radius)
+	}
+	return cx, cy, radius, hub
 }
 
 func (a ringInput) region() []mygo.Rectangle {
-	cx, cy, radius, result := a.geometry()
+	return a.scan(false)
+}
+
+func (a ringInput) scan(hubOnly bool) []mygo.Rectangle {
+	cx, cy, radius, hub := a.geometry()
 	if radius < 1 {
 		return nil
 	}
-	// Preserve the empty center and the clear space between rings. Angular
-	// gaps belong to adjacent sectors so a drag can cross between them.
-	bands := [][2]float64{{.69 * radius, radius}}
+	var result []mygo.Rectangle
+	// Keep the gap around the draggable preview transparent to input.
+	bands := [][2]float64{{0, hub}, {.69 * radius, radius}}
 	if !a.single {
 		bands = append(bands, [2]float64{.28 * radius, .66 * radius})
+	}
+	if hubOnly {
+		bands = bands[:1]
 	}
 	for y := 0; y < a.height; y++ {
 		dy := float64(y) + .5 - cy

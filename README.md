@@ -117,6 +117,8 @@ If you see **Sign-in needed**, save your work and sign out of GNOME, then sign b
 3. Press `Alt+C` (`⌥C` on macOS) for Quick Paste. Use the arrow keys to select, `Enter` to confirm, and `Esc` to dismiss. Change the shortcut or switch between the list and ring layouts in Settings.
 4. Use Settings to change themes, configure privacy rules, or export a backup. History stays on your computer. Export a backup and import it on another computer to move your data.
 
+In **Quick Paste**, select a type below the search field to narrow the list. Select it again to clear the filter without losing the search text. The single ring previews the highlighted entry in the center. In the double ring, choose a type on the inner ring to see its most recent entries on the outside. **1** is the newest entry in the current ring. Drag the center to the left, right or top edge to dock the ring. Click the arrow to collapse it and hover over the handle to expand it.
+
 To share text or a link as a QR code, right-click the entry and choose **QR code**. The code preserves the original text, including case. Click the code to enlarge it. Dense codes may temporarily expand the window. Click again or press `Esc` to return. You can also copy the SVG and display it at a larger size.
 
 Choose among eight built-in themes or import an offline theme. **Cove** has frosted panels and round controls. **Folio** uses opaque surfaces, ruled rows and square checkboxes. You can restore the standard layout while keeping a theme’s colors.

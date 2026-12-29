@@ -38,11 +38,15 @@ func (m *Controller) Query(offset uint32, read ReadPage, post func(func()), fail
 	m.cancelRead()
 	m.RevokeView()
 	ticket := m.Begin(offset)
+	params := ticket.params()
+	if kind := m.Kind; kind != "" {
+		params.Kind = &kind
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	m.queryCancel = cancel
 	go func() {
 		defer cancel()
-		page, err := read(ctx, ticket.params())
+		page, err := read(ctx, params)
 		cancelled := ctx.Err() == context.Canceled
 		post(func() {
 			if !m.Current(ticket) || cancelled {

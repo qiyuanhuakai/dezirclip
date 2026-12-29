@@ -499,11 +499,18 @@ func (p *Panel) query(offset uint32) {
 			return client.DialSurface(ctx, endpoint, grant, buildinfo.Identity())
 		}
 	}
-	started := p.model.Query(offset, historyhost.NewQuickPasteReader(connect, p.local != nil),
+	read := historyhost.NewQuickPasteReader(connect, p.local != nil)
+	if p.ringLayout {
+		read = quickpaste.RecentRingReader(read, p.singleRing)
+	}
+	started := p.model.Query(offset, read,
 		window.Update, p.word("read_failed"), func(result quickpaste.ReadOutcome) {
 			switch result {
 			case quickpaste.PageApplied:
 				p.syncRows()
+				if p.ringLayout && !p.singleRing && p.model.Kind == "" && p.ring != nil {
+					p.model.Kind = p.ring.kind.Peek()
+				}
 			case quickpaste.PageFailed:
 				p.resetList()
 				p.syncRows()
@@ -648,7 +655,11 @@ func (p *Panel) word(key string) string {
 		"kind_text":      {"Text", "文本", "文字"},
 		"kind_image":     {"Image", "图片", "圖片"},
 		"kind_file":      {"File", "文件", "檔案"},
-		"kind_url":       {"Link", "链接", "連結"},
+		"kind_url":       {"Link", "URL", "URL"},
+		"ring_drag":      {"Move quick paste", "拖动快速粘贴", "拖曳快速貼上"},
+		"ring_error":     {"Read failed", "读取失败", "讀取失敗"},
+		"ring_expand":    {"Expand quick paste", "展开快速粘贴", "展開快速貼上"},
+		"ring_tuck":      {"Collapse quick paste", "收起快速粘贴", "收起快速貼上"},
 		"kind_code":      {"Code", "代码", "程式碼"},
 		"kind_video":     {"Video", "视频", "影片"},
 		"kind_rich_text": {"Rich text", "富文本", "富文字"},

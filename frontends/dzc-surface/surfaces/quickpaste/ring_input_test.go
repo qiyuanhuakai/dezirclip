@@ -24,11 +24,11 @@ func TestFullAndDockedRingPassThrough(t *testing.T) {
 				return false
 			}
 			radial := func(offset int) bool { return hit(tc.x+tc.dx*offset, tc.y+tc.dy*offset) }
-			if hit(2, 2) || hit(tc.w-3, tc.h-3) || radial(173) || radial(125) == single || !radial(215) {
+			if hit(2, 2) || hit(tc.w-3, tc.h-3) || radial(173) || !radial(125) || radial(66) != single || !radial(215) {
 				t.Fatalf("bad transparent regions in %+v, outer=%v, inner=%v gap=%v", frame, radial(215), radial(125), radial(173))
 			}
-			if tc.dock == "" && (hit(223, 220) || !hit(260, 260)) {
-				t.Fatal("grip must be clickable, empty center must pass through")
+			if !radial(0) || !radial(52) {
+				t.Fatal("the entire visible hub must accept dragging")
 			}
 			frame.tucked = true
 			if frame.region() != nil {

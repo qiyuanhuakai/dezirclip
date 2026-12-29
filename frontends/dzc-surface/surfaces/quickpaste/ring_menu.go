@@ -10,7 +10,7 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
-var ringCategories = []string{"text", "image", "file", "url", "code", "video", "rich_text"}
+var ringCategories = quickpaste.Categories
 
 type ringMenu struct {
 	single   bool
@@ -21,6 +21,8 @@ type ringMenu struct {
 	slots    int
 	hidden   func() string
 	paste    func(*quickpaste.View)
+	onKind   func(string) bool
+	label    func(string) string
 }
 
 func newRingMenu(model *quickpaste.Controller, hidden func() string, paste func(*quickpaste.View)) *ringMenu {
@@ -31,14 +33,7 @@ func newRingMenu(model *quickpaste.Controller, hidden func() string, paste func(
 }
 
 func ringCategory(kind string) string {
-	switch kind {
-	case "files":
-		return "file"
-	case "link":
-		return "url"
-	default:
-		return kind
-	}
+	return quickpaste.Category(kind)
 }
 
 func (m *ringMenu) indices(rows *quickpaste.View, kind string) []int {
@@ -104,12 +99,15 @@ func (m *ringMenu) clear() {
 }
 
 func (m *ringMenu) choose(kind string) {
-	if m.kind.Peek() == kind || !m.model.Visible {
+	if m.kind.Peek() == kind && m.model.Error == "" || !m.model.Visible || m.model.PendingAction != "" {
+		return
+	}
+	m.kind.Set(kind)
+	if m.onKind != nil && m.onKind(kind) {
 		return
 	}
 	rows := m.view.Peek()
 	m.view.Set(m.selectCurrent(rows, kind))
-	m.kind.Set(kind)
 }
 
 func (m *ringMenu) move(delta int) {
@@ -146,6 +144,7 @@ func (m *ringMenu) activate() {
 }
 
 func (m *ringMenu) draw(dock patterns.RadialDock, slots int, fill style.Color, label, compact func(string) string) {
+	m.label = label
 	draw := patterns.RadialMenu
 	if ui.Current().Preferences().ReduceMotion {
 		draw = patterns.RadialMenuWithReducedMotion
@@ -179,8 +178,14 @@ func (m *ringMenu) entries() []patterns.RadialItem {
 	items := make([]patterns.RadialItem, 0, len(indices))
 	for _, index := range indices {
 		row, _ := rows.Row(m.model, index)
+		title, detail := row.Text, row.SourceApp
+		if row.Kind != "" && title == "["+row.Kind+"]" && m.label != nil {
+			title = m.label(ringCategory(row.Kind))
+		} else if row.Kind != "" && m.label != nil {
+			detail = m.label(ringCategory(row.Kind))
+		}
 		items = append(items, patterns.RadialItem{
-			Key: strconv.FormatInt(row.ID, 10), Label: row.Text, Detail: row.SourceApp,
+			Key: strconv.FormatInt(row.ID, 10), Label: title, Detail: detail,
 			Active: func() bool { return m.selected.Get() == index },
 			Select: func() { m.selectEntry(rows, index, true) },
 			Hover:  func() { m.selectEntry(rows, index, false) },

@@ -8,11 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
@@ -324,6 +326,91 @@ func TestTypingRevokesOldResultsAndKeepsTheSearchField(t *testing.T) {
 	}
 }
 
+func TestPickerTypeFiltersToggleWithoutLosingSearch(t *testing.T) {
+	p := &Panel{mode: "light", locale: "en", opacity: 1}
+	p.model.Show("session", "list", protocol.RuntimeState{})
+	frame := ui.NewTester(p.windowContent(), 440, 440)
+	defer frame.Close()
+	frame.Type("notes")
+	for _, want := range []string{"image", "file", ""} {
+		label := "File"
+		if want == "image" {
+			label = "Image"
+		}
+		if err := frame.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		frame.Frame()
+		if p.model.Kind != want || p.model.RawQuery != "notes" {
+			t.Fatalf("filter=%q want=%q, query=%q", p.model.Kind, want, p.model.RawQuery)
+		}
+	}
+	frame.Type(" today")
+	if p.model.RawQuery != "notes today" {
+		t.Fatal("filter took keyboard focus")
+	}
+}
+
+func TestRingThumbnailRequiresSameOrdinaryImage(t *testing.T) {
+	row := quickpaste.ViewRow{ID: 7, Kind: "image", Timestamp: 123}
+	entry := protocol.DesktopEntry{Id: 7, ContentType: "image", Timestamp: 123, Tags: []string{}}
+	if !usableThumbnail(row, entry) {
+		t.Fatal("ordinary thumbnail rejected")
+	}
+	for _, tags := range [][]string{nil, {"password"}, {"sensitive"}, {"密码"}} {
+		entry.Tags = tags
+		if usableThumbnail(row, entry) {
+			t.Fatal("unverified or protected thumbnail accepted")
+		}
+	}
+	entry.Tags = []string{}
+	entry.Timestamp++
+	if usableThumbnail(row, entry) {
+		t.Fatal("stale thumbnail accepted")
+	}
+}
+
+func TestSingleRingPreviewFollowsSelectionAndRevocation(t *testing.T) {
+	p := &Panel{mode: "light", locale: "en", opacity: 1, ringLayout: true, singleRing: true, ringSlots: 8}
+	p.model.Show("session", "ring", protocol.RuntimeState{})
+	p.model.Loading = false
+	p.model.Entries = []protocol.EntrySummary{
+		{Id: 1, Kind: "image", SourceApp: "App one", PrivacyVisibility: "ordinary", Timestamp: 100},
+		{Id: 2, Kind: "image", SourceApp: "App two", PrivacyVisibility: "ordinary", Timestamp: 120000},
+		{Id: 3, Kind: "image", SourceApp: "Private source", PrivacyVisibility: "protected", Timestamp: 300},
+	}
+	frame := ui.NewTester(p.windowContent(), 440, 440)
+	defer frame.Close()
+	frame.Frame()
+	for i, ts := range []int64{100, 120000} {
+		if i != 0 {
+			rank, found := frame.Find("2")
+			if !found {
+				t.Fatal("second entry has no rank")
+			}
+			frame.MoveTo(ui.Point{X: rank.X + rank.W/2, Y: rank.Y + rank.H/2})
+			frame.Frame()
+		}
+		if _, ok := frame.Find(time.UnixMilli(ts).Format("01/02 15:04")); !ok {
+			t.Fatal("missing preview timestamp")
+		}
+		if _, ok := frame.Find("Private source"); ok {
+			t.Fatal("revealed protected metadata")
+		}
+	}
+	p.ring.move(1)
+	frame.Frame()
+	if _, ok := frame.Find(time.UnixMilli(300).Format("01/02 15:04")); ok {
+		t.Fatal("protected timestamp is visible")
+	}
+	p.model.Clear()
+	p.syncRows()
+	frame.Frame()
+	if _, ok := frame.Find("App one"); ok {
+		t.Fatal("revoked ring content is visible")
+	}
+}
+
 func TestDoubleRingSelectsOnlyEntriesInTheChosenCategory(t *testing.T) {
 	for _, dock := range []string{"", "left", "right", "top"} {
 		t.Run("dock="+dock, func(t *testing.T) {
@@ -382,9 +469,12 @@ func TestDoubleRingSelectsOnlyEntriesInTheChosenCategory(t *testing.T) {
 			if !linkVisible || textVisible || len(p.out) != 0 {
 				t.Fatal("wrong filtered entries or category activated paste")
 			}
-			if err := frame.Click("Example URL"); err != nil {
-				t.Fatal(err)
+			// The rank itself is decorative. The sector underneath owns the click.
+			rank, found := frame.Find("1")
+			if !found {
+				t.Fatal("missing rank for the first link")
 			}
+			frame.ClickAt(ui.Point{X: rank.X + rank.W/2, Y: rank.Y + rank.H/2})
 			if len(p.out) != 1 {
 				t.Fatal("clicking the outer ring must submit one action")
 			}

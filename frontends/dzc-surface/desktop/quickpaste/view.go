@@ -7,6 +7,7 @@ type ViewRow struct {
 	Text      string
 	SourceApp string
 	Kind      string
+	Timestamp int64
 }
 
 // View keeps one frame's immutable row values until the frame is revoked. A
@@ -28,9 +29,10 @@ func (m *Controller) CaptureView(hidden string) *View {
 		rows:  make([]ViewRow, len(m.Entries)),
 	}
 	for i, entry := range m.Entries {
-		row := ViewRow{ID: entry.Id, Text: DisplayText(entry, hidden), SourceApp: entry.SourceApp}
+		row := ViewRow{ID: entry.Id, Text: DisplayText(entry, hidden)}
 		if entry.PrivacyVisibility == "ordinary" {
 			row.Kind = entry.Kind
+			row.SourceApp, row.Timestamp = entry.SourceApp, entry.Timestamp
 		}
 		v.rows[i] = row
 	}

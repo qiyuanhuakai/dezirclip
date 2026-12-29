@@ -27,6 +27,7 @@ type Controller struct {
 	State                       protocol.RuntimeState
 	Visible, Loading, Composing bool
 	RawQuery, AppliedQuery      string
+	Kind                        string
 	Sequence                    uint64
 	Entries                     []protocol.EntrySummary
 	Selected                    int
@@ -58,6 +59,7 @@ func (m *Controller) Clear() {
 	m.debounceUntil = time.Time{}
 	m.Sequence++
 	m.Display, m.RawQuery, m.AppliedQuery, m.PendingAction, m.Error = "", "", "", "", ""
+	m.Kind = ""
 	m.State = protocol.RuntimeState{}
 	m.clearResults()
 	m.Visible, m.Loading, m.Composing, m.HasMore = false, false, false, false
@@ -67,6 +69,21 @@ func (m *Controller) Clear() {
 func (m *Controller) clearResults() {
 	m.Entries, m.HasMore, m.NextOffset = nil, false, 0
 	m.Selected, m.AppliedQuery = 0, ""
+}
+
+// Filter invalidates the old selection and outstanding pages just like an
+// edit, without changing the text or committing an IME composition.
+func (m *Controller) Filter(kind string) bool {
+	if !m.Visible || m.PendingAction != "" || m.Kind == kind {
+		return false
+	}
+	m.cancelRead()
+	m.RevokeView()
+	m.Sequence++
+	m.Kind, m.Error, m.Loading = kind, "", true
+	m.clearResults()
+	m.debounceUntil = time.Time{}
+	return true
 }
 
 func (m *Controller) Edit(query string, composing bool) bool {
