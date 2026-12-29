@@ -82,9 +82,13 @@ func decodeBounded(name string, raw []byte, result any, maximum int) error {
     if err := validateBounded(name, raw, maximum); err != nil { return err }
     destination := reflect.TypeOf(result)
     if destination == nil || destination.Kind() != reflect.Pointer || reflect.ValueOf(result).IsNil() { return ErrInvalidMessage }
-    exact, err := exactFields(raw, destination.Elem())
-    if err != nil { return ErrInvalidMessage }
-    if err = json.Unmarshal(exact, result); err != nil { return ErrInvalidMessage }
+    exact := raw
+    if len(raw) < 1024 || !directObject(raw, destination.Elem()) {
+        var err error
+        exact, err = exactFields(raw, destination.Elem())
+        if err != nil { return ErrInvalidMessage }
+    }
+    if err := json.Unmarshal(exact, result); err != nil { return ErrInvalidMessage }
     return nil
 }
 
