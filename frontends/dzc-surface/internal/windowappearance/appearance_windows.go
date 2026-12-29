@@ -36,7 +36,7 @@ func legacyAcrylic(hwnd windows.HWND, enabled, dark bool) error {
 // Available reports whether this shell has a native compositor implementation.
 func Available(theme string) bool {
 	build := windows.RtlGetVersion().BuildNumber
-	if theme == Blur {
+	if theme == Blur || theme == LiquidGlass {
 		return build >= 22000
 	}
 	switch model.BuiltinWindowsBackdrop(theme) {
@@ -49,12 +49,12 @@ func Available(theme string) bool {
 }
 
 func Active(w *mygo.Window, theme string) bool {
-	if w == nil || theme != Blur {
+	if w == nil || (theme != Blur && theme != LiquidGlass) {
 		return Available(theme)
 	}
 	// UI thread only. A machine may support composition, yet reject it
 	// for a particular window or desktop session.
-	return backdrops[w] != nil
+	return backdrops[w] != nil && backdrops[w].frame.Kind == theme
 }
 
 func Apply(w *mygo.Window, frame Frame, mode string, border bool) error {
@@ -80,6 +80,7 @@ func SetCustomFrame(w *mygo.Window, custom bool) error {
 // Update keeps the current glass frame when both themes use the same material.
 func Update(w *mygo.Window, previous, frame Frame, mode string, border bool) error {
 	return apply(w, frame, mode, border, previous.WindowsBackdrop() != frame.WindowsBackdrop() ||
+		(frame.HostBrush() && previous.Kind != frame.Kind) ||
 		(previous.Kind == "contour") != (frame.Kind == "contour") ||
 		previous.Radius != frame.Radius || previous.Sigma != frame.Sigma)
 }
@@ -137,7 +138,11 @@ func apply(w *mygo.Window, frame Frame, mode string, border, materialChanged boo
 
 // ApplyBorder changes the outline and shadow without reapplying the Windows backdrop.
 func ApplyBorder(w *mygo.Window, theme string, visible bool) error {
-	return applyBorder(w, windows.RtlGetVersion().BuildNumber, Frame{Kind: theme}.WindowsBackdrop(), visible)
+	backdrop := Frame{Kind: theme}.WindowsBackdrop()
+	if theme == LiquidGlass && Active(w, theme) {
+		backdrop = Blur
+	}
+	return applyBorder(w, windows.RtlGetVersion().BuildNumber, backdrop, visible)
 }
 
 func applyBorder(w *mygo.Window, build uint32, backdrop string, visible bool) error {

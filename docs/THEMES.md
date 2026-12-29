@@ -1,6 +1,12 @@
 # DezirClip 0.4 主题指南
 
-[English quick start](#english) · [八套内置主题](../design/themes.json) · [Iris 工程](../design/iris) · [Deziro UI 0.10 包格式](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.10.2/docs/native-packages.md) · [交给 Agent 制作](../skills/dezirclip-theme/SKILL.md)
+[English quick start](#english) · [八套内置主题](../design/themes.json) · [Iris 工程](../design/iris) · [Deziro UI 0.10 包格式](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.10.3/docs/native-packages.md) · [交给 Agent 制作](../skills/dezirclip-theme/SKILL.md)
+
+## 液态玻璃
+
+0.4.1 起，液态玻璃的卡片、设置分组、顶部栏和浮层使用 MyGo Glass。选用自定义图片时，窗口内可以直接对图片做折射和明暗处理。将界面不透明度调到零可以看到未经窗口玻璃处理的原图，卡片仍有自己的材质。关闭自定义背景后，窗口背后的桌面由系统合成器提供。
+
+macOS 26 在系统支持时使用 AppKit 玻璃。Windows 11 使用圆角合成背景和方向性边缘光，不能逐像素折射其他窗口。Linux 或不提供该能力的环境保留透明底色和应用内玻璃。应用不会为了主题截取桌面。高对比度或减少透明度会让窗口改用实色回退。
 
 ## 选择、导入和撤销
 

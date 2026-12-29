@@ -201,7 +201,7 @@ func (a previewAppearance) windowPanel(c *ui.Context, control *previewOpacityCon
 		// renderPanel sets the context theme. Subscribing its parent to
 		// that signal would remount the toolbar on every recipe change.
 		radius := ui.Untrack(c.Theme).Radius
-		if a.Frame.Kind == windowappearance.Blur {
+		if a.Frame.CanvasCorners() {
 			radius = a.Frame.Radius
 		} else if a.panelFrame().Square {
 			radius = 0

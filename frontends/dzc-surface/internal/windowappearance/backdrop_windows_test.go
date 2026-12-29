@@ -1,6 +1,7 @@
 package windowappearance
 
 import (
+	"os"
 	"runtime"
 	"testing"
 	"unsafe"
@@ -40,5 +41,46 @@ func TestBackdropRestoresChildClipping(t *testing.T) {
 		if after, _, _ := windowStyle.Call(hwnd, gwlStyle); after != before {
 			t.Fatalf("before %#x, after detach %#x", before, after)
 		}
+	}
+}
+func TestGlassHostBrushDoesNotCoverContours(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		f := Builtin(LiquidGlass, mode)
+		if f.Radius <= 0 || f.HostBrush() != Available(LiquidGlass) || f.Contour().HostBrush() || (Frame{}).HostBrush() {
+			t.Fatalf("unexpected glass geometry or host brush: %+v", f)
+		}
+	}
+}
+
+func TestHiddenLiquidGlassCompositor(t *testing.T) {
+	if os.Getenv("DZC_VERIFY_WINDOWS_GLASS") != "1" {
+		t.Skip("requires interactive Windows 11 with DWM")
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CoUninitialize()
+	class, err := windows.UTF16PtrFromString("STATIC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hwnd, _, err := user.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), 0,
+		0x80000000|clipChildren, 0, 0, 420, 610, 0, 0, 0, 0)
+	if hwnd == 0 {
+		t.Fatal(err)
+	}
+	defer user.NewProc("DestroyWindow").Call(hwnd)
+	b := hostBackdrop{hwnd: windows.HWND(hwnd), frame: Builtin(LiquidGlass, "dark")}
+	defer b.close()
+	if err := b.open(); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _, err := setPos.Call(hwnd, 0, 0, 0, 550, 410, 0x0016); ok == 0 {
+		t.Fatal(err)
+	}
+	if err := b.resize(); err != nil {
+		t.Fatal(err)
 	}
 }

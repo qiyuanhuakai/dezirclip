@@ -338,6 +338,8 @@ export const zh = {
         material_history: "窗口材质",
         material_opaque: "实色",
         material_blur: "磨砂",
+        material_mygo_glass: "MyGo 玻璃折射",
+        material_host_glass: "桌面合成玻璃",
         material_image_blur: "背景图片模糊",
         material_tint: "着色",
         material_vibrancy: "macOS 系统毛玻璃",

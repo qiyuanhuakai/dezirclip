@@ -236,7 +236,7 @@ func (p *Panel) drawScene(scene panelScene) {
 		default:
 			surface := panel(12, 8)
 			radius := t.Radius
-			if frame.Kind == windowappearance.Blur && !solid {
+			if frame.CanvasCorners() && !solid {
 				radius = frame.Radius
 			} else if p.squarePicker {
 				radius = 0

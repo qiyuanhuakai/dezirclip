@@ -334,6 +334,8 @@ export const tw = {
         material_history: "視窗材質",
         material_opaque: "實色",
         material_blur: "霧面",
+        material_mygo_glass: "MyGo 玻璃折射",
+        material_host_glass: "桌面合成玻璃",
         material_image_blur: "背景圖片模糊",
         material_tint: "著色",
         material_vibrancy: "macOS 系統毛玻璃",

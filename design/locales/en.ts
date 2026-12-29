@@ -334,6 +334,8 @@ export const en = {
         material_history: "Window material",
         material_opaque: "Solid",
         material_blur: "Frosted",
+        material_mygo_glass: "MyGo glass refraction",
+        material_host_glass: "Composited desktop glass",
         material_image_blur: "Blurred image",
         material_tint: "Tint",
         material_vibrancy: "macOS vibrancy",

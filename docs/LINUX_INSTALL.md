@@ -21,7 +21,7 @@
 以下示例只执行与下载文件相符的一行或一组。按实际文件名替换变量。图形应用使用日常账户启动。
 
 ```sh
-image=./DezirClip-MyGo_0.4.0_amd64.AppImage
+image=./DezirClip-MyGo_0.4.1_amd64.AppImage
 chmod +x "$image"
 "$image"
 ```

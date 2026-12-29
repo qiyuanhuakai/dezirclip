@@ -194,7 +194,7 @@ func (n *nativeMain) previewAppearance() previewAppearance {
 	if active := n.importedTheme; active != nil && active.skin != nil {
 		if w, err := active.skin.Window(n.mode, active.skin.UsesWindowTint(n.mode) || windowappearance.Available(frame.Kind)); err == nil {
 			appearance.Tokens.Background = windowFillHex(w)
-			if frame.Kind == windowappearance.Blur {
+			if frame.CanvasCorners() {
 				appearance.Tokens.Radius = int(w.Radius)
 			}
 		}

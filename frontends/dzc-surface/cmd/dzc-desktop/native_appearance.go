@@ -147,7 +147,7 @@ func compiledSurfaceAppearance(settings map[string]string, mode, base string, im
 	}
 	if window != nil {
 		a.Tokens.Background = windowFillHex(*window)
-		if frame.Kind == windowappearance.Blur {
+		if frame.CanvasCorners() {
 			a.Tokens.Radius = int(window.Radius)
 		}
 		if !active.skin.UsesWindowTint(mode) && !windowappearance.Available(frame.Kind) {

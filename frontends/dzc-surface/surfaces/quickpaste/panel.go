@@ -701,7 +701,7 @@ func (p *Panel) windowFrame() windowappearance.Frame {
 
 func (p *Panel) applyMaterial() {
 	frame := p.windowFrame()
-	custom := p.ringLayout || frame.Kind == windowappearance.Blur || p.outline != nil && p.outline.Kind == "path"
+	custom := p.ringLayout || frame.HostBrush() || p.outline != nil && p.outline.Kind == "path"
 	p.window.SetHasShadow(!custom)
 	if err := windowappearance.Apply(p.window, frame, p.mode, false); err != nil {
 		log.Printf("quick paste material: %v", err)

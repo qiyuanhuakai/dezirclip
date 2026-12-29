@@ -227,6 +227,9 @@ func TestWindowMaterialPerSurfaceAndMode(t *testing.T) {
 			if main.Requested != skin.skin.Material() || panel.Effective == "image-blur" || ring.Effective != "opaque" || accessible.Effective != "opaque" || main.Fallback[3] != 255 || ring.Fallback[3] != 255 {
 				t.Fatalf("%s/%s: %+v %+v %+v %+v", id, mode, main, panel, ring, accessible)
 			}
+			if id == "liquid-glass" && (main.Effective != "mygo-glass" || panel.Effective == "mygo-glass" || frame.Radius <= 0) {
+				t.Fatalf("liquid glass material leaked or missing: %+v %+v", main, panel)
+			}
 			if id == "cove" && main.Effective != "image-blur" {
 				t.Fatal("Cove lost its own diffusion", main)
 			}

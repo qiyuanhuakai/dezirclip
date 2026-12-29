@@ -135,7 +135,7 @@ func bindBackdrop(w *mygo.Window, frame Frame) {
 			delete(backdrops, w)
 			previous.close()
 		}
-		if frame.Kind != Blur || frame.Sigma <= 0 || windows.RtlGetVersion().BuildNumber < 22000 || w.IsDestroyed() {
+		if !frame.HostBrush() || (frame.Kind == Blur && frame.Sigma <= 0) || windows.RtlGetVersion().BuildNumber < 22000 || w.IsDestroyed() {
 			return
 		}
 		// A compositor does not need to retain the component recipe.

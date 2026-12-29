@@ -104,6 +104,10 @@ func (n *nativeMain) themeSettings(c *ui.Context, width func() float32) {
 					return n.text("material_opaque")
 				case "blur":
 					return n.text("material_blur")
+				case "mygo-glass":
+					return n.text("material_mygo_glass")
+				case "host-glass":
+					return n.text("material_host_glass")
 				case "image-blur":
 					return n.text("material_image_blur")
 				case "tint":

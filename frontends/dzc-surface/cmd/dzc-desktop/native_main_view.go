@@ -200,11 +200,19 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 				}
 				return style.BorderWidth(0)
 			}))
-		if active := n.importedTheme; active != nil && active.skin != nil && !active.skin.UsesWindowTint(n.mode) && n.windowFrame().Kind != "contour" {
-			if backdrop, err := active.skin.Backdrop(n.mode, n.window != nil && windowappearance.Active(n.window, n.windowFrame().Kind)); err == nil {
+		frame := n.windowFrame()
+		liquid := frame.Kind == windowappearance.LiquidGlass
+		if liquid && !windowappearance.SystemGlass(frame.Kind) {
+			main.Style(windowappearance.GlassRim(c, n.mode))
+		}
+		if active := n.importedTheme; active != nil && active.skin != nil && frame.Kind != "contour" && (liquid || !active.skin.UsesWindowTint(n.mode)) {
+			useHostTint := liquid && active.skin.UsesWindowTint(n.mode) || n.window != nil && windowappearance.SystemGlass(frame.Kind)
+			if backdrop, err := active.skin.Backdrop(n.mode, n.window != nil && windowappearance.Active(n.window, frame.Kind)); err == nil {
 				main.MaterialFunc(func() ui.Material {
 					state := presentation.surface.Get()
-					if n.window != nil && windowappearance.SystemGlass(active.frame(n.mode).Kind) && state.bitmap == nil && !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
+					// The MyGo lens needs pixels painted by this window. Keep
+					// the platform underlay and live tint when no image is present.
+					if prefs := c.Preferences(); state.bitmap == nil && useHostTint && !prefs.ReduceTransparency && !prefs.HighContrast {
 						return nil
 					}
 					current := backdrop

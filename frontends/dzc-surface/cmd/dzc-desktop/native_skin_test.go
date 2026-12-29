@@ -271,6 +271,31 @@ func TestNativeSkinPackages(t *testing.T) {
 	}
 }
 
+func TestLiquidGlassArtworkTracksOpacityAndAccessibility(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		n := sampleSkinWindow(t, "liquid-glass", mode, "wallpaper", "")
+		view := ui.NewTester(n.windowContent(), 420, 610)
+		view.Advance(350 * time.Millisecond)
+		sample := func(percent int) color.RGBA {
+			next := maps.Clone(n.preferences)
+			next["app.surface_opacity"] = strconv.Itoa(percent)
+			n.applyViewSettings(next)
+			n.syncNativeView()
+			view.Advance(350 * time.Millisecond)
+			return view.Image().RGBAAt(5, 202)
+		}
+		full, clear, restored := sample(85), sample(0), sample(85)
+		if full == clear || full != restored || n.materialInfo.Peek().Effective != "mygo-glass" {
+			t.Fatalf("%s: material=%+v, full=%v, clear=%v, restored=%v", mode, n.materialInfo.Peek(), full, clear, restored)
+		}
+		view.SetPreferences(ui.Preferences{HighContrast: true})
+		view.Advance(350 * time.Millisecond)
+		if n.materialInfo.Peek().Effective != "opaque" || view.Image().RGBAAt(5, 202).A != 255 {
+			t.Fatalf("%s: expected opaque contrast fallback", mode)
+		}
+	}
+}
+
 func TestNativeSkinBackdrop(t *testing.T) {
 	for _, id := range recipes.SkinIDs() {
 		for _, mode := range []string{"light", "dark"} {

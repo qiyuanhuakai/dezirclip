@@ -28,11 +28,11 @@ func (f Frame) Report(w *mygo.Window, mode string, prefs ui.Preferences, image b
 		env.Mica = system && f.Kind == "mica" && runtime.GOOS == "windows"
 		env.Acrylic = system && f.Kind == "acrylic" && runtime.GOOS == "windows"
 		env.LiquidGlass = system && SystemGlass(f.Kind)
-		if image && !tint {
+		if image && (!tint || f.Kind == LiquidGlass) {
 			window, _ := f.skin.Window(mode, true)
 			k, _ := f.skin.Kit(mode)
 			strength, _ := k.DesktopBlur()
-			env.ImageBlur = window.BackdropBlur > 0 && strength > 0
+			env.ImageBlur = window.BackdropBlur > 0 && strength > 0 || f.Kind == LiquidGlass && window.Gradient == nil
 			env.Tint = true
 		}
 	}
@@ -49,6 +49,9 @@ func (f Frame) Report(w *mygo.Window, mode string, prefs ui.Preferences, image b
 	}
 	if result.Requested == "opaque" || prefs.ReduceTransparency || prefs.HighContrast {
 		return result
+	}
+	if f.Kind == LiquidGlass && !image && system && runtime.GOOS == "windows" {
+		result.Effective, result.Status, result.Reason = "host-glass", "approximate", "compositor"
 	}
 	if f.Kind == "contour" {
 		result.Reason = "window-shape"
