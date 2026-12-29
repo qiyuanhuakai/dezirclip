@@ -6,7 +6,6 @@
   "packageManager": "pnpm@11.0.9",
   "scripts": {
     "release:set-version": "node scripts/set-release-version.mjs",
-    "surface:tokens": "node scripts/generate-surface-tokens.mjs",
     "surface:build": "node scripts/build-surface.mjs",
     "desktop:mygo:build": "node scripts/build-surface.mjs --desktop",
     "build": "node scripts/build-native.mjs",

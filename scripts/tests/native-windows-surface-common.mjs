@@ -19,9 +19,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const normalized = value => path.resolve(value.replace(/^\\\\\?\\/, '')).toLowerCase();
 const nativeSource = fileURLToPath(new URL('./native-windows-surface-target.py', import.meta.url));
 const maximumLog = 16 * 1024 * 1024;
-const fixedSurfaceInputs = new Set(['package.json', 'Cargo.toml', 'Cargo.lock', 'src-tauri/tauri.conf.json',
+const fixedSurfaceInputs = new Set(['package.json', 'Cargo.toml', 'Cargo.lock', 'packaging/desktop.json',
   'scripts/set-release-version.mjs', 'scripts/release-semver.mjs', 'scripts/build-surface.mjs',
-  'scripts/mygo-surface-patch.mjs', 'scripts/generate-surface-tokens.mjs']);
+  'scripts/mygo-surface-patch.mjs']);
 
 export function validateCiContext(env, platform, source) {
   assert.equal(platform, 'win32', 'Surface native QA only runs on Windows');

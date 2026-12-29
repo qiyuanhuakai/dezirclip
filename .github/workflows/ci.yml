@@ -316,10 +316,6 @@ jobs:
           go build -mod=readonly -o "$RUNNER_TEMP/dzc-dev" ./cmd/dzc-dev
           "$RUNNER_TEMP/dzc-dev" version check
 
-      - name: Check shared Surface design tokens
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: pnpm run surface:tokens --check
-
       - name: Check generated desktop assets
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: '"$RUNNER_TEMP/dzc-dev" generate --check'

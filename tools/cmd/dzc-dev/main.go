@@ -15,7 +15,9 @@ import (
 const usage = `dzc-dev [--root DIR] COMMAND
   version check [vX.Y.Z]    verify the workspace, mirrors and optional tag notes
   version set vX.Y.Z        stage and apply a forward release bump
-  generate [i18n|emoji] [--check]   verify all or generate one resource group
+  generate [i18n|emoji|themes] [--check]   verify all or generate one resource group
+  generate themes --refresh [--check]   use the cached pinned modules
+  generate themes --native-source DIR --presets-source DIR [--check]
 `
 
 func repository(dir string, explicit bool) (string, error) {
@@ -57,8 +59,23 @@ func run(args []string) error {
 	case "generate":
 		var opts generate.Options
 		name := ""
-		for _, arg := range args[1:] {
+		for i := 1; i < len(args); i++ {
+			arg := args[i]
 			switch {
+			case arg == "--refresh" && !opts.Refresh:
+				opts.Refresh = true
+			case (arg == "--native-source" || arg == "--presets-source") && i+1 < len(args):
+				i++
+				if args[i] == "" || args[i][0] == '-' {
+					return errors.New(usage)
+				}
+				if arg == "--native-source" && opts.Native == "" {
+					opts.Native = args[i]
+				} else if arg == "--presets-source" && opts.Presets == "" {
+					opts.Presets = args[i]
+				} else {
+					return errors.New(usage)
+				}
 			case arg == "--check" && !opts.Check:
 				opts.Check = true
 			case name == "" && arg != "" && arg[0] != '-':
@@ -67,7 +84,7 @@ func run(args []string) error {
 				return errors.New(usage)
 			}
 		}
-		if name == "" && !opts.Check {
+		if name == "" && !opts.Check || name != "themes" && (opts.Refresh || opts.Native != "" || opts.Presets != "") {
 			return errors.New(usage)
 		}
 		count, err := generate.Run(root, name, opts)

@@ -57,12 +57,10 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
   const goVersion = run(go, ['version']).trim();
   if (!/^go version go1\.27\.3 (windows|linux|darwin)\/(amd64|arm64)$/.test(goVersion)) throw new Error('Surface requires the pinned Go 1.27.3 toolchain');
   run(process.execPath, ['scripts/set-release-version.mjs', '--check'], { stdio: 'inherit' });
-  run(process.execPath, ['scripts/generate-surface-tokens.mjs', '--check']);
-  if (component === 'mygo-desktop') {
-    run(go, ['-C', 'tools', 'run', '-mod=readonly', './cmd/dzc-dev', 'generate', '--check'], {
-      stdio: 'inherit', env: { ...env, GOOS: '', GOARCH: '', CGO_ENABLED: '0', GOFLAGS: '', GOWORK: 'off', GOTOOLCHAIN: 'local' },
-    });
-  }
+  run(go, ['-C', 'tools', 'run', '-mod=readonly', './cmd/dzc-dev', 'generate',
+    ...(component === 'mygo-desktop' ? [] : ['themes']), '--check'], {
+    stdio: 'inherit', env: { ...env, GOOS: '', GOARCH: '', CGO_ENABLED: '0', GOFLAGS: '', GOWORK: 'off', GOTOOLCHAIN: 'local' },
+  });
   const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
   const revision = run('git', ['rev-parse', 'HEAD']).trim();
   if (!/^[a-f0-9]{40}$/.test(revision) || (env.DZC_BUILD_REVISION && env.DZC_BUILD_REVISION.toLowerCase() !== revision)) throw new Error('Surface build revision must match the checkout');
@@ -80,8 +78,8 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
     const paths = run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
       'frontends/dzc-surface', 'clients/go', 'design', 'package.json', 'Cargo.toml', 'Cargo.lock', 'packaging/desktop.json',
       ...(component === 'mygo-desktop' ? ['design/locales', 'packaging/icons/icon.ico', 'scripts/build-windows-icon.py',
-        'tools', 'protocol/settings.catalog.json', 'assets/catalogs'] : []),
-      'scripts/set-release-version.mjs', 'scripts/release-semver.mjs', 'scripts/build-surface.mjs', 'scripts/mygo-surface-patch.mjs', 'scripts/generate-surface-tokens.mjs'])
+        'protocol/settings.catalog.json', 'assets/catalogs'] : []),
+      'scripts/set-release-version.mjs', 'scripts/release-semver.mjs', 'scripts/build-surface.mjs', 'scripts/mygo-surface-patch.mjs', 'tools'])
       .split('\0').filter(Boolean).sort();
     return paths.map(path => ({ path, sha256: sha256(readFileSync(join(root, path))) }));
   };

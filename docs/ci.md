@@ -29,6 +29,8 @@ cd frontends/dzc-surface
 GOWORK=off go get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.10.5 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.10.5 github.com/egoist/mygo@v1.0.0-beta.17
 GOWORK=off go mod tidy
 GOWORK=off go mod verify
+go -C ../../tools run -mod=readonly ./cmd/dzc-dev generate themes --refresh
+go -C ../../tools run -mod=readonly ./cmd/dzc-dev generate --check
 GOWORK=off go test ./...
 ```
 

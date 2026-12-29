@@ -26,7 +26,7 @@ SOURCE_PATHS = (
     'scripts/tests/native-windows-surface-common.mjs', 'scripts/tests/native-stream.mjs',
     'scripts/tests/native-windows-crash-events.mjs', 'scripts/build-surface.mjs',
     'scripts/release-windows-desktop.mjs', 'scripts/release-semver.mjs', 'scripts/mygo-surface-patch.mjs',
-    'scripts/generate-surface-tokens.mjs', '.github/workflows/ci.yml',
+    'tools/internal/generate/themes.go', '.github/workflows/ci.yml',
 )
 require = COLLECTOR.require
 

@@ -48,7 +48,9 @@ func encode(v any, pretty bool) ([]byte, error) {
 }
 
 type Options struct {
-	Check bool
+	Check           bool
+	Refresh         bool
+	Native, Presets string
 }
 
 func Run(root, name string, opts Options) (int, error) {
@@ -56,7 +58,7 @@ func Run(root, name string, opts Options) (int, error) {
 	for _, task := range []struct {
 		key  string
 		plan func(string) ([]output.File, error)
-	}{{"i18n", messages}, {"emoji", emoji}} {
+	}{{"i18n", messages}, {"emoji", emoji}, {"themes", func(root string) ([]output.File, error) { return themePlan(root, opts) }}} {
 		if name != "" && task.key != name {
 			continue
 		}

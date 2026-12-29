@@ -42,7 +42,7 @@ export async function runSurfaceAcceptance(args, env = process.env) {
     validateBuildProof(proof, proof.build_info, expected, regular(helper).sha256);
     sourceInputs = proof.inputs.map(item => {
       assert.equal(typeof item.path, 'string');
-      assert(/^(?:frontends\/dzc-surface\/|clients\/go\/|design\/)/.test(item.path)
+      assert(/^(?:frontends\/dzc-surface\/|clients\/go\/|design\/|tools\/)/.test(item.path)
         || fixedSurfaceInputs.has(item.path), 'Unexpected Surface build input scope');
       const file = owned(path.resolve(repository, item.path), repository, true); assert.equal(regular(file).sha256, item.sha256); return { path: file, ...regular(file) };
     });

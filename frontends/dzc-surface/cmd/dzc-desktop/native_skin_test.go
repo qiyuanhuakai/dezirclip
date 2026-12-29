@@ -121,7 +121,7 @@ func TestNativeThemeSnapshotsMatchPresets(t *testing.T) {
 		}
 		want["license"] = "GPL-3.0-only"
 		if !reflect.DeepEqual(got["recipe"], want) || !reflect.DeepEqual(got["native"], decode(skin)) {
-			t.Fatalf("synchronize %s from the pinned Native modules with scripts/generate-surface-tokens.mjs --refresh", id)
+			t.Fatalf("synchronize %s from the pinned Native modules with dzc-dev generate themes --refresh", id)
 		}
 	}
 }
