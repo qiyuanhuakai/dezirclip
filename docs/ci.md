@@ -8,7 +8,7 @@
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm run release:set-version --check
+(cd tools && go test -mod=readonly ./... && go run -mod=readonly ./cmd/dzc-dev version check)
 pnpm run i18n:check
 cargo test --locked -p dzc-core -p dzc-protocol
 (cd clients/go && go test ./...)
@@ -60,7 +60,7 @@ gh workflow run release.yml --ref "$REF" -f mode=verify-rehearsed-runtime \
 
 ## 发布标签
 
-1. 用 `pnpm run release:set-version v0.4.4` 同步 `package.json`、`packaging/desktop.json`、`Cargo.toml` 与 `Cargo.lock` 中的本地成员，按实际版本替换参数。增加对应的 `docs/releases/<tag>.md`，运行 `pnpm run release:set-version --check v0.4.4`，提交并核对源码身份。
+1. 在 `tools/` 运行 `go build -mod=readonly -o ../dist/dzc-dev ./cmd/dzc-dev`，将输出目录加入 PATH。以根 `Cargo.toml` 的工作区版本为准，用 `dzc-dev version set vX.Y.Z` 一次更新工作区、本地成员锁、桌面配置和过渡期的 `package.json`。只接受比当前版本更高的发行号。增加 `docs/releases/<tag>.md` 后运行 `dzc-dev version check vX.Y.Z`，提交并核对源码身份。省略版本的检查不要求发布说明。工具不会打标签或推送。
 2. 指向目标提交的 `v*` 标签会触发 [Release](../.github/workflows/release.yml)。工作流核对签名配置和版本，创建草稿，执行源码准入、平台构建、安装验收和上传读回。普通标签在通过封存后自动发布，带预发布标记的标签只推进 Native Preview。
 3. 在常规完整发布中核对以下 32 个产品附件，另有 `dezirclip-candidate.json`。源码托管页面自动生成的源码链接不计入总数。
 

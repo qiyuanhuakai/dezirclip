@@ -1,0 +1,81 @@
+// Command dzc-dev is a repository-only development tool.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/version"
+)
+
+const usage = `dzc-dev [--root DIR] COMMAND
+  version check [vX.Y.Z]    verify the workspace, mirrors and optional tag notes
+  version set vX.Y.Z        stage and apply a forward release bump
+`
+
+func repository(dir string, explicit bool) (string, error) {
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(root, "Cargo.toml")); err == nil {
+			if _, err := os.Stat(filepath.Join(root, "packaging", "desktop.json")); err == nil {
+				return root, nil
+			}
+		}
+		if explicit || filepath.Dir(root) == root {
+			return "", fmt.Errorf("DezirClip workspace not found at %s", dir)
+		}
+		root = filepath.Dir(root)
+	}
+}
+
+func run(args []string) error {
+	dir := "."
+	explicit := len(args) > 0 && args[0] == "--root"
+	if explicit {
+		if len(args) < 2 || args[1] == "" {
+			return errors.New("--root needs a directory")
+		}
+		dir, args = args[1], args[2:]
+	}
+	if len(args) == 0 || len(args) == 1 && (args[0] == "--help" || args[0] == "help") {
+		fmt.Print(usage)
+		return nil
+	}
+	root, err := repository(dir, explicit)
+	if err != nil {
+		return err
+	}
+	switch args[0] {
+	case "version":
+		if len(args) < 2 || len(args) > 3 || args[1] != "check" && args[1] != "set" || args[1] == "set" && len(args) != 3 {
+			return errors.New(usage)
+		}
+		tag := ""
+		if len(args) == 3 {
+			tag = args[2]
+			if tag == "" {
+				return errors.New("empty release tag")
+			}
+		}
+		result, err := version.Run(root, tag, args[1] == "set")
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
+	default:
+		return errors.New(usage)
+	}
+}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

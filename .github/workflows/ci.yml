@@ -302,9 +302,23 @@ jobs:
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: pnpm run i18n:check
 
+      - name: Set up Go for repository tools
+        if: needs.ci-desktop-plan.outputs.development == 'true'
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: tools/go.sum
+
       - name: Check synchronized release versions
         if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: pnpm run release:set-version --check
+        working-directory: tools
+        env:
+          GOWORK: 'off'
+          CGO_ENABLED: '0'
+        run: |
+          go test -mod=readonly ./...
+          go build -mod=readonly -o "$RUNNER_TEMP/dzc-dev" ./cmd/dzc-dev
+          "$RUNNER_TEMP/dzc-dev" version check
 
       - name: Check shared Surface design tokens
         if: needs.ci-desktop-plan.outputs.development == 'true'
