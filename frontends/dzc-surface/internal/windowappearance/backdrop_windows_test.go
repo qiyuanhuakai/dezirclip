@@ -3,6 +3,7 @@ package windowappearance
 import (
 	"os"
 	"runtime"
+	"syscall"
 	"testing"
 	"unsafe"
 
@@ -72,10 +73,31 @@ func TestHiddenLiquidGlassCompositor(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer user.NewProc("DestroyWindow").Call(hwnd)
-	b := hostBackdrop{hwnd: windows.HWND(hwnd), frame: Builtin(LiquidGlass, "dark")}
+	b := hostBackdrop{hwnd: windows.HWND(hwnd), frame: Builtin(LiquidGlass, "dark").WithGlassOpacity(0)}
 	defer b.close()
 	if err := b.open(); err != nil {
 		t.Fatal(err)
+	}
+	visual, target := b.visual, b.target
+	for _, percent := range []int{0, 1, 25, 65, 100, 0, 0, 65} {
+		if err := b.show(percent); err != nil {
+			t.Fatal(err)
+		}
+		root, err := b.target.create("GetRoot", 6)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root.release()
+		if (root == nil) != (percent == 0) || b.visual != visual || b.target != target {
+			t.Fatalf("unexpected composition root at %d%%", percent)
+		}
+		if percent > 0 {
+			var value float32
+			hr, _, _ := syscall.SyscallN(visual.vtable[22], uintptr(unsafe.Pointer(visual)), uintptr(unsafe.Pointer(&value)))
+			if err := checkHR("Visual.get_Opacity", hr); err != nil || value != float32(percent)/100 {
+				t.Fatalf("visual at %d%%: value %g, err %v", percent, value, err)
+			}
+		}
 	}
 	if ok, _, err := setPos.Call(hwnd, 0, 0, 0, 550, 410, 0x0016); ok == 0 {
 		t.Fatal(err)

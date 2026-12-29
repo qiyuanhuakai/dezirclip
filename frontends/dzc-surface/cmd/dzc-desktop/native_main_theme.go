@@ -214,9 +214,9 @@ func (n *nativeMain) windowFrame() windowappearance.Frame {
 			}
 			frame.Radius = shape.Radius
 		}
-		return frame
+		return frame.WithGlassOpacity(n.currentSurfaceOpacity()).WithRefraction(n.preferences[protocol.SettingGlassRefraction] == "true" && n.currentSurfaceOpacity() > 0 && n.authorizedBackground() == nil)
 	}
-	return windowappearance.Frame{Kind: n.themeBase()}
+	return windowappearance.Frame{Kind: n.themeBase()}.WithGlassOpacity(n.currentSurfaceOpacity())
 }
 
 func (n *nativeMain) themeUnavailable() bool {

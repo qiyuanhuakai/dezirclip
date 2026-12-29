@@ -59,6 +59,13 @@
   ],
   "viewPreferences": [
     {
+      "key": "app.glass_refraction",
+      "kind": "boolean",
+      "labelKey": "glass_refraction",
+      "requiresRestart": false,
+      "seedDefault": "false"
+    },
+    {
       "key": "app.silent_start",
       "kind": "boolean",
       "labelKey": "silent_start",

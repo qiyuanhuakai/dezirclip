@@ -160,6 +160,20 @@ func TestRichPreviewPaintsOnlyOneBackground(t *testing.T) {
 	}
 }
 
+func TestGlassPreviewClearsAndRestoresInPlace(t *testing.T) {
+	a := previewAppearance{Frame: windowappearance.Builtin(windowappearance.LiquidGlass, "light")}
+	control := &previewOpacityControl{value: 65}
+	view := ui.NewTester(func() { a.windowPanel(ui.Current(), control) }, 360, 160)
+	for _, pct := range []int{65, 0, 100, 0} {
+		control.applyPreference(pct)
+		view.Frame()
+		got := view.Image().RGBAAt(180, 152).A
+		if math.Abs(float64(got)-float64(pct)*2.55) > 1 {
+			t.Fatalf("preview opacity %d%% painted alpha %d", pct, got)
+		}
+	}
+}
+
 func TestPreviewPanelKeepsBackgroundOpacityInsideBorder(t *testing.T) {
 	for _, opacity := range []int{0, 40, 75, 100} {
 		a := previewAppearance{Opacity: opacity}

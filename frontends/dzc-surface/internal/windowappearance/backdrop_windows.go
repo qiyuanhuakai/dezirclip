@@ -4,6 +4,7 @@ import (
 	"log"
 	"unsafe"
 
+	"github.com/ebitengine/purego"
 	"github.com/egoist/mygo"
 	"golang.org/x/sys/windows"
 )
@@ -30,8 +31,11 @@ type hostBackdrop struct {
 	frame                             Frame
 	compositor, target, visual, shape *winObject
 	size, clipSize, corners           setVector
+	setOpacity                        func(*winObject, float32) int32
+	opacity                           int
 	offResize, offClose               func()
 	restoreClip                       bool
+	lens                              *desktopLens
 }
 
 // MyGo composites into a child HWND covering the entire client area.
@@ -59,6 +63,10 @@ func (b *hostBackdrop) clipChild(enabled bool) error {
 }
 
 func (b *hostBackdrop) close() {
+	if b.lens != nil {
+		b.lens.close()
+		b.lens = nil
+	}
 	if b.offResize != nil {
 		b.offResize()
 	}
@@ -123,13 +131,50 @@ func (b *hostBackdrop) open() (err error) {
 	if err = b.resize(); err != nil {
 		return err
 	}
-	return b.target.set("SetRoot", 7, b.visual)
+	// IVisual.put_Opacity takes a float (including on ARM64).
+	purego.RegisterFunc(&b.setOpacity, b.visual.vtable[23])
+	return b.show(100 - b.frame.glassTransparency)
+}
+
+// Detach at zero so even a fully transparent canvas cannot blur the desktop.
+// Keep the clipped visual alive across a drag, including a reversal at zero.
+func (b *hostBackdrop) show(percent int) error {
+	if b.opacity == percent {
+		return nil
+	}
+	if percent == 0 {
+		if err := b.target.set("SetRoot", 7, nil); err != nil {
+			return err
+		}
+	} else {
+		if err := checkHR("Visual.Opacity", uintptr(b.setOpacity(b.visual, float32(percent)/100))); err != nil {
+			return err
+		}
+		if b.opacity == 0 {
+			if err := b.target.set("SetRoot", 7, b.visual); err != nil {
+				return err
+			}
+		}
+	}
+	b.opacity = percent
+	return nil
+}
+
+func updateGlass(w *mygo.Window, percent int) {
+	mygo.RunOnMain(func() {
+		if b := backdrops[w]; b != nil && b.frame.Kind == LiquidGlass {
+			if err := b.show(percent); err != nil {
+				log.Printf("window glass opacity: %v", err)
+			}
+		}
+	})
 }
 
 func bindBackdrop(w *mygo.Window, frame Frame) {
 	mygo.RunOnMain(func() {
 		if previous := backdrops[w]; previous != nil {
 			if previous.frame.SameGeometry(frame) {
+				frame.UpdateGlass(w, 100-frame.glassTransparency)
 				return
 			}
 			delete(backdrops, w)
@@ -147,6 +192,9 @@ func bindBackdrop(w *mygo.Window, frame Frame) {
 			return
 		}
 		backdrops[w] = b
+		if frame.Kind == LiquidGlass && frame.refraction {
+			b.enableLens(w, true)
+		}
 		b.offResize = w.OnResize(func() {
 			if err := b.resize(); err != nil {
 				log.Printf("resize window backdrop: %v", err)

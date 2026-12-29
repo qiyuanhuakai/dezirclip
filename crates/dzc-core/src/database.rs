@@ -232,11 +232,11 @@ pub fn seed_defaults(conn: &Connection) -> Result<()> {
 pub(crate) fn seed_preference_defaults(conn: &Connection) -> Result<()> {
     use dzc_protocol::settings::{
         ARROW_KEY_SELECTION, CAPTURE_FILES, FONT_MAIN, FONT_MONO, PERSISTENT_LIMIT,
-        PERSISTENT_LIMIT_ENABLED, SILENT_START,
+        GLASS_REFRACTION, PERSISTENT_LIMIT_ENABLED, SILENT_START,
     };
     for setting in [
         CAPTURE_FILES, ARROW_KEY_SELECTION, PERSISTENT_LIMIT_ENABLED, PERSISTENT_LIMIT,
-        FONT_MAIN, FONT_MONO, SILENT_START,
+        FONT_MAIN, FONT_MONO, GLASS_REFRACTION, SILENT_START,
     ] {
         if let Some(value) = setting.seed_default {
             conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)", [setting.key, value])?;

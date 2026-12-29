@@ -13,6 +13,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/desktop"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
@@ -119,7 +120,7 @@ func (n *nativeMain) drawWindow() {
 				radius = float32(tokens.Radius)
 			}
 			frame := n.windowFrame()
-			n.materialInfo = frame.Observe(c, n.window, n.mode, "history", func() bool {
+			n.materialInfo = frame.Observe(c, n.window, n.mode, "history", n.controlSurfaceOpacity, func() bool {
 				s := presentation.surface.Get()
 				return s.bitmap != nil && (frame.Kind != windowappearance.LiquidGlass || !s.transparentCanvas())
 			})
@@ -206,7 +207,13 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 		frame := n.windowFrame()
 		liquid := frame.Kind == windowappearance.LiquidGlass
 		if liquid && !windowappearance.SystemGlass(frame.Kind) {
-			main.Style(windowappearance.GlassRim(c, n.mode))
+			main.Style(desktop.GlassRim(c, main, n.mode == "dark", n.controlSurfaceOpacity))
+			if runtime.GOOS == "windows" && n.window != nil {
+				ui.Effect(func() {
+					s, prefs := presentation.surface.Get(), c.Preferences()
+					windowappearance.SetRefraction(n.window, s.refract && s.bitmap == nil && s.opacity > 0 && !prefs.HighContrast && !prefs.ReduceTransparency && !prefs.ReduceMotion)
+				})
+			}
 		}
 		if active := n.importedTheme; active != nil && active.skin != nil && frame.Kind != "contour" && (liquid || !active.skin.UsesWindowTint(n.mode)) {
 			useHostTint := liquid && active.skin.UsesWindowTint(n.mode) || n.window != nil && windowappearance.SystemGlass(frame.Kind)

@@ -116,6 +116,24 @@ func PersistentLimitSetting() Setting {
 	}
 }
 
+const SettingGlassRefraction = "app.glass_refraction"
+const SettingGlassRefractionLabel = "glass_refraction"
+const SettingGlassRefractionSeedDefault = false
+
+func GlassRefractionSetting() Setting {
+	seed := "false"
+	return Setting{
+		Key:             SettingGlassRefraction,
+		Group:           "viewPreferences",
+		Kind:            "boolean",
+		Values:          nil,
+		OptionLabelKeys: nil,
+		LabelKey:        SettingGlassRefractionLabel,
+		RequiresRestart: false,
+		SeedDefault:     &seed,
+	}
+}
+
 const SettingSilentStart = "app.silent_start"
 const SettingSilentStartLabel = "silent_start"
 const SettingSilentStartSeedDefault = false
@@ -213,6 +231,7 @@ func DesktopSettingMethod(key string) Method {
 		"app.follow_mouse",
 		"app.font_main",
 		"app.font_mono",
+		"app.glass_refraction",
 		"app.hide_tray_icon",
 		"app.idle_destroy_enabled",
 		"app.idle_destroy_seconds",

@@ -6533,6 +6533,7 @@
             "app.update_auto_check",
             "app.update_channel",
             "app.quick_paste_layout",
+            "app.glass_refraction",
             "app.silent_start",
             "app.arrow_key_selection",
             "app.font_main",

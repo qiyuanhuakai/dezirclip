@@ -84,6 +84,18 @@ pub const PERSISTENT_LIMIT: Setting = Setting {
     seed_default: Some("500"),
 };
 
+pub const GLASS_REFRACTION_KEY: &str = "app.glass_refraction";
+pub const GLASS_REFRACTION: Setting = Setting {
+    key: GLASS_REFRACTION_KEY,
+    group: "viewPreferences",
+    kind: "boolean",
+    values: &[],
+    option_label_keys: &[],
+    label_key: "glass_refraction",
+    requires_restart: false,
+    seed_default: Some("false"),
+};
+
 pub const SILENT_START_KEY: &str = "app.silent_start";
 pub const SILENT_START: Setting = Setting {
     key: SILENT_START_KEY,
@@ -157,6 +169,7 @@ pub const VIEW_SETTING_KEYS: &[&str] = &[
     "app.follow_mouse",
     "app.font_main",
     "app.font_mono",
+    "app.glass_refraction",
     "app.hide_tray_icon",
     "app.idle_destroy_enabled",
     "app.idle_destroy_seconds",
@@ -224,6 +237,7 @@ pub const DESKTOP_PREFERENCE_KEYS: &[&str] = &[
     "app.follow_mouse",
     "app.font_main",
     "app.font_mono",
+    "app.glass_refraction",
     "app.hidden_filter_chips",
     "app.hide_tray_icon",
     "app.hotkey",

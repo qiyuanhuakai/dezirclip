@@ -181,7 +181,7 @@ func (a previewAppearance) applyMaterial(window *mygo.Window) {
 	if a.Dark {
 		mode = "dark"
 	}
-	if err := windowappearance.Apply(window, a.Frame, mode, false); err != nil {
+	if err := windowappearance.Apply(window, a.Frame.WithGlassOpacity(a.Opacity), mode, false); err != nil {
 		log.Printf("preview material: %v", err)
 	}
 }
@@ -195,7 +195,7 @@ func (a previewAppearance) panel(c *ui.Context, liveOpacity ...func() int) ui.El
 }
 
 func (a previewAppearance) windowPanel(c *ui.Context, control *previewOpacityControl) ui.Element {
-	a.Frame.Observe(c, control.window, a.viewerMode(), "preview", nil)
+	a.Frame.Observe(c, control.window, a.viewerMode(), "preview", control.displayed, nil)
 	if !windowappearance.SystemGlass(a.Frame.Kind) {
 		panel := a.Frame.Panel(a.renderPanel(c, control.displayed, nil), control.window, a.viewerMode(), control.displayed)
 		// renderPanel sets the context theme. Subscribing its parent to

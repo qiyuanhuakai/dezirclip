@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preferences"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
@@ -27,6 +28,7 @@ type nativeWindowAppearance struct {
 type nativeWindowSurface struct {
 	opacity, backgroundOpacity int
 	bordered                   bool
+	refract                    bool
 	bitmap                     *ui.Bitmap
 	scope                      historyScope
 }
@@ -130,7 +132,8 @@ func (n *nativeMain) syncNativeView() {
 	p.surface.Set(nativeWindowSurface{
 		opacity: n.currentSurfaceOpacity(), backgroundOpacity: n.currentBackgroundOpacity(),
 		bordered: n.preferences["app.show_app_border"] != "false", bitmap: n.authorizedBackground(),
-		scope: historyScope{state.ServiceInstanceId, state.PrivacyEpoch},
+		refract: n.preferences[protocol.SettingGlassRefraction] == "true",
+		scope:   historyScope{state.ServiceInstanceId, state.PrivacyEpoch},
 	})
 	p.pane.Set(pane)
 	p.historyLayout.Set(n.historyLayoutRevision)

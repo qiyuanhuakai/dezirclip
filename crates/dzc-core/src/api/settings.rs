@@ -337,6 +337,21 @@ mod tests {
     }
 
     #[test]
+    fn glass_refraction_is_an_opt_in_view_setting() {
+        let history = HistoryService::open(std::path::Path::new(":memory:")).unwrap();
+        let epoch = history.runtime_snapshot(0).unwrap().privacy_epoch;
+        let key = dzc_protocol::settings::GLASS_REFRACTION_KEY;
+        assert!(!history.desktop_preferences().unwrap().contains_key(key));
+        assert!(history.update_view_setting(key, "1", epoch).is_err());
+        for value in ["true", "false", "true"] {
+            history.update_view_setting(key, value, epoch).unwrap();
+            assert_eq!(history.desktop_preferences().unwrap()[key], value);
+        }
+        history.reset_application_preferences(epoch).unwrap();
+        assert_eq!(history.desktop_preferences().unwrap()[key], "false");
+    }
+
+    #[test]
     fn update_preferences_are_explicit_and_follow_view_mutation_rules() {
         use super::{UPDATE_AUTO_CHECK, UPDATE_CHANNEL};
         let history = HistoryService::open(std::path::Path::new(":memory:")).unwrap();

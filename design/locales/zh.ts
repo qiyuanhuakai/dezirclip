@@ -635,6 +635,8 @@ export const zh = {
         compact_mode_hint: "开启后剪贴板列表显示更密集，可容纳更多条目，鼠标悬停可预览",
         show_app_border: "显示应用边框",
         show_app_border_hint: "关闭后主窗口边框变为透明",
+        glass_refraction: "桌面边缘折射（实验性）",
+        glass_refraction_hint: "让系统在主窗口边缘映射后方可见窗口。拖动时暂停。底板为 0%、使用背景图片或窗口不支持时不折射。",
         emoji_panel_enabled: "表情包开关",
         emoji_panel_enabled_hint: "关闭后隐藏表情包入口",
         tag_manager_enabled: "标签管理页开关",

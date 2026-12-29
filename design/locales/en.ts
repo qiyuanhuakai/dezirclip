@@ -633,6 +633,8 @@ export const en = {
         compact_mode_hint: "When enabled, clipboard list displays more densely with more entries visible. Hover to preview.",
         show_app_border: "Show App Border",
         show_app_border_hint: "Make the main window border transparent when disabled.",
+        glass_refraction: "Desktop edge refraction (experimental)",
+        glass_refraction_hint: "Let Windows bend visible windows behind the main panel along its edges. Pauses while moving. Disabled at 0%, over artwork and for unsupported windows.",
         emoji_panel_enabled: "Stickers Toggle",
         emoji_panel_enabled_hint: "Hide the stickers entry when disabled.",
         tag_manager_enabled: "Tag manager",

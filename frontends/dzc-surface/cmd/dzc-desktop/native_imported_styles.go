@@ -6,7 +6,8 @@ import (
 )
 
 func (s nativeWindowSurface) transparentCanvas() bool {
-	return s.bitmap == nil || s.backgroundOpacity < 100
+	// At zero the image is visible as-is. No lens should resample it.
+	return s.opacity == 0 || s.bitmap == nil || s.backgroundOpacity < 100
 }
 
 // The selected catalog entry determines the renderer, never its base theme.

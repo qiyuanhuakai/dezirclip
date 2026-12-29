@@ -50,6 +50,10 @@ func (f Frame) Report(w *mygo.Window, mode string, prefs ui.Preferences, image b
 	if result.Requested == "opaque" || prefs.ReduceTransparency || prefs.HighContrast {
 		return result
 	}
+	if f.Kind == LiquidGlass && f.glassTransparency == 100 {
+		result.Effective, result.Status, result.Reason = "transparent", "disabled", "zero-opacity"
+		return result
+	}
 	if f.Kind == LiquidGlass && !image && system && runtime.GOOS == "windows" {
 		result.Effective, result.Status, result.Reason = "host-glass", "approximate", "compositor"
 	}
@@ -64,9 +68,19 @@ func (f Frame) Report(w *mygo.Window, mode string, prefs ui.Preferences, image b
 
 // Observe only changes to material inputs. Slider motion, resizes and time
 // samples don't need to resolve the skin or query the compositor again.
-func (f Frame) Observe(c *ui.Context, w *mygo.Window, mode, role string, hasImage func() bool) *ui.Memo[desktop.MaterialReport] {
+func (f Frame) Observe(c *ui.Context, w *mygo.Window, mode, role string, opacity func() int, hasImage func() bool) *ui.Memo[desktop.MaterialReport] {
 	image := ui.NewMemo(func() bool { return hasImage != nil && hasImage() })
-	state := ui.NewMemo(func() desktop.MaterialReport { return f.Report(w, mode, c.Preferences(), image.Get()) })
+	clear := ui.NewMemo(func() bool { return f.Kind == LiquidGlass && opacity() == 0 })
+	if f.Kind == LiquidGlass && w != nil {
+		ui.Effect(func() { f.UpdateGlass(w, opacity()) })
+	}
+	state := ui.NewMemo(func() desktop.MaterialReport {
+		frame := f.WithGlassOpacity(100)
+		if clear.Get() {
+			frame = f.WithGlassOpacity(0)
+		}
+		return frame.Report(w, mode, c.Preferences(), image.Get())
+	})
 	if w != nil && f.skin != nil {
 		ui.Effect(func() {
 			r := state.Get()

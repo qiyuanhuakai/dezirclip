@@ -33,6 +33,29 @@ type Frame struct {
 	Kind          string  `json:"BaseTheme"`
 	Radius, Sigma float32 `json:"-"`
 	skin          *desktop.Skin
+	// Zero value preserves full strength for frames with no slider.
+	glassTransparency int
+	refraction        bool
+}
+
+func (f Frame) WithRefraction(enabled bool) Frame {
+	f.refraction = enabled && f.Kind == LiquidGlass
+	return f
+}
+
+// WithGlassOpacity seeds the platform layer before the first visible frame.
+// Opacity never participates in SameGeometry.
+func (f Frame) WithGlassOpacity(percent int) Frame {
+	if f.Kind == LiquidGlass {
+		f.glassTransparency = 100 - min(100, max(0, percent))
+	}
+	return f
+}
+
+func (f Frame) UpdateGlass(w *mygo.Window, percent int) {
+	if f.Kind == LiquidGlass && w != nil && !w.IsDestroyed() {
+		updateGlass(w, min(100, max(0, percent)))
+	}
 }
 
 // Builtin resolves names received over the desktop surface bridge.
@@ -69,7 +92,7 @@ func (f Frame) Panel(panel ui.Element, w *mygo.Window, mode string, opacity func
 	}
 	if f.Kind == LiquidGlass {
 		// Keep the live opacity and content layout owned by the panel.
-		return panel.Style(style.Radius(f.Radius), style.Overflow(style.Clip), GlassRim(ui.Current(), mode))
+		return panel.Style(style.Radius(f.Radius), style.Overflow(style.Clip), desktop.GlassRim(ui.Current(), panel, mode == "dark", opacity))
 	}
 	paint, err := f.skin.Backdrop(mode, Active(w, f.Kind))
 	if err != nil {

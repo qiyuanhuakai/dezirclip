@@ -194,7 +194,7 @@ func (p *Panel) drawScene(scene panelScene) {
 	if scene.ring || p.outline != nil && p.outline.Kind == "path" {
 		frame = frame.Contour()
 	}
-	frame.Observe(ui.Current(), p.window, p.mode, "quick-paste", nil)
+	frame.Observe(ui.Current(), p.window, p.mode, "quick-paste", p.opacityPercent, nil)
 	background := t.Background.Alpha(float32(p.opacity))
 	pref := ui.Current().Preferences()
 	solid := pref.HighContrast || pref.ReduceTransparency
@@ -217,6 +217,11 @@ func (p *Panel) drawScene(scene panelScene) {
 		element := picker.Panel(ui.Current(), background, padding, gap)
 		if scene.ring || solid {
 			return element
+		}
+		if frame.Kind == windowappearance.LiquidGlass {
+			// PickerTint has an 82% floor for ordinary floating lists.
+			// Glass already has its own adjustable compositor layer.
+			element.Style(style.Background(background))
 		}
 		return p.windowFrame().Panel(element, p.window, p.mode, func() int {
 			return int(82 + 18*p.opacity)

@@ -688,6 +688,8 @@ func (p *Panel) applyDisplayTheme(locale string, display protocol.SurfaceTheme) 
 	p.SetAppearance(theme.Appearance{Mode: display.Mode, Locale: locale, Opacity: display.Opacity, Tokens: tokens}, preset.Picker(), "", nil, frame)
 }
 
+func (p *Panel) opacityPercent() int { return int(p.opacity*100 + .5) }
+
 func (p *Panel) windowFrame() windowappearance.Frame {
 	if p.ringLayout || p.outline != nil && p.outline.Kind == "path" {
 		return windowappearance.Frame{}
@@ -696,7 +698,7 @@ func (p *Panel) windowFrame() windowappearance.Frame {
 	if p.outline != nil {
 		frame.Radius = p.outline.Radius
 	}
-	return frame
+	return frame.WithGlassOpacity(p.opacityPercent())
 }
 
 func (p *Panel) applyMaterial() {

@@ -616,6 +616,9 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, sur
 		{Value: "zh", Label: "简体"}, {Value: "tw", Label: "繁體"}, {Value: "en", Label: "English"},
 	})
 	n.booleanSettingWithHelp(c, "app.show_app_border", n.text("show_app_border", "Show window border"), n.text("show_app_border_hint"), true)
+	if runtime.GOOS == "windows" && n.windowFrame().Kind == windowappearance.LiquidGlass && windowappearance.Available(windowappearance.LiquidGlass) {
+		n.booleanSettingWithHelp(c, protocol.SettingGlassRefraction, n.text("glass_refraction"), n.text("glass_refraction_hint"), protocol.SettingGlassRefractionSeedDefault)
+	}
 	n.booleanSettingWithHelp(c, "app.compact_mode", n.text("compact_mode", "Compact history"), n.text("compact_mode_hint"), false)
 	n.typographySettings(c)
 	previewOpacity := opacityPreference(n.preferences["app.preview_opacity"])

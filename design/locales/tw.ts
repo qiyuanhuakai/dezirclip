@@ -631,6 +631,8 @@ export const tw = {
         compact_mode_hint: "啟用後剪貼簿列表顯示更密集，可容納更多條目，滑鼠懸停可預覽",
         show_app_border: "顯示應用邊框",
         show_app_border_hint: "關閉後主視窗邊框變為透明",
+        glass_refraction: "桌面邊緣折射（實驗性）",
+        glass_refraction_hint: "讓系統在主視窗邊緣映射後方可見視窗。拖曳時暫停。底板為 0%、使用背景圖片或視窗不支援時不折射。",
         emoji_panel_enabled: "表情包開關",
         emoji_panel_enabled_hint: "關閉後隱藏表情包入口",
         tag_manager_enabled: "標籤管理頁開關",

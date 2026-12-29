@@ -1,12 +1,14 @@
 # DezirClip 0.4 主题指南
 
-[English quick start](#english) · [八套内置主题](../design/themes.json) · [Iris 工程](../design/iris) · [Deziro UI 0.10 包格式](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.10.4/docs/native-packages.md) · [交给 Agent 制作](../skills/dezirclip-theme/SKILL.md)
+[English quick start](#english) · [八套内置主题](../design/themes.json) · [Iris 工程](../design/iris) · [Deziro UI 0.10 包格式](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.10.5/docs/native-packages.md) · [交给 Agent 制作](../skills/dezirclip-theme/SKILL.md)
 
 ## 液态玻璃
 
-液态玻璃会根据背景选择绘制方式。没有自定义背景或背景图片不透明度低于 100% 时，保留系统合成器提供的窗口背景。界面底板透明度调到 0% 后，底板不再着色，文字所在的卡片和顶部栏仍保留少量底色。自定义背景图片不透明度为 100% 时，MyGo Glass 可以在窗口内对图片做折射。
+界面底板调到 0% 时，关闭底板着色、模糊和折射，保留内容与交互提示。自定义背景图片本身的不透明度单独控制。底板高于 0% 且背景图片完全不透明时，MyGo Glass 可以在窗口内折射图片。
 
-macOS 26 在系统支持时使用 AppKit 玻璃。Windows 11 使用圆角合成背景和方向性边缘光，不能逐像素折射其他窗口。Linux 或不提供该能力的环境保留透明底色和应用内玻璃。应用不会为了主题截取桌面。高对比度或减少透明度会让窗口改用实色回退。
+Windows 11 选择液态玻璃后，可在「设置 → 界面设置」开启「桌面边缘折射（实验性）」。默认关闭。它只作用于没有背景图片的主窗口，由 Windows 桌面窗口管理器把后方可见窗口的局部实时缩略图映射到边缘，不向应用返回桌面像素，也不需要屏幕录制权限。移动和调整大小时暂停，停稳后重新对齐。分层透明窗口、不提供缩略图的内容和复杂叠放区域可能只显示普通系统背景。与逐像素折射相比，斜线经过边缘时可能看到分段。
+
+高光随窗口内的指针位置变化。启用减少动态效果会固定高光并暂停桌面折射，高对比度和减少透明度会改用实色。macOS 26 在系统支持时使用 AppKit 玻璃，Linux 保留透明底色和应用内玻璃。
 
 ## 选择、导入和撤销
 

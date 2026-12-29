@@ -1,6 +1,6 @@
 # DezirClip MyGo Native
 
-This module builds the 0.4 desktop. It uses Go 1.27.3 and MyGo v1.0.0-beta.17 with [reviewed platform patches](../../docs/mygo-patches.md) listed in [mygo-toolkit.json](internal/buildinfo/mygo-toolkit.json). [Deziro UI v0.10.4](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.4) supplies native controls, drawing and presets. The application owns the clipboard workflow, layout, platform adapters and user preferences.
+This module builds the 0.4 desktop. It uses Go 1.27.3 and MyGo v1.0.0-beta.17 with [reviewed platform patches](../../docs/mygo-patches.md) listed in [mygo-toolkit.json](internal/buildinfo/mygo-toolkit.json). [Deziro UI v0.10.5](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.5) supplies native controls, drawing and presets. The application owns the clipboard workflow, layout, platform adapters and user preferences.
 
 ## Build and test
 

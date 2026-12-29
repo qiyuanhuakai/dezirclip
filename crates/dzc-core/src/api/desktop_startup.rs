@@ -120,6 +120,7 @@ mod tests {
                 ("app.capture_files", "false"),
                 ("app.arrow_key_selection", "false"),
                 ("app.silent_start", "false"),
+                ("app.glass_refraction", "false"),
                 ("app.persistent_limit_enabled", "true"),
                 ("app.persistent_limit", "500"),
                 ("app.font_main", ""),

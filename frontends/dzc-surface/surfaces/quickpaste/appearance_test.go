@@ -66,7 +66,11 @@ func TestPanelUsesCurrentPresetAndPreservesReadableOpacity(t *testing.T) {
 				frame := tester.Image()
 				got := frame.RGBAAt(550, 220)
 				wantAlpha := (0.82 + 0.18*opacity) * 255
-				if got.A < 150 || float64(got.A) > wantAlpha+2 {
+				if name == windowappearance.LiquidGlass {
+					if got.A != uint8(opacity*255+.5) {
+						t.Fatalf("glass %s opacity %.2f painted alpha %d", mode, opacity, got.A)
+					}
+				} else if got.A < 150 || float64(got.A) > wantAlpha+2 {
 					t.Fatalf("%s %s opacity %.2f painted alpha %d", name, mode, opacity, got.A)
 				}
 				if opacity == 1 {
