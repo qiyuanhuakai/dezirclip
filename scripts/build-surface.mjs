@@ -77,7 +77,7 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
   const fingerprint = () => {
     const paths = run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
       'frontends/dzc-surface', 'clients/go', 'design', 'package.json', 'Cargo.toml', 'Cargo.lock', 'packaging/desktop.json',
-      ...(component === 'mygo-desktop' ? ['design/locales', 'packaging/icons/icon.ico', 'scripts/build-windows-icon.py',
+      ...(component === 'mygo-desktop' ? ['design/locales', 'packaging/icons/icon.ico',
         'protocol/settings.catalog.json', 'protocol/schema', 'assets/catalogs'] : []),
       'scripts/set-release-version.mjs', 'scripts/release-semver.mjs', 'scripts/build-surface.mjs', 'scripts/mygo-surface-patch.mjs', 'tools'])
       .split('\0').filter(Boolean).sort();
@@ -110,8 +110,9 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
   const compile = () => {
     if (component !== 'mygo-desktop' || targets[target].GOOS !== 'windows') return run(go, goArgs, { cwd: moduleRoot, env: goEnv, stdio: 'inherit' });
     const resource = join(moduleRoot, 'cmd', binaryName, `dzc_icon_windows_${targets[target].GOARCH}.syso`);
-    run(env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), [join(root, 'scripts/build-windows-icon.py'),
-      '--icon', join(root, 'packaging/icons/icon.ico'), '--output', resource, '--arch', targets[target].GOARCH]);
+    run(go, ['-C', 'tools', 'run', '-mod=readonly', './cmd/dzc-dev', 'windows-icon', targets[target].GOARCH, resource], {
+      env: { ...goEnv, GOOS: '', GOARCH: '', CGO_ENABLED: '0' },
+    });
     try { return run(go, goArgs, { cwd: moduleRoot, env: goEnv, stdio: 'inherit' }); }
     finally { rmSync(resource); }
   };

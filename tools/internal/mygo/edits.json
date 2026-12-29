@@ -1,0 +1,313 @@
+{
+  "id": "mygo-v1.0.0-beta.17-native-v15",
+  "files": [
+    {
+      "path": "window.go",
+      "input": "701b31beafbe4af98b35d3995c67a578ad31b9d596b7f945ba41cd5176154e65",
+      "edits": [
+        {
+          "before": "func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) }",
+          "after": "func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) }\n\n// SetLayerMoveEnded observes completed user moves on a Wayland layer surface.\n// Programmatic placement and cancellation do not invoke it.\nfunc (w *Window) SetLayerMoveEnded(fn func()) bool {\n\treturn get(w, func(native platform.Window) bool {\n\t\tlayer, ok := native.(interface{ SetLayerMoveEnded(func()) bool })\n\t\treturn ok && layer.SetLayerMoveEnded(fn)\n\t})\n}\n\n// SetPassivePanel keeps pointer input from claiming keyboard focus on\n// X11, layer-shell and macOS. Editors may still request Focus explicitly.\nfunc (w *Window) SetPassivePanel() bool {\n\treturn get(w, func(native platform.Window) bool {\n\t\tpanel, ok := native.(interface{ SetPassivePanel() bool })\n\t\treturn ok && panel.SetPassivePanel()\n\t})\n}\n\n// SetPassivePointer keeps mouse presses from activating an inactive window.\n// The window still receives mouse events and can be focused explicitly.\nfunc (w *Window) SetPassivePointer() bool {\n\treturn get(w, func(native platform.Window) bool {\n\t\tpassive, ok := native.(interface{ SetPassivePointer() })\n\t\tif ok {\n\t\t\tpassive.SetPassivePointer()\n\t\t}\n\t\treturn ok\n\t})\n}"
+        }
+      ],
+      "output": "9bd270b0a11a3cfe172126ff4194e232e9f70bc6f2a42d962b5c465fc50ea6e5"
+    },
+    {
+      "path": "internal/windows/surface.go",
+      "input": "665a7d316f359afa9ab1a30b0f8daade11c7e6124866223236b703c9df7fb08b",
+      "edits": [
+        {
+          "before": "\ts.cursor = c\n\tvar pt point",
+          "after": "\ts.cursor = c\n\tif s.w.dragCursor != 0 {\n\t\treturn\n\t}\n\tvar pt point"
+        },
+        {
+          "before": "func (s *surface) takeKeyboard() {\n\tif !s.w.focusable() {",
+          "after": "func (s *surface) takeKeyboard() {\n\tif !s.w.focusable() || s.w.passivePointer && !s.w.IsFocused() {"
+        }
+      ],
+      "output": "5e46700c58f08a6db3c7652d1d44e8a6c85a6bc7d141e780d1500268e94335c5"
+    },
+    {
+      "path": "internal/windows/window.go",
+      "input": "3f31406c92aeeb71b10c05b16e5f259870d18161fd6fdeb740dd2198806a3191",
+      "edits": [
+        {
+          "before": "\tparent *window\n",
+          "after": "\tparent *window\n\tdragCursor uintptr\n\tpassivePointer bool\n"
+        },
+        {
+          "before": "if m == wmMouseActivate && !w.focusable() {",
+          "after": "if m == wmMouseActivate && (!w.focusable() || w.passivePointer && !w.IsFocused()) {"
+        },
+        {
+          "before": "func (w *window) focusable() bool {",
+          "after": "func (w *window) SetPassivePointer() {\n\t// MA_NOACTIVATE alone can still clear the external foreground between\n\t// physical button down and up. Explicit Focus uses SetForegroundWindow.\n\tw.setExStyle(wsExNoActivate, true)\n\tw.passivePointer = true\n}\n\nfunc (w *window) focusable() bool {"
+        },
+        {
+          "before": "\tcase wmMove:\n",
+          "after": "\tcase 0x0216: // WM_MOVING\n\t\tif w.dragCursor != 0 {\n\t\t\tprocSetCursor.Call(w.dragCursor)\n\t\t}\n\tcase wmSetCursor:\n\t\tif w.dragCursor != 0 {\n\t\t\tprocSetCursor.Call(w.dragCursor)\n\t\t\treturn 1, true\n\t\t}\n\tcase wmMove:\n"
+        },
+        {
+          "before": "func (w *window) StartDrag() {\n\tprocReleaseCapture.Call()\n\tprocSendMessageW.Call(w.hwnd, wmNCLButtonDown, htCaption, 0)\n}",
+          "after": "func (w *window) StartDrag() {\n\tprocReleaseCapture.Call()\n\tw.dragCursor = cursorHandle(platform.CursorMove)\n\tif w.dragCursor != 0 {\n\t\tprevious, _, _ := procSetCursor.Call(w.dragCursor)\n\t\tdefer func() {\n\t\t\tw.dragCursor = 0\n\t\t\tprocSetCursor.Call(previous)\n\t\t}()\n\t}\n\t// Keep the native move loop for snapping, release and Escape.\n\tvar pos point\n\tprocGetCursorPos.Call(uintptr(unsafe.Pointer(&pos)))\n\tscreenPoint := uintptr(uint16(pos.X)) | uintptr(uint16(pos.Y))<<16\n\tprocSendMessageW.Call(w.hwnd, wmNCLButtonDown, htCaption, screenPoint)\n}"
+        }
+      ],
+      "output": "69ad10e02bd94953521de6396ddf9bf10ecb12add6ffea70546bacc856811411"
+    },
+    {
+      "path": "internal/windows/surface_access.go",
+      "input": "2a73628f55f54b3c1313d76b8176033c47e9aff25dc2be54734d62644f3973b9",
+      "edits": [
+        {
+          "before": "\t\"slices\"\n",
+          "after": "\t\"slices\"\n\t\"strconv\"\n"
+        },
+        {
+          "before": "\tcase ifaceSelection:\n\t\t// A list, table or grid choosing its rows.\n\t\treturn (n.Role == platform.RoleList || n.Role == platform.RoleTree || n.Role.Tabular()) && n.States&platform.AccessSelectable != 0",
+          "after": "\tcase ifaceSelection:\n\t\t// A tab list owns the selection of its tabs.\n\t\treturn n.Role == platform.RoleTabList ||\n\t\t\t(n.Role == platform.RoleList || n.Role == platform.RoleTree || n.Role.Tabular()) && n.States&platform.AccessSelectable != 0"
+        },
+        {
+          "before": "// setRangeValue moves a slider toward a value, as the arrow keys do.\nfunc (e *uiaElement) setRangeValue(v float64) uintptr {\n\tswitch {\n\tcase e.n.Actions&platform.ActionIncrement == 0:",
+          "after": "// setRangeValue passes an absolute value to sliders that provide a setter.\nfunc (e *uiaElement) setRangeValue(v float64) uintptr {\n\tswitch {\n\tcase e.n.Actions&platform.ActionSetValue != 0:\n\t\tif math.IsNaN(v) || math.IsInf(v, 0) || v < e.n.Min || v > e.n.Max {\n\t\t\treturn eInvalidArg\n\t\t}\n\t\treturn e.act(platform.AccessSetValue, strconv.FormatFloat(v, 'g', -1, 64))\n\tcase e.n.Actions&platform.ActionIncrement == 0:"
+        }
+      ],
+      "output": "da47ade566bd3a6f34b2e0a02521cea4e12bc102f343b0cec8988e41b8b538ff"
+    },
+    {
+      "path": "ui/access.go",
+      "input": "d6142b79861237da6959e388292483b3bf7b81d84ad5c5159c79a0dfcb4ad23e",
+      "edits": [
+        {
+          "before": "\t\"slices\"\n",
+          "after": "\t\"slices\"\n\t\"strconv\"\n"
+        },
+        {
+          "before": "\tif x := e.ext[id]; x != nil {\n\t\tif _, ok := x.widget.(accessEditor); ok {\n\t\t\ta |= platform.ActionSetValue\n\t\t}\n\t}",
+          "after": "\tif x := e.ext[id]; x != nil {\n\t\tswitch x.widget.(type) {\n\t\tcase accessEditor, accessRangeSetter:\n\t\t\ta |= platform.ActionSetValue\n\t\t}\n\t}"
+        },
+        {
+          "before": "// accessEditor is a widget",
+          "after": "// accessRangeSetter applies a numeric accessibility action to a range control.\ntype accessRangeSetter func(float64)\n\n// accessEditor is a widget"
+        },
+        {
+          "before": "\tcase platform.AccessSetValue, platform.AccessInsertText:\n\t\tif ed == nil {",
+          "after": "\tcase platform.AccessSetValue:\n\t\tif x != nil {\n\t\t\tif set, ok := x.widget.(accessRangeSetter); ok {\n\t\t\t\tan := platform.AccessNode{States: x.states}\n\t\t\t\tif x.acc.props != nil {\n\t\t\t\t\tx.acc.props.describe(&an)\n\t\t\t\t}\n\t\t\t\tif x.acc.access != nil {\n\t\t\t\t\te.handle(func() { x.acc.access(&an) })\n\t\t\t\t}\n\t\t\t\tv, err := strconv.ParseFloat(ev.Text, 64)\n\t\t\t\tif err == nil && v >= x.acc.min && v <= x.acc.max && an.States&(platform.AccessReadOnly|platform.AccessDisabled) == 0 {\n\t\t\t\t\te.handle(func() { set(v) })\n\t\t\t\t}\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t\tfallthrough\n\tcase platform.AccessInsertText:\n\t\tif ed == nil {"
+        }
+      ],
+      "output": "384b67acdb6f84342a43f40100bc80085c579a5ce3c044f871fd425c73d2619b"
+    },
+    {
+      "path": "ui/bases.go",
+      "input": "c634b37f753eb4e8e6a165d61b19af7401f531c87db8773d8c85cc739556cff4",
+      "edits": [
+        {
+          "before": "\tset := func(v float64) { setByUser(e, id, value, snap(max(from, min(v, to)), from, to, o.Step)) }\n\tel.OnPointer(func(ev PointerEvent) {",
+          "after": "\tset := func(v float64) { setByUser(e, id, value, snap(max(from, min(v, to)), from, to, o.Step)) }\n\te.x(id).widget = accessRangeSetter(set)\n\tel.OnPointer(func(ev PointerEvent) {"
+        }
+      ],
+      "output": "a5417775b8d7d19d9bd03814ae16cfb58189f3ccefbdd11133d3b3d5b26010a6"
+    },
+    {
+      "path": "ui/engine.go",
+      "input": "eed5e62d67563057dc532cc136e2b9af6b15de97615043650e442a881dd2bda2",
+      "edits": [
+        {
+          "before": "type Context struct {",
+          "after": "// SetEditorPress installs a window-local callback for primary presses in editable fields.\nfunc (c *Context) SetEditorPress(fn func()) { c.editorPress = fn }\n\ntype Context struct {\n\teditorPress func()"
+        }
+      ],
+      "output": "0db8b1cf37191317d898fc5e26fe6eafb5cb8df25bf7c28ea385640355e3538b"
+    },
+    {
+      "path": "ui/input.go",
+      "input": "76398d0ed6b8edd77371aa1f4a13090530051841f0a6a08df52f16264fe34708",
+      "edits": [
+        {
+          "before": "\te.pointerTo(target, PointerPress, p, button, clicks)",
+          "after": "\tif button == 0 && target != 0 && e.ctx.editorPress != nil && e.n(target).flags&flagTextInput != 0 {\n\t\tif x := e.ext[target]; x != nil {\n\t\t\tif ro, ok := x.widget.(interface{ isReadOnly() bool }); !ok || !ro.isReadOnly() {\n\t\t\t\te.handle(e.ctx.editorPress)\n\t\t\t}\n\t\t}\n\t}\n\te.pointerTo(target, PointerPress, p, button, clicks)"
+        }
+      ],
+      "output": "84846576224b56362ae054cfbc3091f28745b5282d04921a818bceaa388507af"
+    },
+    {
+      "path": "internal/linux/surface.go",
+      "input": "d614b9aa754cff07f5f5ce57283e58adc9ec80107455e056a8e1416ceaeb303a",
+      "edits": [
+        {
+          "before": "case gdkButtonPress, gdkButtonRelease:\n\t\tif typ == gdkButtonPress",
+          "after": "case gdkButtonPress, gdkButtonRelease:\n\t\tif typ == gdkButtonRelease {\n\t\t\ts.w.finishLayerPointer(event)\n\t\t}\n\t\tif typ == gdkButtonPress"
+        }
+      ],
+      "output": "ae71ae83e1fabfd7bd0154411f39424a6d219b8bd5c4ec85cd70bd3778f670fd"
+    },
+    {
+      "path": "internal/linux/window.go",
+      "input": "c38d85e9a52eea7d56e619a2f4720d037327734044274a36a84b365e940824c1",
+      "edits": [
+        {
+          "before": "func (w *window) StartDrag() {\n\tif !w.press.hasPressed || w.popover {\n\t\treturn\n\t}\n\tif !w.undecorated() {",
+          "after": "func (w *window) StartDrag() {\n\tif !w.press.hasPressed || w.popover {\n\t\treturn\n\t}\n\tif w.layer && w.press.button == 1 {\n\t\tw.startLayerMove(-1)\n\t\treturn\n\t}\n\t// A non-maximizable native title bar can move without reserving a\n\t// double-click gesture or waiting for client-side motion.\n\tdirect := w.b.onX11 && w.surface != nil && !w.opts.Maximizable && !w.IsMaximized()\n\tif direct {\n\t\tw.requested = nil\n\t\tw.dragPending = false\n\t}\n\tif !w.undecorated() || direct {"
+        },
+        {
+          "before": "func (w *window) TitleBarDoubleClicked() {\n\tif w.IsMaximized() {\n\t\tw.Unmaximize()\n\t} else {\n\t\tw.Maximize()\n\t}\n}",
+          "after": "func (w *window) TitleBarDoubleClicked() {\n\tif w.IsMaximized() {\n\t\tw.Unmaximize()\n\t} else if !w.b.onX11 || w.surface == nil || w.opts.Maximizable {\n\t\tw.Maximize()\n\t}\n}"
+        },
+        {
+          "before": "\tconnectAfter(w.win, \"map\", cbWindowMap, data)",
+          "after": "\tconnectAfter(w.win, \"map\", cbWindowMap, data)\n\tif w.layer {\n\t\tconnect(w.win, \"unmap\", relativeUnmap, data)\n\t}"
+        },
+        {
+          "before": "\tw.closeWebViews()\n\tw.closed = true",
+          "after": "\tw.cancelLayerMove()\n\tw.closeWebViews()\n\tw.closed = true"
+        },
+        {
+          "before": "\tw.layerMove = nil\n\tw.forgetPress()",
+          "after": "\tw.cancelLayerMove()\n\tw.forgetPress()"
+        },
+        {
+          "before": "\tlayerMove *layerMove",
+          "after": "\tlayerMove *layerMove\n\tlayerMoveEnded func()"
+        },
+        {
+          "before": "\tnoUserTime bool",
+          "after": "\tnoUserTime bool\n\tpassivePanel bool\n\tpanelEditing bool"
+        },
+        {
+          "before": "func (w *window) ShowInactive() {",
+          "after": "func (w *window) ShowInactive() {\n\tif w.passivePanel {\n\t\tw.panelEditing = false\n\t\tw.keepX11Input()\n\t}"
+        },
+        {
+          "before": "func (w *window) Focus() {",
+          "after": "// With the input hint off, WM_TAKE_FOCUS still advertises a globally\n// active client. Leave all other GDK protocols in place.\nfunc (w *window) panelTakeFocus(id uint64, allow bool) {\n\tprotocols := xCardinals(id, \"WM_PROTOCOLS\")\n\ttake := xatom(\"WM_TAKE_FOCUS\")\n\tindex := slices.Index(protocols, take)\n\tif allow && index < 0 {\n\t\txAppendAtoms(id, \"WM_PROTOCOLS\", \"ATOM\", take)\n\t} else if !allow && index >= 0 {\n\t\txSetAtoms(id, \"WM_PROTOCOLS\", \"ATOM\", slices.Delete(protocols, index, index+1))\n\t}\n}\n\nfunc (w *window) SetPassivePanel() bool {\n\tw.passivePanel = w.b.onX11 || w.layer\n\tif w.b.onX11 && w.panelEditing {\n\t\tw.panelEditing = false\n\t\tif id := w.xid(); id != 0 {\n\t\t\tw.panelTakeFocus(id, false)\n\t\t\txSetInput(id, false)\n\t\t}\n\t}\n\treturn w.passivePanel\n}\n\nfunc (w *window) Focus() {\n\tif w.passivePanel && !w.panelEditing {\n\t\tw.panelEditing = true\n\t\tif id := w.xid(); id != 0 {\n\t\t\tw.panelTakeFocus(id, true)\n\t\t\txSetInput(id, true)\n\t\t}\n\t}"
+        },
+        {
+          "before": "return w.opts.Focusable && !(w.trayFlyout()",
+          "after": "return w.opts.Focusable && (!w.passivePanel || w.panelEditing) && !(w.trayFlyout()"
+        },
+        {
+          "before": "func (w *window) x11Mapped(id uint64) {",
+          "after": "func (w *window) x11Mapped(id uint64) {\n\tif w.passivePanel && !w.panelEditing {\n\t\tw.panelTakeFocus(id, false)\n\t}"
+        }
+      ],
+      "output": "b3df21da639bc6926688245d19134775abc1153b9ae435ae64f263a564b9b24d"
+    },
+    {
+      "path": "internal/linux/flyout.go",
+      "input": "f5645ce6b2d355d312d8625a4cb79af79c2ff8a78c126b0fc67ec42d35e66bf8",
+      "edits": [
+        {
+          "before": "if w.h.ShouldClose() {\n\t\tw.Close()\n\t} else if lost {",
+          "after": "if w.h.ShouldClose() {\n\t\t// GtkPopover::closed runs inside gtk_popover_popdown, which still\n\t\t// reads the widget after the signal returns. Unparent it on idle.\n\t\tif lost && w.popover {\n\t\t\tgIdleAddFull(-100, cbCloseLater, ptr(w.id), 0)\n\t\t\treturn\n\t\t}\n\t\tw.Close()\n\t} else if lost {"
+        },
+        {
+          "before": "\tw.hideFlyout()\n\tgtkWidgetUnparent(w.win)",
+          "after": "\tw.hideFlyout()\n\t// Older GTK 4 retains the focused popover twice on hide + unparent\n\t// (gtk!9896). A pending tooltip can then query its destroyed surface.\n\t// Only release focus still owned by this popover after popdown.\n\tif w.closed {\n\t\treturn\n\t}\n\tif root := gtkWidgetGetRoot(w.win); root != 0 {\n\t\tif focus := gtkWindowGetFocus(root); focus != 0 && gtkWidgetGetNative(focus) == w.win {\n\t\t\tgtkWindowSetFocus(root, 0)\n\t\t\tif w.closed {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n\tgtkWidgetUnparent(w.win)"
+        }
+      ],
+      "output": "0e9d91f166ddce0bd40bae694c8b94a7898fe20b5722dc53d23ecfb7d97f8e69"
+    },
+    {
+      "path": "internal/linux/layer.go",
+      "input": "f5bb361bb3f3afb7680b88b5645d8f1d97cfe9ebda1b62100492527b5f297c3e",
+      "edits": [
+        {
+          "before": "\tgtkLayerInitForWindow(w.win)",
+          "after": "\tinitRelativeLayerInput()\n\tgtkLayerInitForWindow(w.win)"
+        },
+        {
+          "before": "layerMode(w.opts.Focusable, take, w.overlay, old, w.b.onKWin)",
+          "after": "layerMode(w.opts.Focusable && (!w.passivePanel || take), take, w.overlay, old, w.b.onKWin)"
+        },
+        {
+          "before": "\tarea  platform.Rect // the work area of its output, which a resize stays in",
+          "after": "\tarea  platform.Rect // the work area of its output, which a resize stays in\n\trelative, observer, device, pressSurface ptr\n\ttick uint32\n\tdx, dy float64\n\tlastX, lastY int\n\tmoving, released bool"
+        },
+        {
+          "before": "\tw.layerMove = m\n}",
+          "after": "\tw.cancelLayerMove()\n\tw.layerMove = m\n\tif w.surface != nil {\n\t\tw.trackLayerPointer(m)\n\t}\n}"
+        },
+        {
+          "before": "func (w *window) moveLayer(x, y float64, state uint32) bool {",
+          "after": "func (w *window) moveLayer(x, y float64, state uint32) bool {\n\tif w.surface != nil {\n\t\t// finishLayerPointer commits on release without the relative protocol.\n\t\treturn true\n\t}"
+        },
+        {
+          "before": "\tr := m.start\n\tif m.edge < 0 {",
+          "after": "\tw.applyLayerMove(dx, dy)\n\treturn true\n}\n\nfunc (w *window) applyLayerMove(dx, dy int) {\n\tm, now := w.layerMove, w.layerBounds()\n\tr := m.start\n\tif m.edge < 0 {"
+        },
+        {
+          "before": "\treturn true\n}\n\n// layerResize",
+          "after": "}\n\n// layerResize"
+        }
+      ],
+      "output": "ef099eb58012a93fcd7a5df951665a6f9ddd1c4647d92a9f736714d94db66256"
+    },
+    {
+      "path": "internal/linux/dezirclip_relative_pointer.go",
+      "output": "bb53e5574ff04da6c05bfeb397437da45990d15e67761886ee84fecb3674ef20"
+    },
+    {
+      "path": "internal/accelerator/accelerator.go",
+      "input": "28faf697c744b8163a34bf85e5c480176153af726771dff1cde336f5561122da",
+      "edits": [
+        {
+          "before": "\t\"numdiv\":             \"NumDiv\",\n",
+          "after": "\t\"numdiv\":             \"NumDiv\",\n\t\"pause\":              \"Pause\",\n\t\"contextmenu\":        \"ContextMenu\",\n\t\"intlbackslash\":      \"IntlBackslash\",\n\t\"numpadenter\":        \"NumpadEnter\",\n\t\"numpadequal\":        \"NumpadEqual\",\n\t\"numpadseparator\":    \"NumpadSeparator\",\n"
+        }
+      ],
+      "output": "f6efbf05fa61f9bd1cadbe8f497472df8b6dd974c96360e3ffe086a222b122ad"
+    },
+    {
+      "path": "internal/accelerator/keysym.go",
+      "input": "416d2b289fb11ccf39a685fc0b2bbde53ac0909586027f632d1c11891219a67c",
+      "edits": [
+        {
+          "before": "\t\"NumMult\": \"KP_Multiply\", \"NumDiv\": \"KP_Divide\",\n",
+          "after": "\t\"NumMult\": \"KP_Multiply\", \"NumDiv\": \"KP_Divide\",\n\t\"Pause\": \"Pause\", \"ContextMenu\": \"Menu\", \"IntlBackslash\": \"less\",\n\t\"NumpadEnter\": \"KP_Enter\", \"NumpadEqual\": \"KP_Equal\", \"NumpadSeparator\": \"KP_Separator\",\n"
+        }
+      ],
+      "output": "a023e0925d5750d4946ed091fac46e55b3be3549f9642695051df9a044ba1d7e"
+    },
+    {
+      "path": "internal/linux/dialog.go",
+      "input": "3b91c197755085abbe88fd4f02e83376574aad12109405271eb853be2dc60826",
+      "edits": [
+        {
+          "before": "// ShowOpenDialog shows the file dialog",
+          "after": "func fileDialogParent(parent platform.Window) ptr {\n\t// GtkFileDialog can export the parent to a portal. Layer-shell surfaces have no xdg_toplevel to export.\n\tif w, ok := parent.(*window); ok && w != nil && w.layer {\n\t\treturn 0\n\t}\n\treturn parentWindow(parent)\n}\n\n// ShowOpenDialog shows the file dialog"
+        },
+        {
+          "before": "start(dlg, parentWindow(parent), cancellable, cbAsyncReady, data)",
+          "after": "start(dlg, fileDialogParent(parent), cancellable, cbAsyncReady, data)"
+        },
+        {
+          "before": "gtkFileDialogSave(dlg, parentWindow(parent), cancellable, cbAsyncReady, data)",
+          "after": "gtkFileDialogSave(dlg, fileDialogParent(parent), cancellable, cbAsyncReady, data)"
+        }
+      ],
+      "output": "5b99140f2bffa6c3171f903ac8adc36d505b54eae499c31f397aefa0ad87767b"
+    },
+    {
+      "path": "internal/darwin/window.go",
+      "input": "319f7cf4326becdcd3bb3e39243c8dca173448ceadd58dd9c4d84b702258cbfa",
+      "edits": [
+        {
+          "before": "type window struct {",
+          "after": "type window struct {\n\tpassivePanel, requestingKey bool"
+        },
+        {
+          "before": "func (w *window) Show() {",
+          "after": "func (w *window) SetPassivePanel() bool {\n\tif !w.opts.Panel || w.opts.Flyout != nil || !w.opts.Focusable {\n\t\treturn false\n\t}\n\tw.passivePanel = true\n\tsend(w.win, \"setBecomesKeyOnlyIfNeeded:\", 1)\n\treturn true\n}\n\nfunc (w *window) Show() {\n\tif w.passivePanel && !w.requestingKey {\n\t\tw.requestingKey = true\n\t\tdefer func() { w.requestingKey = false }()\n\t}"
+        },
+        {
+          "before": "func (w *window) Focus() {",
+          "after": "func (w *window) Focus() {\n\tif w.passivePanel && !w.requestingKey {\n\t\tw.requestingKey = true\n\t\tdefer func() { w.requestingKey = false }()\n\t}"
+        },
+        {
+          "before": "return w == nil || w.opts.Focusable",
+          "after": "if w != nil && w.passivePanel && !w.requestingKey {\n\t\t\t\treturn sendBool(self, \"isKeyWindow\")\n\t\t\t}\n\t\t\treturn w == nil || w.opts.Focusable"
+        }
+      ],
+      "output": "1f68f87f7d527ba643431baf08bab1b04bea77986a089adfdbda185556a888ab"
+    }
+  ]
+}

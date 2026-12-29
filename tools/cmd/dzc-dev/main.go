@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/generate"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/mygo"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/version"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/winicon"
 )
 
 const usage = `dzc-dev [--root DIR] COMMAND
@@ -19,6 +21,8 @@ const usage = `dzc-dev [--root DIR] COMMAND
   generate protocol|i18n|emoji|themes [--check]   generate or verify one group
   generate themes --refresh [--check]   use the cached pinned modules
   generate themes --native-source DIR --presets-source DIR [--check]
+  mygo prepare DIR          prepare an isolated, verified replacement module
+  windows-icon ARCH FILE    write the desktop COFF resource (amd64 or arm64)
 `
 
 func repository(dir string, explicit bool) (string, error) {
@@ -57,6 +61,23 @@ func run(args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "windows-icon":
+		if len(args) != 3 {
+			return errors.New(usage)
+		}
+		if err := winicon.Write(root, args[1], args[2]); err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(map[string]string{"arch": args[1], "resource": args[2]})
+	case "mygo":
+		if len(args) != 3 || args[1] != "prepare" || args[2] == "" {
+			return errors.New(usage)
+		}
+		result, err := mygo.Prepare(root, args[2])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
 	case "generate":
 		var opts generate.Options
 		name := ""
