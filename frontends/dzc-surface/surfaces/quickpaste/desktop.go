@@ -282,6 +282,12 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 				p.window.Show()
 				p.window.Focus()
 			}
+			// On X11 a window manager can replace the initial position when it
+			// maps a hidden window. Repeat the request on the mapped surface,
+			// before returning to the event loop or handling a pointer gesture.
+			if runtime.GOOS == "linux" && !platform.NativeWayland() && !p.ringLayout {
+				p.local.placeAtCursor(p.window)
+			}
 			if host != nil {
 				p.watchDesktopDisplay(host, ticket)
 			}
