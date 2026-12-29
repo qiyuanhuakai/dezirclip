@@ -14,7 +14,14 @@ func (s nativeWindowSurface) transparentCanvas() bool {
 func (n *nativeMain) desktopStyles() desktop.Styles {
 	options := desktop.Options{InterfaceFont: nativeInterfaceFont(n.preferences), MonospaceFont: n.mainMonospaceFont()}
 	if presentation := n.presentation; presentation != nil {
-		options.SurfaceOpacity = func() int { return presentation.surface.Get().opacity }
+		glass := n.desktopGlass()
+		options.SurfaceOpacity = func() int {
+			s := presentation.surface.Get()
+			if glass && s.bitmap == nil {
+				return desktopGlassLayers(s.opacity).card
+			}
+			return s.opacity
+		}
 		options.TransparentCanvas = func() bool {
 			return presentation.surface.Get().transparentCanvas()
 		}

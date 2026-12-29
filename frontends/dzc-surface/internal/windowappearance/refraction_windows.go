@@ -148,10 +148,20 @@ func lensRect(r windows.Rect) image.Rectangle {
 func asWinRect(r image.Rectangle) windows.Rect {
 	return windows.Rect{Left: int32(r.Min.X), Top: int32(r.Min.Y), Right: int32(r.Max.X), Bottom: int32(r.Max.Y)}
 }
+
+func eligibleLensSource(pid uint32, flags uintptr) bool {
+	// WS_EX_NOREDIRECTIONBITMAP also occurs on the Windows 11 desktop
+	// and DirectComposition windows. Let DWM decide thumbnail support.
+	const layered, transparent = 0x80000, 0x20
+	return pid != 0 && pid != windows.GetCurrentProcessId() && flags&(layered|transparent) == 0
+}
+
 func (l *desktopLens) sources(area image.Rectangle) []lensSource {
 	id := uintptr(l.b.hwnd)
 	var sources []lensSource
-	for count := 0; count < 128; count++ {
+	// GW_HWNDNEXT includes hidden utility windows. Explorer's desktop can be
+	// hundreds of entries down. Bound traversal independently of tile count.
+	for count := 0; count < 4096; count++ {
 		id, _, _ = lensNext.Call(id, 2) // GW_HWNDNEXT, front to back
 		if id == 0 {
 			break
@@ -173,10 +183,8 @@ func (l *desktopLens) sources(area image.Rectangle) []lensSource {
 		flags, _, _ := windowStyle.Call(id, ^uintptr(19))
 		var pid uint32
 		lensOwner.Call(id, uintptr(unsafe.Pointer(&pid)))
-		// Other DezirClip windows, layered overlays and unredirected windows
-		// block their area but must never be mirrored.
-		opaque := pid != 0 && pid != windows.GetCurrentProcessId() && flags&(0x80000|0x200000|0x20) == 0
-		sources = append(sources, lensSource{id, rect.Sub(area.Min), opaque})
+		// Unsupported sources still occlude all windows behind them.
+		sources = append(sources, lensSource{id, rect.Sub(area.Min), eligibleLensSource(pid, flags)})
 		if area.In(rect) || len(sources) >= 8 {
 			break
 		}
@@ -187,6 +195,7 @@ func (l *desktopLens) draw() {
 	host := uintptr(l.b.hwnd)
 	if !visibleForLens(host) || l.b.opacity == 0 {
 		l.clear()
+		l.schedule(500 * time.Millisecond)
 		return
 	}
 	var r windows.Rect
@@ -233,11 +242,16 @@ func (l *desktopLens) draw() {
 		sizes[source.id] = source.rect.Size()
 	}
 	for _, tile := range tiles {
-		if !l.attach(tile, sizes[tile.source]) {
-			l.clear()
-			l.area, l.last = area, sources
-			return
+		// A refused or mismatched thumbnail must not tear down other
+		// windows' edges. Do not re-plan tiles through this occluder.
+		if size, ok := sizes[tile.source]; ok && !l.attach(tile, size) {
+			delete(sizes, tile.source)
 		}
+	}
+	if len(l.handles) == 0 {
+		l.clear()
+		l.area, l.last = area, sources
+		return
 	}
 	if ok, _, _ := setPos.Call(l.layer, host, 0, 0, 0, 0, 0x53); ok == 0 {
 		l.clear()
@@ -249,10 +263,22 @@ func (l *desktopLens) attach(tile lensTile, size image.Point) bool {
 	if int32(hr) < 0 {
 		return false
 	}
-	l.handles = append(l.handles, h)
 	var dim struct{ W, H int32 }
-	if hr, _, _ := lensSize.Call(h, uintptr(unsafe.Pointer(&dim))); int32(hr) < 0 || size != image.Pt(int(dim.W), int(dim.H)) {
+	if hr, _, _ := lensSize.Call(h, uintptr(unsafe.Pointer(&dim))); int32(hr) < 0 {
+		lensUnregister.Call(h)
 		return false
+	}
+	if size != image.Pt(int(dim.W), int(dim.H)) {
+		// Some frames include the invisible resize margin. Only accept a
+		// second exact match, with the source origin corrected accordingly.
+		var outer, inner windows.Rect
+		ok, _, _ := lensBounds.Call(tile.source, uintptr(unsafe.Pointer(&outer)))
+		hr, _, _ := lensAttribute.Call(tile.source, 9, uintptr(unsafe.Pointer(&inner)), unsafe.Sizeof(inner))
+		if ok == 0 || int32(hr) < 0 || lensRect(inner).Size() != size || lensRect(outer).Size() != image.Pt(int(dim.W), int(dim.H)) || !lensRect(inner).In(lensRect(outer)) {
+			lensUnregister.Call(h)
+			return false
+		}
+		tile.src = tile.src.Add(lensRect(inner).Min.Sub(lensRect(outer).Min))
 	}
 	props := struct {
 		flags           uint32
@@ -261,5 +287,10 @@ func (l *desktopLens) attach(tile lensTile, size image.Point) bool {
 		visible, client int32
 	}{31, asWinRect(tile.dst), asWinRect(tile.src), tile.alpha, 1, 0}
 	hr, _, _ = lensUpdate.Call(h, uintptr(unsafe.Pointer(&props)))
-	return int32(hr) >= 0
+	if int32(hr) < 0 {
+		lensUnregister.Call(h)
+		return false
+	}
+	l.handles = append(l.handles, h)
+	return true
 }

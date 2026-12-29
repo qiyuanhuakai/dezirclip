@@ -9,11 +9,11 @@ func TestLensVisiblePixelsOnly(t *testing.T) {
 	for _, scale := range []float64{1, 1.25, 1.5, 2, 3} {
 		bounds := image.Rect(0, 0, 593, 744)
 		strips := lensStrips(bounds.Size(), int(14*scale), scale)
-		if len(strips) != 20 {
+		if len(strips) != 32 {
 			t.Fatalf("strips %d", len(strips))
 		}
 		for i, s := range strips {
-			if s.dst.Empty() || s.src.Empty() || !s.dst.In(bounds) || !s.src.In(bounds) || s.dst.Overlaps(bounds.Inset(int(17*scale))) {
+			if s.dst.Empty() || s.src.Empty() || !s.dst.In(bounds) || !s.src.In(bounds) || s.dst.Overlaps(bounds.Inset(int(29*scale))) {
 				t.Fatal(s)
 			}
 			for _, p := range strips[:i] {
@@ -56,5 +56,38 @@ func TestLensDegenerateAndUnsupported(t *testing.T) {
 	r := image.Rect(0, 0, 300, 420)
 	if len(lensTiles(lensStrips(r.Size(), 16, 1), []lensSource{{2, r, false}, {3, r, true}})) > 0 {
 		t.Fatal("unsupported foreground must occlude")
+	}
+}
+
+func TestLensBendsHorizontalDetailOnBothSides(t *testing.T) {
+	for _, scale := range []float64{1, 1.25, 1.5, 2} {
+		r := image.Rect(0, 0, 600, 740)
+		tiles := lensTiles(lensStrips(r.Size(), 20, scale), []lensSource{{1, r, true}})
+		var left, right int
+		for _, tile := range tiles {
+			if tile.dst.Dy() < r.Dy()/2 {
+				continue
+			}
+			if tile.dst.Min.X < r.Dx()/2 {
+				left = max(left, tile.dst.Max.Y-tile.src.Max.Y)
+			} else {
+				right = max(right, tile.src.Min.Y-tile.dst.Min.Y)
+			}
+		}
+		if min(left, right) < int(5*scale) {
+			t.Fatalf("scale %g, tangent %d / %d", scale, left, right)
+		}
+	}
+}
+
+func TestLensPreservesOuterStripsOnCrowdedDesktop(t *testing.T) {
+	r := image.Rect(0, 0, 800, 740)
+	var stack []lensSource
+	for i := range 8 {
+		stack = append(stack, lensSource{uintptr(i + 1), image.Rect(100*i, 0, 100*i+100, 740), true})
+	}
+	got := lensTiles(lensStrips(r.Size(), 20, 1), stack)
+	if len(got) != 80 {
+		t.Fatalf("expected bounded partial lens, got %d tiles", len(got))
 	}
 }

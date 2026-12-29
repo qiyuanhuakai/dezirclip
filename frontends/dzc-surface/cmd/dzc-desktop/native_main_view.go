@@ -32,6 +32,37 @@ func (n *nativeMain) controlSurfaceOpacity() int {
 	return n.currentSurfaceOpacity()
 }
 
+// The slider controls one surface. Give the card some of the pigment and
+// solve for the remaining window tint: 1-(1-card)*(1-window) = opacity.
+// The compositor blends sharp/blurred detail separately, below both tints.
+type glassLayers struct {
+	blur, card int
+	tint       float32
+}
+
+func desktopGlassLayers(percent int) glassLayers {
+	p := min(100, max(0, percent))
+	const cardShare = 32
+	return glassLayers{
+		card: (p*cardShare + 50) / 100,
+		tint: float32(p*(100-cardShare)) / float32(10000-p*cardShare),
+		blur: (p*40 + 99) / 100,
+	}
+}
+
+func (n *nativeMain) desktopGlass() bool {
+	return runtime.GOOS == "windows" && n.windows11 && n.theme == windowappearance.LiquidGlass
+}
+
+func (n *nativeMain) glassBrushOpacity() int {
+	if n.desktopGlass() && n.presentation != nil {
+		if s := n.presentation.surface.Get(); s.bitmap == nil {
+			return desktopGlassLayers(s.opacity).blur
+		}
+	}
+	return n.controlSurfaceOpacity()
+}
+
 const nativeAppearanceMotion = 160 * time.Millisecond
 
 var nativePanelEnter = style.Of(
@@ -120,7 +151,7 @@ func (n *nativeMain) drawWindow() {
 				radius = float32(tokens.Radius)
 			}
 			frame := n.windowFrame()
-			n.materialInfo = frame.Observe(c, n.window, n.mode, "history", n.controlSurfaceOpacity, func() bool {
+			n.materialInfo = frame.Observe(c, n.window, n.mode, "history", n.glassBrushOpacity, func() bool {
 				s := presentation.surface.Get()
 				return s.bitmap != nil && (frame.Kind != windowappearance.LiquidGlass || !s.transparentCanvas())
 			})
@@ -163,6 +194,9 @@ func (n *nativeMain) drawWindow() {
 				if glass && state.bitmap == nil {
 					return style.Transparent
 				}
+				if n.desktopGlass() && state.bitmap == nil {
+					return preset.WindowBackground(100).Alpha(desktopGlassLayers(state.opacity).tint)
+				}
 				if systemTint && state.bitmap == nil {
 					return preset.SystemBackdropBackground(state.opacity)
 				}
@@ -192,7 +226,7 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 			})
 		})
 		main := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6), style.Radius(radius),
-			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: nativeAppearanceMotion}, Colors: true}),
+			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: nativeAppearanceMotion}, Colors: !n.desktopGlass()}),
 			style.Background(func() style.Color {
 				if material {
 					return tint(presentation.surface.Get())

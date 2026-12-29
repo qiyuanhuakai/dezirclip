@@ -44,6 +44,19 @@ func TestBackdropRestoresChildClipping(t *testing.T) {
 		}
 	}
 }
+func TestDesktopLensSourceEligibility(t *testing.T) {
+	const desktop = 0x200080 // observed Progman extended style on Windows 11
+	self := windows.GetCurrentProcessId()
+	other := self + 1
+	if !eligibleLensSource(other, desktop) || !eligibleLensSource(other, 0) {
+		t.Fatal("desktop and conventional windows must reach DWM")
+	}
+	if eligibleLensSource(0, desktop) || eligibleLensSource(self, desktop) ||
+		eligibleLensSource(other, desktop|0x80000) || eligibleLensSource(other, desktop|0x20) {
+		t.Fatal("unknown owners, local windows and overlays must only occlude")
+	}
+}
+
 func TestGlassHostBrushDoesNotCoverContours(t *testing.T) {
 	for _, mode := range []string{"light", "dark"} {
 		f := Builtin(LiquidGlass, mode)

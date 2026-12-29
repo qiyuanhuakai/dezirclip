@@ -21,7 +21,10 @@ func lensStrips(size image.Point, radius int, scale float64) []lensStrip {
 	px := func(v int) int { return int(math.Round(float64(v) * scale)) }
 	// Depth, sampling depth, strength. The outer shoulder compresses
 	// detail, the inner slope stretches it and fades into the clear center.
-	stops := [][3]int{{1, 1, 85}, {3, 6, 175}, {5, 10, 203}, {8, 12, 172}, {12, 14, 112}, {16, 16, 0}}
+	stops := [][3]int{
+		{1, 1, 162}, {2, 5, 216}, {4, 11, 244}, {6, 16, 252},
+		{9, 18, 244}, {12, 20, 217}, {16, 22, 177}, {21, 24, 89}, {28, 28, 0},
+	}
 	for i, end := range stops[1:] {
 		start := stops[i]
 		d, e, a, b := px(start[0]), px(end[0]), px(start[1]), px(end[1])
@@ -96,11 +99,24 @@ func lensTiles(strips []lensStrip, sources []lensSource) []lensTile {
 					continue
 				}
 				clip := lensStrip{s.dst.Intersect(piece), s.src.Intersect(piece).Sub(window.rect.Min), s.alpha}
+				// A normal offset alone cannot bend horizontal lines on the
+				// sides. Stretch a little along the tangent, within the already
+				// visible span, so we never sample across another window.
+				if vertical {
+					delta := (s.src.Min.X - s.dst.Min.X + s.src.Max.X - s.dst.Max.X) / 3
+					if delta < 0 {
+						clip.src.Min.Y += min(-delta, clip.src.Dy()/8)
+					} else {
+						clip.src.Max.Y -= min(delta, clip.src.Dy()/8)
+					}
+				}
 				if !clip.dst.Empty() && !clip.src.Empty() {
 					result = append(result, lensTile{window.id, clip})
 				}
-				if len(result) > limit {
-					return nil
+				if len(result) == limit {
+					// Outer strips are generated first. Preserve those on a
+					// crowded desktop rather than losing the entire effect.
+					return result
 				}
 			}
 			remaining = next

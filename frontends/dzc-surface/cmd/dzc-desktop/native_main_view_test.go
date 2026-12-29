@@ -858,6 +858,40 @@ func TestNativeMainUsesSavedInterfaceFont(t *testing.T) {
 	}
 }
 
+func TestGlassOpacityBudget(t *testing.T) {
+	prev := desktopGlassLayers(0)
+	for p := 0; p <= 100; p++ {
+		v := desktopGlassLayers(p)
+		alpha := v.tint + (1-v.tint)*float32(v.card)/100
+		if diff := alpha - float32(p)/100; diff < -0.006 || diff > 0.006 || v.tint < prev.tint || v.card < prev.card || v.blur < prev.blur || v.blur > 40 {
+			t.Fatalf("opacity %d: layers %+v, combined alpha %.3f", p, v, alpha)
+		}
+		prev = v
+	}
+}
+
+func TestWindowsGlassPanelFollowsSlider(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows host backdrop")
+	}
+	for _, mode := range []string{"light", "dark"} {
+		n := nativeMain{theme: "liquid-glass", mode: mode, windows11: true, preferences: map[string]string{"app.language": "en"}}
+		n.configureThemes(n.theme, "", "")
+		tester := ui.NewTester(n.windowContent(), 360, 400)
+		for _, p := range []int{0, 10, 21, 35, 50, 65, 85, 100, 21, 0} {
+			n.surfaceOpacityDraft = &p
+			n.syncNativeView()
+			tester.Frame()
+			tester.Advance(nativeAppearanceMotion)
+			got := int(tester.Image().RGBAAt(340, 380).A)
+			want := (p*255 + 50) / 100
+			if got < want-14 || got > want+14 || (p == 0 || p == 100) && got != want {
+				t.Fatalf("%s %d%%: panel alpha %d, expected near %d", mode, p, got, want)
+			}
+		}
+	}
+}
+
 func TestNativeWindowsBackdropTint(t *testing.T) {
 	for _, preset := range []struct {
 		theme string

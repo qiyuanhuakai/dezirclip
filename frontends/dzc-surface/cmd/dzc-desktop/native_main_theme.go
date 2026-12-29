@@ -214,7 +214,12 @@ func (n *nativeMain) windowFrame() windowappearance.Frame {
 			}
 			frame.Radius = shape.Radius
 		}
-		return frame.WithGlassOpacity(n.currentSurfaceOpacity()).WithRefraction(n.preferences[protocol.SettingGlassRefraction] == "true" && n.currentSurfaceOpacity() > 0 && n.authorizedBackground() == nil)
+		opacity := n.currentSurfaceOpacity()
+		desktop := n.authorizedBackground() == nil
+		if desktop && n.desktopGlass() {
+			opacity = desktopGlassLayers(opacity).blur
+		}
+		return frame.WithGlassOpacity(opacity).WithRefraction(n.preferences[protocol.SettingGlassRefraction] == "true" && opacity > 0 && desktop)
 	}
 	return windowappearance.Frame{Kind: n.themeBase()}.WithGlassOpacity(n.currentSurfaceOpacity())
 }
