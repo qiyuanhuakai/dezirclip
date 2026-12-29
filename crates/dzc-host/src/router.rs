@@ -385,16 +385,34 @@ impl Host {
         if hello.protocol_version.major != wire::VERSION.major { return Err(WireErrorCode::ProtocolMismatch); }
         let mut session = self.grants.accept(&hello)?;
         session.peer = peer;
-        let available = self.capabilities(&session);
-        if hello.required_capabilities.iter().any(|capability| !available.methods.contains(capability)
-            && !available.permissions.iter().any(|permission| serde_json::to_value(permission).ok().and_then(|value| value.as_str().map(str::to_owned)).as_ref() == Some(capability))) {
-            return Err(WireErrorCode::UnsupportedCapability);
+        // Most short-lived desktop reads only require desktop.history.page.
+        // Resolve those after grant authentication without probing unrelated
+        // platform resources. Never cache a grant or a dynamic capability.
+        let base = Self::desktop_methods(&session).unwrap_or_default();
+        if !hello.required_capabilities.iter().all(|name| base.contains(&name.as_str())) {
+            let available = self.capabilities(&session);
+            if hello.required_capabilities.iter().any(|capability| !available.methods.contains(capability)
+                && !available.permissions.iter().any(|permission| serde_json::to_value(permission).ok().and_then(|value| value.as_str().map(str::to_owned)).as_ref() == Some(capability))) {
+                return Err(WireErrorCode::UnsupportedCapability);
+            }
         }
         let response = HelloResult { session_id: session.id().into(), protocol_version: wire::VERSION,
             core_version: env!("CARGO_PKG_VERSION").into(), permissions: session.permissions().to_vec(), state: self.snapshot()?, max_frame_bytes: wire::MAX_FRAME_BYTES as u32 };
         result("HelloResult", &response)?;
         Ok((session, response))
     }
+    // This is the exact subset of the catalog that needs neither a platform
+    // capability check nor extended-method negotiation. Keep catalog order.
+    fn desktop_methods(session: &Session) -> Option<&'static [&'static str]> {
+        const METHODS: &[&str] = &[
+            "desktop.history.page", "desktop.tags.page", "desktop.history.get",
+            "desktop.history.summary", "desktop.history.qr", "desktop.history.mutate",
+            "desktop.snapshot.read", "desktop.capture.begin", "desktop.capture.write", "desktop.capture.finish",
+        ];
+        (session.role() == ClientRole::Desktop && session.permissions().contains(&Permission::DesktopHistory))
+            .then_some(METHODS)
+    }
+
     fn capabilities(&self, session: &Session) -> CapabilityReport {
         let service_transition = dzc_platform::ipc::ProcessExit::ensure_supported().is_ok();
         let mut methods = vec!["capabilities", "health", "history.list", "history.search", "privacy.get", "events.subscribe", "service.status", "surface.capabilities", "surface.history.list", "surface.history.search"];
@@ -410,7 +428,7 @@ impl Host {
         if session.theme_control() {
             methods.extend(["desktop.themes.list", "desktop.themes.reset_layout", "desktop.themes.get", "desktop.themes.inspect", "desktop.themes.import", "desktop.themes.export"]);
         }
-        if can(Permission::DesktopHistory) && session.role() == ClientRole::Desktop {
+        if let Some(desktop_methods) = Self::desktop_methods(session) {
             methods.push("desktop.settings.capture.get");
             if can(Permission::PrivacyWrite) { methods.push("desktop.settings.capture.set"); }
             #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
@@ -509,7 +527,7 @@ impl Host {
                     "desktop.tags.delete_entries", "desktop.history.count"]);
                 methods.extend(["desktop.history.clear", "desktop.history.reorder", "desktop.tags.create", "desktop.tags.rename", "desktop.tags.remove"]);
             }
-            methods.extend(["desktop.history.page", "desktop.tags.page", "desktop.history.get", "desktop.history.summary", "desktop.history.qr", "desktop.history.mutate", "desktop.snapshot.read", "desktop.capture.begin", "desktop.capture.write", "desktop.capture.finish"]);
+            methods.extend_from_slice(desktop_methods);
             if self.actions.can_copy() {methods.extend(["desktop.clipboard.copy", "desktop.clipboard.transform_copy", "desktop.clipboard.qr_copy", "desktop.clipboard.ocr_copy", "desktop.surface.copy"]);}
             #[cfg(target_os = "linux")]
             if can(Permission::ClipboardCopy) && dzc_platform::runtime::needs_foreground_clipboard() {
@@ -1271,6 +1289,45 @@ pub(crate) mod tests {
         worker.join().unwrap();
         assert!(result.is_ok(), "status reads were blocked behind a mutation");
     }
+    #[test]
+    fn desktop_hello_only_probes_the_platform_for_dynamic_requirements() {
+        struct Probe(AtomicBool);
+        impl HostActions for Probe {
+            fn platform_capabilities(&self) -> Value {
+                self.0.store(true, Ordering::SeqCst);
+                serde_json::json!({})
+            }
+            fn can_copy(&self) -> bool { false }
+            fn copy(&self, _: dzc_core::ports::ClipboardPayload) -> Result<(), WireErrorCode> { Err(WireErrorCode::Unavailable) }
+            fn can_paste(&self) -> bool { false }
+            fn paste(&self) -> Result<(), WireErrorCode> { Err(WireErrorCode::Unavailable) }
+            fn stop_helpers(&self) -> Result<(), WireErrorCode> { Ok(()) }
+            fn revoke_private_exports(&self) -> Result<(), WireErrorCode> { Ok(()) }
+        }
+        let original = synthetic_host();
+        let probe = Arc::new(Probe(AtomicBool::new(false)));
+        let host = Host::new(HostOptions {
+            mode: HostMode::Service, history: original.history.clone(),
+            directory: original.directory.clone(), actions: probe.clone(),
+        }).unwrap();
+        let grant = host.grants.issue_control(ClientRole::Desktop).unwrap();
+        let mut request = hello(ClientRole::Desktop);
+        request.required_capabilities.push("desktop.history.page".into());
+        assert!(matches!(host.hello(request.clone()), Err(WireErrorCode::UnsupportedCapability)));
+        request.grant = Some(grant.token().into());
+        probe.0.store(false, Ordering::SeqCst);
+        let (desktop, _) = host.hello(request.clone()).unwrap();
+        assert!(!probe.0.load(Ordering::SeqCst));
+        let report = host.capabilities(&desktop);
+        assert!(probe.0.swap(false, Ordering::SeqCst));
+        for &name in Host::desktop_methods(&desktop).unwrap() {
+            assert!(report.methods.iter().any(|method| method == name));
+        }
+        request.required_capabilities.push("desktop.clipboard.copy".into());
+        assert!(matches!(host.hello(request), Err(WireErrorCode::UnsupportedCapability)));
+        assert!(probe.0.load(Ordering::SeqCst));
+    }
+
     #[test]
     fn extended_catalog_is_negotiated_within_each_clients_schema_limit() {
         let host = synthetic_host();
