@@ -994,22 +994,19 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.3'
-          cache-dependency-path: frontends/dzc-surface/go.sum
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
+          cache-dependency-path: |
+            tools/go.sum
+            frontends/dzc-surface/go.sum
       - name: Build the symbolized Service and its actual MyGo launcher
         shell: pwsh
         run: |
-          cargo build --locked -p dzc-cli -p dzc-service --no-default-features --features dzc-cli/native-screen,dzc-service/native-screen --bin dzc --bin dzc-service
+          go -C tools run -mod=readonly ./cmd/dzc-dev build --debug --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node scripts/build-surface.mjs --desktop
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item artifacts/dzc-desktop/x86_64-pc-windows-msvc/dzc-desktop.exe target/debug/ -ErrorAction Stop
+          Copy-Item artifacts/dzc-desktop/x86_64-pc-windows-msvc/dzc-desktop.exe target/x86_64-pc-windows-msvc/debug/ -ErrorAction Stop
       - name: Diagnose Windows Service startup crashes with local symbols
         timeout-minutes: 20
         shell: powershell
-        run: ./scripts/tests/mygo-service-crash-stacks.ps1 -Desktop target/debug/dzc-desktop.exe
+        run: ./scripts/tests/mygo-service-crash-stacks.ps1 -Desktop target/x86_64-pc-windows-msvc/debug/dzc-desktop.exe
 
   standalone-cli:
     needs: ci-desktop-plan

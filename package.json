@@ -8,8 +8,7 @@
     "release:set-version": "node scripts/set-release-version.mjs",
     "surface:build": "node scripts/build-surface.mjs",
     "desktop:mygo:build": "node scripts/build-surface.mjs --desktop",
-    "build": "node scripts/build-native.mjs",
-    "theme:preview": "node scripts/preview-native-theme.mjs"
+    "build": "go -C tools run -mod=readonly ./cmd/dzc-dev build"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.3"

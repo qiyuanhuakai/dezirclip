@@ -4,19 +4,24 @@
 
 ## 开发与依赖
 
-使用稳定版 Rust、Go 1.27.3、Node.js 22 和 `package.json` 指定的 pnpm。部分仓库验收使用 Python 3.13。用户运行桌面、创作主题和执行独立 CLI 都不需要安装这些开发工具。Linux 本地桌面需要 GTK 4.14 或更高版本，旧系统优先使用 AppImage。
+本地构建需要 Git、稳定版 Rust、Go 1.27.3 和平台编译工具。Linux 本地桌面需要 GTK 4.14 或更高版本，旧系统优先使用 AppImage。部分仓库验收和发行流程仍需 Node.js 22、`package.json` 指定的 pnpm 和 Python 3.13。用户运行桌面、创作主题和执行独立 CLI 都不需要安装这些开发工具。
 
 ```sh
-pnpm install --frozen-lockfile
 (cd tools && go test -mod=readonly ./... && go run -mod=readonly ./cmd/dzc-dev version check)
 go -C tools run -mod=readonly ./cmd/dzc-dev generate --check
 cargo test --locked -p dzc-core -p dzc-protocol
 (cd clients/go && go test ./...)
 (cd frontends/dzc-surface && go test ./...)
-pnpm run build
+go -C tools run -mod=readonly ./cmd/dzc-dev build
 ```
 
-`scripts/build-native.mjs` 让 Cargo 在同一依赖图中构建所需的 Rust 可执行文件，再由 `scripts/build-surface.mjs` 构建 Native。Windows 和 Linux 输出至 `artifacts/dzc-desktop/<target>`。macOS 在 `scripts/bundle-macos.sh` 中组装主程序、Darwin helper 和离线工具，签名后按架构制成 DMG。
+`dzc-dev build [--target <triple>] [--debug]` 一次调用 Cargo 构建配套程序，再用隔离的 MyGo 模块编译桌面。省略目标时使用 Rust 主机三元组。Windows 和 Linux 输出至 `artifacts/dzc-desktop/<target>`。同架构构建读回程序身份，交叉构建标记为未执行。macOS 的 Rust helper 和离线工具保留在 Cargo 目标目录，签名与 DMG 仍由发行流程处理。`--helpers-only` 仅构建 Rust 程序。
+
+从仓库根目录运行 `go -C tools build -mod=readonly -o ../dist/dzc-dev ./cmd/dzc-dev`，Windows 请把输出名改为 `dzc-dev.exe`。加入 PATH 后可从子目录调用，或在子命令前指定 `--root DIR`。相对输入路径基于工具进程的当前目录。
+
+- `dzc-dev generate --check` 只读核对协议、三语消息、内置主题及表情资源嵌入。单独更新使用 `dzc-dev generate protocol`、`i18n`、`themes` 或 `emoji`。表情命令只同步已有目录与预览素材。
+- `dzc-dev generate themes --refresh --check` 同时核对已缓存的公开模块、Iris 与契约。两份本地模块需显式指定 `--native-source` 和 `--presets-source`，与 `--refresh` 互斥。
+- `dzc-dev theme preview design/themes/cove.theme.json dist/cove-preview` 使用 Rust 校验器和 MyGo 合成数据渲染，目标目录必须尚不存在。安装版仍用 `dzc theme preview`。
 
 `@tauri-apps/cli` 只在发行脚本中承担现有更新签名格式的生成与测试。替换它前必须用已发布的 Native 客户端、公钥和错签反例验证互通。常规构建不编译 Tauri 桌面，不构建 React 资源，也不打包 WebView2、GTK 3 或 WebKitGTK。
 

@@ -2,7 +2,9 @@
 
 基线为 [RC 1 的脚本](https://github.com/qiyuanhuakai/dezirclip/blob/v0.4.0-rc.1/scripts/mygo-surface-patch.mjs) 与 [MyGo beta.2](https://github.com/egoist/mygo/tree/5a4a5d184b8baa1fe4917e4c28d6000d839cf873)。本次使用 [MyGo beta.17](https://github.com/egoist/mygo/tree/a50dce03bec3565d10d4550e736e162928b959e5) 和 [Deziro UI 0.10.5](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.5)。旧编号按旧脚本执行 `replacePatch` 的顺序排列，包含导入项和字段声明。一个行为可涉及多处替换。
 
-[当前构建脚本](../scripts/mygo-surface-patch.mjs) 使用 [v14 清单](../frontends/dzc-surface/internal/buildinfo/mygo-toolkit.json)。替换点从 55 处降至 49 处，改写的上游文件从 18 个降至 16 个。两版均另加一个 [Wayland 相对指针文件](../frontends/dzc-surface/internal/buildinfo/patches/wayland-relative-pointer.go.in)。常规模块保留公开版本，构建只在独立副本中修改代码。
+当前使用 [v15 清单](../frontends/dzc-surface/internal/buildinfo/mygo-toolkit.json)。[Go 构建器](../tools/internal/mygo/prepare.go) 根据[有序替换表](../tools/internal/mygo/edits.json)对 16 份源码做 48 处替换，再加入[Wayland 相对指针文件](../frontends/dzc-surface/internal/buildinfo/patches/wayland-relative-pointer.go.in)。每个替换点必须恰好命中一次，文件原文与结果都校验 SHA-256。常规模块保留公开版本，构建只在独立副本中修改代码。下方的 49 处及旧编号用于追溯 v14 评审。
+
+运行 `dzc-dev mygo prepare DIR` 可在已有目录中单独生成临时模块和 `surface.mod`。Go 构建凭据的 `sorted-path-map-v1` 使用按路径排序的 JSON 对象计算目录摘要。过渡期 [Node 调用方](../scripts/mygo-surface-patch.mjs) 复用相同 Go 生成器，保留历史排序和数组格式。跨格式复核应比较逐文件摘要。
 
 ### v14 的 Linux 变更
 
@@ -53,6 +55,6 @@
 ## 复核步骤
 
 1. 对照 Go 模块标签、提交、`go.sum` 与清单。检查上游原文、应用调用点及替代路径。逐文件核对原始摘要和每个替换点的唯一性。
-2. 在仓库根目录运行 `node --test scripts/tests/mygo-surface-patch.node.mjs scripts/tests/surface-build.node.mjs`，再运行 `pnpm run build`。查看生成的 `*.proof.json`，核对实际变更清单和目录摘要。
+2. 在仓库根目录运行 `go -C tools test -mod=readonly ./internal/mygo ./internal/build`，再运行 `dzc-dev build`。查看生成的 `*.proof.json`，核对实际变更清单和目录摘要。
 3. 对公开模块以及构建记录中 `-modfile` 指定的副本分别跑桌面 Go 测试。Windows 构建后执行 `node scripts/tests/mygo-settings-wheel.mjs`。常规模块测试不覆盖发行副本的系统交互。
 4. 按[发行验收说明](ci.md)核对 Windows 桌面、Linux X11 / Wayland 和两种 macOS 架构。表中的移除条件是下次升级时的检查清单。具体平台的实测范围以对应提交的运行记录为准。

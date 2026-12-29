@@ -26,6 +26,7 @@ const usage = `dzc-dev [--root DIR] COMMAND
   mygo prepare DIR          prepare an isolated, verified replacement module
   windows-icon ARCH FILE    write the desktop COFF resource (amd64 or arm64)
   build [--target TRIPLE] [--debug] [--helpers-only]
+  theme preview SOURCE NEW_DIR   render light and dark offline fixtures
 `
 
 func repository(dir string, explicit bool) (string, error) {
@@ -64,6 +65,15 @@ func run(args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "theme":
+		if len(args) != 4 || args[1] != "preview" || args[2] == "" || args[3] == "" {
+			return errors.New(usage)
+		}
+		names, err := build.Preview(root, args[2], args[3])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(map[string]any{"output": args[3], "files": names})
 	case "build":
 		var opts build.Options
 		fs := flag.NewFlagSet("build", flag.ContinueOnError)

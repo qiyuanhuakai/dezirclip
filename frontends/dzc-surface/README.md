@@ -7,11 +7,10 @@ This module builds the 0.4 desktop. It uses Go 1.27.3 and MyGo v1.0.0-beta.17 wi
 Run these commands from the repository root. See [build requirements](../../docs/ci.md) and [system dependencies](../../docs/LINUX_INSTALL.md).
 
 ```sh
-pnpm install --frozen-lockfile
 go -C tools run -mod=readonly ./cmd/dzc-dev generate --check
 (cd clients/go && go test ./...)
 (cd frontends/dzc-surface && go test ./...)
-pnpm run build
+go -C tools run -mod=readonly ./cmd/dzc-dev build
 ```
 
 On Windows and Linux, keep `dzc-desktop` with the matching `dzc` and `dzc-service` in `artifacts/dzc-desktop/<target>`. On macOS use the signed app bundle with its Darwin helper and offline tools. An isolated Go executable cannot exercise the complete startup contract. For a safe preview, follow the [offline theme guide](../../docs/THEMES.md). Use synthetic data for fixtures.

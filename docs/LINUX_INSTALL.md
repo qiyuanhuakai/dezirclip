@@ -69,11 +69,10 @@ OCR 可用 Tesseract 及所需语言包，视频缩略图需要能解码该格�
 
 ## 从源码构建
 
-在满足系统包基线的 Linux 桌面安装 Rust、Go、C 编译器、pkg-config、Node 和项目指定的 pnpm。准备 D-Bus、X11、Xi、Xrandr、Xtst、PipeWire、GBM、Wayland、EGL、字体和 GTK 4 的开发包。完整版本与依赖安装以[当前 CI](../.github/workflows/ci.yml)及[发行构建](../.github/workflows/release.yml)为准。
+在满足系统包基线的 Linux 桌面安装 Git、Rust、Go 1.27.3、C 编译器和 pkg-config。准备 D-Bus、X11、Xi、Xrandr、Xtst、PipeWire、GBM、Wayland、EGL、字体和 GTK 4 的开发包。完整版本与依赖安装以[当前 CI](../.github/workflows/ci.yml)及[发行构建](../.github/workflows/release.yml)为准。
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm run build
+go -C tools run -mod=readonly ./cmd/dzc-dev build
 ```
 
 启动 `artifacts/dzc-desktop/<target>/dzc-desktop`，保留同目录下的 `dzc` 和 `dzc-service`。本机开发构建使用本机库。正式 AppImage 由[独立 Ubuntu 22.04 工具链](../scripts/compat/build-appimage.sh)构建。
