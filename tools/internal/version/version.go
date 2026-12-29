@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -149,6 +150,22 @@ func rewrite(raw []byte, names map[string]bool, old, next string) ([]byte, error
 		return nil, errors.New("incomplete version inventory")
 	}
 	buf.Write(raw[pos:])
+	if names == nil {
+		var manifest workspace
+		if err := toml.Unmarshal(buf.Bytes(), &manifest); err != nil || manifest.Workspace.Package.Version != next {
+			return nil, errors.New("rewritten workspace version did not round-trip")
+		}
+	} else {
+		for i, pkg := range parsed.Package {
+			if pkg.Source == "" && names[pkg.Name] {
+				parsed.Package[i].Version = next
+			}
+		}
+		var updated lock
+		if err := toml.Unmarshal(buf.Bytes(), &updated); err != nil || !slices.Equal(updated.Package, parsed.Package) {
+			return nil, errors.New("rewritten package versions did not round-trip")
+		}
+	}
 	return buf.Bytes(), nil
 }
 

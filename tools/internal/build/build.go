@@ -1,7 +1,6 @@
 package build
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -331,9 +330,6 @@ func desktop(root, out string, t target, e expected, initial checkout, native bo
 	b, err := json.MarshalIndent(proof, "", "  ")
 	if err != nil {
 		return nil, err
-	}
-	if !bytes.HasPrefix(b, []byte("{")) {
-		return nil, fmt.Errorf("invalid proof")
 	}
 	return []output.File{{Name: name, Data: data, Executable: true}, {Name: name + ".proof.json", Data: append(b, '\n')}}, nil
 }

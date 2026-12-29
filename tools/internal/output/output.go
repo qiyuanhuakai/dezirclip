@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -79,13 +80,13 @@ func apply(root string, files []File, check bool, rename func(string, string) er
 		} else if !errors.Is(e, os.ErrNotExist) {
 			return e
 		}
-		if f.Executable {
+		if f.Executable && runtime.GOOS != "windows" {
 			mode |= 0111
 		}
 		if f.Previous != nil && (info == nil || !bytes.Equal(old, f.Previous)) {
 			return fmt.Errorf("%s changed during preflight", name)
 		}
-		if info != nil && (bytes.Equal(old, f.Data) || f.Text && bytes.Equal(bytes.ReplaceAll(old, []byte("\r\n"), []byte("\n")), f.Data)) {
+		if info != nil && mode == info.Mode().Perm() && (bytes.Equal(old, f.Data) || f.Text && bytes.Equal(bytes.ReplaceAll(old, []byte("\r\n"), []byte("\n")), f.Data)) {
 			continue
 		}
 		if check {
@@ -101,7 +102,7 @@ func apply(root string, files []File, check bool, rename func(string, string) er
 			return e
 		}
 		if c.existed {
-			if c.backup, e = stage(path, old, mode); e != nil {
+			if c.backup, e = stage(path, old, info.Mode().Perm()); e != nil {
 				return e
 			}
 		}
