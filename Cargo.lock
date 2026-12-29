@@ -1156,7 +1156,7 @@ dependencies = [
 
 [[package]]
 name = "dzc-cli"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "aes-gcm",
  "base64",
@@ -1185,7 +1185,7 @@ dependencies = [
 
 [[package]]
 name = "dzc-core"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -1215,7 +1215,7 @@ dependencies = [
 
 [[package]]
 name = "dzc-host"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "base64",
  "dirs 5.0.1",
@@ -1238,7 +1238,7 @@ dependencies = [
 
 [[package]]
 name = "dzc-platform"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "arboard",
  "base64",
@@ -1287,7 +1287,7 @@ dependencies = [
 
 [[package]]
 name = "dzc-protocol"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "jsonschema",
  "serde",
@@ -1296,7 +1296,7 @@ dependencies = [
 
 [[package]]
 name = "dzc-service"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "clap",
  "ctrlc",

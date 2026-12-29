@@ -5,11 +5,18 @@ import (
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
+func (s nativeWindowSurface) transparentCanvas() bool {
+	return s.bitmap == nil || s.backgroundOpacity < 100
+}
+
 // The selected catalog entry determines the renderer, never its base theme.
 func (n *nativeMain) desktopStyles() desktop.Styles {
 	options := desktop.Options{InterfaceFont: nativeInterfaceFont(n.preferences), MonospaceFont: n.mainMonospaceFont()}
 	if presentation := n.presentation; presentation != nil {
 		options.SurfaceOpacity = func() int { return presentation.surface.Get().opacity }
+		options.TransparentCanvas = func() bool {
+			return presentation.surface.Get().transparentCanvas()
+		}
 	} else {
 		opacity := n.currentSurfaceOpacity()
 		options.Opacity = &opacity

@@ -119,7 +119,10 @@ func (n *nativeMain) drawWindow() {
 				radius = float32(tokens.Radius)
 			}
 			frame := n.windowFrame()
-			n.materialInfo = frame.Observe(c, n.window, n.mode, "history", func() bool { return presentation.surface.Get().bitmap != nil })
+			n.materialInfo = frame.Observe(c, n.window, n.mode, "history", func() bool {
+				s := presentation.surface.Get()
+				return s.bitmap != nil && (frame.Kind != windowappearance.LiquidGlass || !s.transparentCanvas())
+			})
 			glass := n.window != nil && windowappearance.SystemGlass(frame.Kind)
 			// PlatformInfo already reports Windows 11. Only apply the reduced
 			// tint over brushes actually installed for this frame.
@@ -217,6 +220,7 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 					}
 					current := backdrop
 					current.Opacity, current.OverImage = state.opacity, state.bitmap != nil
+					current.TranslucentImage = state.transparentCanvas()
 					// The pinned Backdrop is a comparable value. MyGo can skip a
 					// repaint when neither the opacity nor the image has changed.
 					return current

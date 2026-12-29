@@ -1,6 +1,6 @@
 # MyGo 补丁复核 · 0.4.0 RC 2
 
-基线为 [RC 1 的脚本](https://github.com/qiyuanhuakai/dezirclip/blob/v0.4.0-rc.1/scripts/mygo-surface-patch.mjs) 与 [MyGo beta.2](https://github.com/egoist/mygo/tree/5a4a5d184b8baa1fe4917e4c28d6000d839cf873)。本次使用 [MyGo beta.17](https://github.com/egoist/mygo/tree/a50dce03bec3565d10d4550e736e162928b959e5) 和 [Deziro UI 0.10.3](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.3)。旧编号按旧脚本执行 `replacePatch` 的顺序排列，包含导入项和字段声明。一个行为可涉及多处替换。
+基线为 [RC 1 的脚本](https://github.com/qiyuanhuakai/dezirclip/blob/v0.4.0-rc.1/scripts/mygo-surface-patch.mjs) 与 [MyGo beta.2](https://github.com/egoist/mygo/tree/5a4a5d184b8baa1fe4917e4c28d6000d839cf873)。本次使用 [MyGo beta.17](https://github.com/egoist/mygo/tree/a50dce03bec3565d10d4550e736e162928b959e5) 和 [Deziro UI 0.10.4](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.4)。旧编号按旧脚本执行 `replacePatch` 的顺序排列，包含导入项和字段声明。一个行为可涉及多处替换。
 
 [当前构建脚本](../scripts/mygo-surface-patch.mjs) 使用 [v14 清单](../frontends/dzc-surface/internal/buildinfo/mygo-toolkit.json)。替换点从 55 处降至 49 处，改写的上游文件从 18 个降至 16 个。两版均另加一个 [Wayland 相对指针文件](../frontends/dzc-surface/internal/buildinfo/patches/wayland-relative-pointer.go.in)。常规模块保留公开版本，构建只在独立副本中修改代码。
 
