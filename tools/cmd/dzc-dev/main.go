@@ -13,6 +13,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/appimage"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/build"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/bundle"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/ci"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/generate"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/guard"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/mygo"
@@ -24,6 +25,7 @@ import (
 )
 
 const usage = `dzc-dev [--root DIR] COMMAND
+  ci plan | check
   guard install DIR | check DIR | audit
   version check [vX.Y.Z]    verify the workspace, mirrors and optional tag notes
   version set vX.Y.Z        stage and apply a forward release bump
@@ -93,6 +95,8 @@ func run(args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "ci":
+		return ci.Command(root, args[1:])
 	case "guard":
 		return guard.Command(root, args[1:])
 	case "test":

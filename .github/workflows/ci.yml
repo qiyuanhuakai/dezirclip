@@ -41,7 +41,7 @@ on:
           - mygo-package
           - windows-service-startup
       macos_native_probe:
-        description: Run the opt-in Darwin native foundations before SwiftUI integration
+        description: Run the opt-in Darwin native foundations with the Swift transport probe
         type: boolean
         default: false
       native_file_drag_only:
@@ -83,8 +83,214 @@ env:
   CARGO_TERM_COLOR: always
   DZC_BUILD_REVISION: ${{ github.sha }}
   DEZIRCLIP_DISABLE_LINUX_SERVICES: window_tracker,edge_docking,mouse_hotkey
+  GOWORK: 'off'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
 
 jobs:
+  ci-desktop-plan:
+    name: Select desktop acceptance targets
+    runs-on: ubuntu-24.04
+    outputs:
+      mode: ${{ fromJSON(steps.plan.outputs.plan).mode }}
+      development: ${{ fromJSON(steps.plan.outputs.plan).development }}
+      desktop: ${{ fromJSON(steps.plan.outputs.plan).desktop }}
+      installer: ${{ fromJSON(steps.plan.outputs.plan).installer }}
+      matrix: ${{ toJSON(fromJSON(steps.plan.outputs.plan).targets) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - id: plan
+        env:
+          DZC_CI_INPUTS: ${{ toJSON(inputs) }}
+          DZC_CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          selection=$(dist/dzc-dev ci plan)
+          echo "plan=$selection" >> "$GITHUB_OUTPUT"
+          echo "$selection"
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+
+  contracts:
+    name: Native contracts
+    runs-on: ubuntu-24.04
+    needs: ci-desktop-plan
+    if: needs.ci-desktop-plan.outputs.development == 'true' || needs.ci-desktop-plan.outputs.desktop == 'true'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - name: Audit tools, generated files and offline release contracts
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          dist/dzc-dev guard audit
+          dist/dzc-dev version check
+          dist/dzc-dev test unit --scenario generate,go-tools
+          dist/dzc-dev release plan
+          dist/dzc-dev release rehearse
+          git diff --exit-code
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+
+  rust-development:
+    needs: ci-desktop-plan
+    if: needs.ci-desktop-plan.outputs.development == 'true'
+    name: Rust development (${{ matrix.os }}, ${{ matrix.mode }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        mode: [core-tests, desktop-check]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: bash scripts/ci/linux-dependencies.sh rust
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: development-${{ matrix.mode }}-no-debug
+          cache-workspace-crates: true
+      - name: Test the workspace and isolated platform fixtures
+        if: matrix.mode == 'core-tests'
+        shell: bash
+        run: |
+          if [[ $RUNNER_OS == Linux ]]; then
+            xvfb-run -a dbus-run-session -- dist/dzc-dev test unit --scenario rust
+          else
+            dist/dzc-dev test unit --scenario rust
+          fi
+      - name: Check all desktop targets
+        if: matrix.mode == 'desktop-check'
+        run: cargo check --locked --workspace --all-targets
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+
+  go-development:
+    needs: ci-desktop-plan
+    if: needs.ci-desktop-plan.outputs.development == 'true'
+    name: Go development (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    env:
+      CGO_ENABLED: '0'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - name: Resolve Ubuntu's CJK font package
+        if: runner.os == 'Linux'
+        id: cjk-fonts
+        run: |
+          if ! metadata=$(apt-cache --no-all-versions show fonts-noto-cjk) || [[ -z "$metadata" ]]; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update -qq
+            metadata=$(apt-cache --no-all-versions show fonts-noto-cjk)
+          fi
+          archive=$(sed -n 's/^Filename: //p' <<< "$metadata")
+          checksum=$(sed -n 's/^SHA256: //p' <<< "$metadata")
+          [[ "$archive" =~ ^pool/main/f/fonts-noto-cjk/fonts-noto-cjk_[a-zA-Z0-9.+~_-]+_all\.deb$ ]]
+          [[ "$checksum" =~ ^[a-f0-9]{64}$ ]]
+          printf 'archive=%s\nchecksum=%s\n' "$archive" "$checksum" >> "$GITHUB_OUTPUT"
+      - name: Cache verified CJK font download
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/fonts-noto-cjk.deb
+          key: go-development-cjk-fonts-${{ steps.cjk-fonts.outputs.checksum }}
+      - name: Provision CJK fonts for headless rendering tests
+        if: runner.os == 'Linux'
+        timeout-minutes: 4
+        env:
+          FONT_ARCHIVE: ${{ steps.cjk-fonts.outputs.archive }}
+          FONT_SHA256: ${{ steps.cjk-fonts.outputs.checksum }}
+        run: |
+          font_package="$RUNNER_TEMP/fonts-noto-cjk.deb"
+          verify_font_package() {
+            printf '%s  %s\n' "$FONT_SHA256" "$font_package" | sha256sum --check --status
+          }
+          if [[ ! -f "$font_package" ]] || ! verify_font_package; then
+            for mirror in https://archive.ubuntu.com/ubuntu https://mirrors.kernel.org/ubuntu https://ftp.osuosl.org/pub/ubuntu; do
+              if curl --fail --location --silent --show-error --connect-timeout 10 --max-time 55 \
+                --output "$font_package" "$mirror/$FONT_ARCHIVE" && verify_font_package; then
+                break
+              fi
+            done
+          fi
+          printf '%s  %s\n' "$FONT_SHA256" "$font_package" | sha256sum --check --strict
+          sudo dpkg -i "$font_package"
+          fc-match 'sans-serif:lang=zh-cn'
+      - name: Test headless Go client and all registered controllers
+        env:
+          DZC_VISUAL_DIR: ${{ github.workspace }}/target/native-development-visuals
+        run: dist/dzc-dev test unit --scenario go-client,go-desktop,go-tools
+      - name: Preserve native development renderings
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Native-development-visuals-${{ matrix.os }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/native-development-visuals/*.png
+          if-no-files-found: warn
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+
   darwin-native:
     name: Darwin native foundations
     needs: ci-desktop-plan
@@ -95,6 +301,18 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
@@ -132,7 +350,7 @@ jobs:
             <key>LSUIElement</key><true/>
           </dict></plist>
           PLIST
-          version=$(python3 -c 'import json; print(json.load(open("package.json", encoding="utf-8"))["version"])')
+          version=$(dist/dzc-dev version check | jq -er '.Version')
           /usr/libexec/PlistBuddy -c "Add :DezirClipCoreVersion string $version" "$app/Contents/Info.plist"
           plutil -lint "$app/Contents/Info.plist"
           codesign --force --sign - --options runtime --identifier io.github.qiyuanhuakai.dezirclip.host-probe.helper "$app/Contents/Helpers/dzc-darwin-host"
@@ -217,1107 +435,195 @@ jobs:
           /usr/bin/ditto -x -k "$output/DezirClipHostProduction.zip" "$unpacked"
           restored="$unpacked/DezirClipHostProduction.app"
           codesign --verify --deep --strict "$restored"
-          python3 - "$production" "$restored" "$output" <<'PY'
-          from hashlib import file_digest
-          import json
-          import os
-          from pathlib import Path
-          import platform
-          import plistlib
-          import sys
-
-          production, restored, output = map(Path, sys.argv[1:])
-          def sha256(path):
-              with path.open("rb") as source:
-                  return file_digest(source, "sha256").hexdigest()
-
-          files = ("Info.plist", "MacOS/DarwinPeerProbe", "Helpers/dzc-darwin-host")
-          members = {name: sha256(production / "Contents" / name) for name in files}
-          if any(sha256(restored / "Contents" / name) != value for name, value in members.items()):
-              raise SystemExit("Archived Darwin probe differs from the tested bundle")
-          with (production / "Contents/Info.plist").open("rb") as source:
-              bundle = plistlib.load(source)
-          receipt = {
-              "schema_version": 1,
-              "source_revision": os.environ["GITHUB_SHA"],
-              "run_id": int(os.environ["GITHUB_RUN_ID"]),
-              "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
-              "architecture": platform.machine(),
-              "tested_os": platform.mac_ver()[0],
-              "minimum_os": bundle["LSMinimumSystemVersion"],
-              "signing": "ad-hoc",
-              "archive_sha256": sha256(output / "DezirClipHostProduction.zip"),
-              "members": members,
-          }
-          (output / "darwin-probe.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-          PY
+          digest() { shasum -a 256 "$1" | awk '{print $1}'; }
+          members='{}'
+          for file in Info.plist MacOS/DarwinPeerProbe Helpers/dzc-darwin-host; do
+            cmp "$production/Contents/$file" "$restored/Contents/$file"
+            members=$(jq -c --arg path "$file" --arg sha "$(digest "$production/Contents/$file")" '.[$path]=$sha' <<<"$members")
+          done
+          minimum=$(plutil -extract LSMinimumSystemVersion raw "$production/Contents/Info.plist")
+          jq -n --arg rev "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg arch "$(uname -m)" --arg os "$(sw_vers -productVersion)" --arg min "$minimum" \
+            --arg archive "$(digest "$output/DezirClipHostProduction.zip")" --argjson members "$members" \
+            '{schema_version:1, source_revision:$rev, run_id:$run, run_attempt:$attempt, architecture:$arch,
+              tested_os:$os, minimum_os:$min, signing:"ad-hoc", archive_sha256:$archive, members:$members}' \
+            > "$output/darwin-probe.json"
       - name: Preserve signed Darwin helper probe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: darwin-probe-${{ github.run_attempt }}
           path: ${{ runner.temp }}/darwin-probe/
           if-no-files-found: error
           compression-level: 0
       - name: Preserve signed Darwin helper measurements
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: darwin-resources-${{ github.run_attempt }}
           path: ${{ runner.temp }}/darwin-resources.json
           if-no-files-found: error
-
-  contracts:
-    needs: ci-desktop-plan
-    if: needs.ci-desktop-plan.outputs.development == 'true' || needs.ci-desktop-plan.outputs.desktop == 'true'
-    name: Native contracts
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup pnpm
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        uses: pnpm/action-setup@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: ${{ needs.ci-desktop-plan.outputs.development == 'true' && 'pnpm' || '' }}
-
-      - name: Setup Python for shared tooling contracts
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.13.15'
-
-      - name: Test portable tooling and release contracts
-        run: |
-          python -B -m scripts.ci_contracts portable
-          python -I -B -m unittest discover -s scripts -p test_release_recovery.py -v
-
-      - name: Check pinned MyGo dependency
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: node --test scripts/tests/mygo-surface-patch.node.mjs
-
-      - name: Set up Go for repository tools
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        uses: actions/setup-go@v6
-        with:
-          go-version: '1.27.3'
-          cache-dependency-path: tools/go.sum
-
-      - name: Check synchronized release versions
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        working-directory: tools
-        env:
-          GOWORK: 'off'
-          CGO_ENABLED: '0'
-        run: |
-          go test -mod=readonly ./...
-          go build -mod=readonly -o "$RUNNER_TEMP/dzc-dev" ./cmd/dzc-dev
-          "$RUNNER_TEMP/dzc-dev" version check
-
-      - name: Check protocol, settings and generated desktop assets
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: '"$RUNNER_TEMP/dzc-dev" generate --check'
-
-      - name: Test independent Surface build identity
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: node --test scripts/tests/surface-build.node.mjs
-
-      - name: Test disposable native Surface fixture contracts
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: |
-          node --test scripts/tests/native-stream.node.mjs scripts/tests/native-windows-surface.node.mjs scripts/tests/native-windows-crash-events.node.mjs scripts/tests/native-windows-lifecycle.node.mjs scripts/tests/native-windows-service-paste.node.mjs scripts/tests/native-ownership-discovery.node.mjs
-
-      - name: Test Native release gates
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: |
-          bash -n scripts/bundle-archlinux.sh
-          node --test scripts/tests/appimage-update.node.mjs scripts/tests/set-release-version.node.mjs scripts/tests/updater-release.node.mjs scripts/tests/release-windows-desktop.node.mjs scripts/tests/release-upgrade-artifact.node.mjs
-
-  native-file-drag:
-    needs: ci-desktop-plan
-    if: needs.ci-desktop-plan.outputs.mode == 'native-file-drag'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-    env:
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CGO_ENABLED: '0'
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: . -> target
-          cache-on-failure: true
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.27.3'
-          cache-dependency-path: frontends/dzc-surface/go.sum
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
-      - name: Install Linux native fixture dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo sed -i 's|azure.archive.ubuntu.com|archive.ubuntu.com|g' /etc/apt/sources.list.d/ubuntu.sources
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            sudo sed -i 's|azure.archive.ubuntu.com|archive.ubuntu.com|g' /etc/apt/apt-mirrors.txt
-          fi
-          sudo apt-get update
-          sudo apt-get install -y libdbus-1-dev libxcb1-dev libx11-dev libxi-dev libxtst-dev libxrandr-dev libpipewire-0.3-dev libgbm-dev libwayland-dev libegl-dev libfontconfig1-dev libgtk-4-1 python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 at-spi2-core xvfb dbus-x11 openbox x11-utils gnome-keyring fonts-noto-cjk pulseaudio pulseaudio-utils xclip ffmpeg
-      - name: Build Service and native Desktop
+      - name: Check project runtime guard
+        if: always()
         shell: bash
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm run desktop:mygo:build
-          cargo build --locked -p dzc-cli -p dzc-service --no-default-features --features dzc-cli/native-screen,dzc-service/native-screen --bin dzc --bin dzc-service
-      - name: Verify isolated video frames and native crash evidence
-        run: python scripts/tests/media-preview.py
-      - name: Verify actual Windows file transfers
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          Copy-Item artifacts/dzc-desktop/x86_64-pc-windows-msvc/dzc-desktop.exe target/debug/
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -FileDrag
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -NativeMain
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -NativeMain -Emoji
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -Lifecycle
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -TrayPaste
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -RichPaste
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -QuickPasteInput
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -MiddleShortcut
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -RecoverService
-          cargo test --locked -p dzc-platform --features ipc ipc::windows::tests
-      - name: Verify actual Linux file transfers
-        if: runner.os == 'Linux'
-        run: |
-          cp "artifacts/dzc-desktop/$(rustc --print host-tuple)/dzc-desktop" target/debug/dzc-desktop
-          /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --file-drag
-          /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --screenshots
-          DEZIRCLIP_DISABLE_LINUX_SERVICES=window_tracker,edge_docking /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --idle
-      - name: Verify native Linux screenshot pixels and passive portal discovery
-        if: runner.os == 'Linux'
-        run: |
-          set -o pipefail
-          cargo test --locked -p dzc-platform --features native-screen --lib --no-run --message-format=json-render-diagnostics \
-            | python -B scripts/tests/native-screen-linux.py --dzc target/debug/dzc
-
-  ci-desktop-plan:
-    name: Select desktop acceptance targets
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    outputs:
-      mode: ${{ steps.targets.outputs.mode }}
-      desktop: ${{ steps.targets.outputs.desktop }}
-      matrix: ${{ steps.targets.outputs.matrix }}
-      development: ${{ steps.targets.outputs.development }}
-      legacy_installer: ${{ steps.targets.outputs.legacy_installer }}
-      crash_profile: ${{ steps.targets.outputs.crash_profile }}
-    steps:
-      - uses: actions/checkout@v5
-      - name: Test the mode and scenario policy
-        run: python -B -m unittest discover -s scripts/tests -p test_ci_policy.py
-      - name: Select desktop targets and required checks
-        id: targets
-        env:
-          CI_INPUTS: ${{ toJSON(inputs) }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python -B scripts/ci_policy.py plan
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
 
   desktop:
     needs: ci-desktop-plan
     if: needs.ci-desktop-plan.outputs.desktop == 'true'
-    # GitHub displays this template literally when the job is skipped before matrix expansion.
     name: Native desktop (${{ matrix.name }})
     runs-on: ${{ matrix.platform }}
-    env:
-      DZC_COMPANION_TARGET: ${{ matrix.rust_target }}
-      DZC_CI_WAYLAND_DESKTOP: ${{ matrix.wayland_desktop }}
+    timeout-minutes: 55
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.ci-desktop-plan.outputs.matrix) }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Verify the active Explorer prerequisite for final release upgrades
-        if: matrix.name == 'windows-x86_64'
-        shell: pwsh
-        run: |
-          $processes = @(Get-Process explorer -ErrorAction SilentlyContinue)
-          try {
-            $original = @($processes | ForEach-Object { @{ pid = $_.Id; started_at = $_.StartTime.ToUniversalTime().ToString('o') } })
-            ConvertTo-Json -InputObject $original -Depth 4
-            if ($original.Count -eq 0) { throw 'Final release upgrade acceptance requires an active original Explorer; an empty process set cannot prove preservation.' }
-          } finally { foreach ($process in $processes) { $process.Dispose() } }
-
-      - name: Setup Python for archive validation
-        if: runner.os == 'Windows' && matrix.can_test
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.13.15'
-
-      - name: Setup standalone Python for Linux SQLite fixtures
-        if: runner.os == 'Linux'
-        uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        env:
-          UV_MANAGED_PYTHON: '1'
-        with:
-          version: '0.13.3'
-          python-version: '3.13.15'
-          activate-environment: true
-          venv-path: ${{ runner.temp }}/dezirclip-fixture-python
-          enable-cache: false
-
-      - name: Require compatible SQLite for synthetic FTS5 fixtures
-        if: matrix.can_test
-        run: >-
-          python -c "import sqlite3; print('Fixture SQLite', sqlite3.sqlite_version); assert sqlite3.sqlite_version_info >= (3, 50, 4), 'Synthetic schema20 fixtures require SQLite >=3.50.4'; connection=sqlite3.connect(':memory:'); connection.execute('CREATE VIRTUAL TABLE fixture_fts USING fts5(content)'); connection.close()"
-
-      - name: Permit private user namespaces on disposable Linux runner
-        if: runner.os == 'Linux'
-        run: python -I -B scripts/ci_linux_userns.py configure
-
-      - name: Install Linux system dependencies
-        if: runner.os == 'Linux'
-        run: |
-          wayland_desktop=()
-          if [[ "$DZC_CI_WAYLAND_DESKTOP" == true ]]; then
-            wayland_desktop=(sway wtype libgtk-4-dev libwayland-dev
-              wayland-protocols meson ninja-build)
-          fi
-          sudo apt-get update
-          sudo apt-get install -y \
-            libgtk-4-1 gir1.2-gtk-3.0 \
-            gir1.2-atspi-2.0 python3-gi at-spi2-core xvfb xauth xclip x11-utils openbox pulseaudio pulseaudio-utils dbus-x11 gnome-keyring tesseract-ocr tesseract-ocr-eng ffmpeg \
-            librsvg2-dev \
-            patchelf \
-            pkg-config \
-            libpipewire-0.3-dev \
-            libgbm-dev \
-            libx11-dev \
-            libxi-dev \
-            libxrandr-dev \
-            libxtst-dev \
-            libdbus-1-dev \
-            bubblewrap \
-            xdg-utils fonts-noto-cjk "${wayland_desktop[@]}"
-          if [[ "$DZC_CI_WAYLAND_DESKTOP" == true ]]; then
-            library_dir="$RUNNER_TEMP/dzc-gtk4-layer-shell"
-            bash scripts/build-mygo-gtk4-layer-shell.sh "$library_dir"
-            sudo install -Dm644 "$library_dir/libgtk4-layer-shell.so.0" \
-              "/usr/lib/$(gcc -print-multiarch)/libgtk4-layer-shell.so.0"
-          fi
-
-      - name: Install Rust stable
-        if: matrix.rust_target == ''
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install Rust stable with target
-        if: matrix.rust_target != ''
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust_target }}
-
-      - name: Verify Cargo helper ownership and bundle configuration
-        run: node scripts/check-desktop-companions.mjs
-
-      - name: Setup MSVC ARM64 toolchain
-        if: matrix.msvc_arch != ''
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ matrix.msvc_arch }}
-
-      - name: Limit Linux x64 CI debug data and record disk before cache
-        if: runner.os == 'Linux' && runner.arch == 'X64' && matrix.name == 'linux-x86_64'
-        shell: python
-        run: |
-          import json, os, pathlib, re, shutil, subprocess, sys
-          assert sys.platform == 'linux' and os.environ.get('RUNNER_ARCH') == 'X64'
-          assert os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
-          assert os.environ.get('GITHUB_REPOSITORY') == 'qiyuanhuakai/dezirclip' and os.environ.get('GITHUB_JOB') == 'desktop'
-          source = os.environ['GITHUB_SHA']
-          assert re.fullmatch('[0-9a-f]{40}', source), 'Immutable CI checkout required'
-          workspace = pathlib.Path(os.environ['GITHUB_WORKSPACE']).resolve(strict=True)
-          temporary = pathlib.Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
-          assert workspace.is_dir() and temporary.is_dir() and workspace == pathlib.Path.cwd().resolve(strict=True)
-          assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=workspace, text=True, timeout=10).strip() == source
-          def usage(root):
-              disk, inode = shutil.disk_usage(root), os.statvfs(root)
-              return {'bytes_total': disk.total, 'bytes_used': disk.used, 'bytes_free': disk.free,
-                      'inodes_total': inode.f_files, 'inodes_free': inode.f_ffree, 'inodes_available': inode.f_favail}
-          value = {'stage': 'before-cache', 'source_revision': source,
-                   'workspace': usage(workspace), 'runner_temp': usage(temporary)}
-          encoded = json.dumps(value, sort_keys=True)
-          assert len(encoded.encode('ascii')) <= 2048, 'Bounded disk summary required'
-          environment = pathlib.Path(os.environ['GITHUB_ENV'])
-          assert environment.is_file() and not environment.is_symlink() and environment.resolve(strict=True).is_relative_to(temporary)
-          with environment.open('a', encoding='utf-8', newline='\n') as output:
-              output.write('CARGO_PROFILE_DEV_DEBUG=0\nCARGO_PROFILE_TEST_DEBUG=0\n')
-          print('DEZIRCLIP_CI_DISK', encoded, flush=True)
-
-      - name: Limit debug data for Windows source acceptance builds
-        if: needs.ci-desktop-plan.outputs.mode == 'source-acceptance' && matrix.name == 'windows-x86_64'
-        shell: bash
-        run: printf 'CARGO_PROFILE_DEV_DEBUG=0\nCARGO_PROFILE_TEST_DEBUG=0\n' >> "$GITHUB_ENV"
-
-      - name: Cache Rust artifacts
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: . -> target
-          # A cache saved on a release tag cannot be reused by the next tag.
-          save-if: ${{ needs.ci-desktop-plan.outputs.mode != 'source-acceptance' || github.ref_type != 'tag' }}
-          cache-on-failure: true
-
-      - name: Setup Go for local IPC compatibility
-        uses: actions/setup-go@v6
-        with:
-          go-version: '1.27.3'
-          cache-dependency-path: |
-            clients/go/go.sum
-            frontends/dzc-surface/go.sum
-
-      - name: Setup pnpm for native Surface acceptance
-        uses: pnpm/action-setup@v5
-
-      - name: Setup Node.js for Surface builds
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Test Go local protocol client
-        if: matrix.name == 'linux-aarch64'
-        working-directory: clients/go
-        env:
-          GOTOOLCHAIN: local
-        run: go test ./...
-
-      - name: Test experimental Surface control and selection
-        if: matrix.name == 'linux-aarch64'
-        working-directory: frontends/dzc-surface
-        env:
-          GOTOOLCHAIN: local
-          CGO_ENABLED: '0'
-          DZC_VISUAL_DIR: ${{ github.workspace }}/target/native-visual-review
-        run: go test -count=1 ./...
-
-      - name: Upload native panel visual fixtures
-        if: matrix.name == 'linux-aarch64'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Native-panel-visuals-${{ matrix.name }}-${{ github.sha }}
-          path: target/native-visual-review/*.png
-          if-no-files-found: error
-
-      - name: Build MyGo Native with matching source identity
-        env:
-          DZC_TARGET: ${{ matrix.rust_target }}
-          GOTOOLCHAIN: local
-        run: |
-          pnpm run desktop:mygo:build
-
-      - name: Verify settings wheel reversals across delayed Windows frames
-        if: matrix.name == 'windows-x86_64' && matrix.can_test
-        run: node scripts/tests/mygo-settings-wheel.mjs
-
-      - name: Build standalone CLI and Service for desktop acceptance
-        run: python -B scripts/ci_desktop_binaries.py build ${{ matrix.can_test && '--with-fixtures' || '' }}
-
-      - name: Test shared Windows settings ownership and rollback
-        if: matrix.can_test && runner.os == 'Windows'
-        run: |
-          cargo test --locked -p dzc-platform --lib system_settings::
-
-      - name: Verify shared Explorer restart on disposable Windows desktop
-        if: matrix.can_test && runner.os == 'Windows'
-        env:
-          DZC_TEST_RESTART_EXPLORER: '1'
-        run: |
-          python -B scripts/check-ci-executions.py explorer
-
-      - name: Verify native Rust and Go protocol compatibility
-        if: matrix.can_test
-        shell: python
-        run: |
-          import os
-          from pathlib import Path
-          import shutil
-          import subprocess
-          fixture = Path("target/debug/examples") / ("ipc_protocol_fixture.exe" if os.name == "nt" else "ipc_protocol_fixture")
-          subprocess.run(["python", "scripts/test-local-ipc.py", "--rust-fixture", str(fixture), "--go", shutil.which("go")], check=True)
-          subprocess.run(["python", "scripts/test-capture-lease.py", "--fixture", str(fixture)], check=True)
-
-      - name: Test desktop tooling in its platform environment
-        if: matrix.can_test
-        run: python -B -m scripts.ci_contracts desktop
-
-      - name: Verify optional local service without native capture
-        id: local-service
-        if: matrix.can_test
-        shell: python
-        run: |
-          import os
-          from pathlib import Path
-          import subprocess
-          binary = Path("target/debug") / ("dzc.exe" if os.name == "nt" else "dzc")
-          fixture = binary.with_name("dzc-desktop-fixture" + binary.suffix).resolve()
-          subprocess.run(["go", "build", "-o", str(fixture), "./cmd/host-fixture"], cwd="clients/go", check=True)
-          subprocess.run(["python", "scripts/test-local-host.py", "--cli", str(binary), "--desktop-fixture", str(fixture)], check=True)
-          report = Path(os.environ["RUNNER_TEMP"]) / "local-clients.json"
-          subprocess.run(["python", "scripts/test-local-clients.py", "--cli", str(binary), "--report", str(report)], check=True)
-
-      - name: Verify the built CLI identity and current schema writes
-        if: matrix.can_test
-        run: python -B -m scripts.ci_contracts cli --binary target/debug/${{ runner.os == 'Windows' && 'dzc.exe' || 'dzc' }}
-
-      - name: Exercise the built Service without a WebView
-        if: matrix.can_test
-        shell: python
-        run: |
-          import os, subprocess
-          from pathlib import Path
-          binary = Path("target/debug") / ("dzc-service.exe" if os.name == "nt" else "dzc-service")
-          os.environ["DZC_TEST_SERVICE"] = str(binary.resolve(strict=True))
-          name = "desktop_protocol_tests::installed_service_serves_desktop_tools_without_a_webview"
-          result = subprocess.run(["cargo", "test", "--locked", "-p", "dzc-service", "--features", "native-screen",
-                                   "--lib", name, "--", "--ignored", "--exact"], text=True, stdout=subprocess.PIPE)
-          print(result.stdout)
-          result.check_returncode()
-          if f"test {name} ... ok" not in result.stdout:
-              raise SystemExit("The Service fixture was selected but did not pass")
-
-      - name: Retain real CLI and MCP host acceptance
-        if: always() && (steps.local-service.outcome == 'success' || steps.local-service.outcome == 'failure')
-        uses: actions/upload-artifact@v4
-        with:
-          name: local-clients-${{ matrix.name }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/local-clients.json
-          if-no-files-found: error
-
-      - name: Verify MyGo library operations against the Rust Service
-        id: mygo_library
-        if: matrix.can_test
-        env:
-          CGO_ENABLED: '0'
-        run: python -B scripts/ci_policy.py test-go-library
-
-      - name: Verify independent history and entry editor controllers
-        if: matrix.can_test
-        run: python -B scripts/tests/history-consumer.py --desktop-dir target/debug
-
-      - name: Stage the tested MyGo Desktop alongside the Windows helpers
-        if: runner.os == 'Windows' && matrix.can_test
-        id: windows-desktop-fixture
-        shell: pwsh
-        run: Copy-Item artifacts/dzc-desktop/x86_64-pc-windows-msvc/dzc-desktop.exe target/debug/ -ErrorAction Stop
-
-      - name: Verify Windows executable icons
-        if: runner.os == 'Windows' && matrix.can_test
-        run: python scripts/tests/windows-executable-icons.py target/debug/dzc.exe target/debug/dzc-service.exe artifacts/dzc-desktop/x86_64-pc-windows-msvc/dzc-desktop.exe
-
-      - name: Verify isolated media and native exception diagnostics
-        if: matrix.can_test
-        run: python scripts/tests/media-preview.py --prebuilt target/debug/examples
-
-      - name: Exercise MyGo Native history and clipboard on X11
-        if: runner.os == 'Linux' && matrix.can_test
-        id: mygo-x11
-        continue-on-error: true
-        run: |
-          cp "artifacts/dzc-desktop/$(rustc --print host-tuple)/dzc-desktop" target/debug/dzc-desktop
-          failed=0
-          check_x11() {
-            local scenario="$1"
-            shift
-            echo "::group::$scenario"
-            if ! "$@"; then
-              echo "::error::X11 acceptance failed for $scenario"
-              failed=1
-            fi
-            echo '::endgroup::'
-          }
-          check_x11 file-drag /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --file-drag
-          check_x11 screenshots /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --screenshots
-          check_x11 idle env DEZIRCLIP_DISABLE_LINUX_SERVICES=window_tracker,edge_docking /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --idle
-          check_x11 quick-focus env DZC_TEST_XVFB_SCREEN=1 xvfb-run -a -s '-screen 0 640x480x24' dbus-run-session -- \
-            /usr/bin/python3 scripts/tests/native-quick-focus-x11.py --service-cli target/debug/dzc
-          check_x11 theme-preview /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --theme-preview
-          check_x11 quick-paste-picker /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --quick-paste-picker
-          check_x11 paste-hotkeys /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --paste-hotkeys
-          check_x11 middle-paste-hotkeys env DEZIRCLIP_DISABLE_LINUX_SERVICES=window_tracker,edge_docking /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --middle-paste-hotkeys
-          check_x11 reset-settings /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --reset-settings
-          check_x11 move-profile /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --move-profile
-          check_x11 history-consumer python -B scripts/tests/history-consumer.py --desktop-dir target/debug --canvas
-          exit "$failed"
-
-      - name: Build the private Wayland virtual pointer fixture
-        if: env.DZC_CI_WAYLAND_DESKTOP == 'true'
-        id: wayland-pointer
-        run: |
-          python3 -B -m unittest discover -s scripts/tests -p test_native_wayland_guards.py
-          python3 -B scripts/ci_desktop_binaries.py build-wayland-pointer-fixture
-
-      - name: Verify MyGo Native on an isolated Wayland desktop
-        if: env.DZC_CI_WAYLAND_DESKTOP == 'true'
-        timeout-minutes: 4
-        env:
-          PLATFORM_TESTS: ${{ steps.wayland-pointer.outputs.platform_tests }}
-        run: |
-          output="/tmp/dezirclip-wayland-desktop-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          evidence="$RUNNER_TEMP/dezirclip-wayland-desktop-evidence"
-          mkdir "$evidence"
-          save_evidence() {
-            if [[ -d "$output" ]]; then
-              find "$output" -maxdepth 1 -type f \( -name '*.json' -o -name '*.log' \) -exec cp -t "$evidence" -- {} +
-            fi
-          }
-          trap save_evidence EXIT
-          python3 -B scripts/test-native-wayland.py --desktop-only --require-layer-shell \
-            --test-binary "$PLATFORM_TESTS" --cli target/debug/dzc --desktop-dir target/debug \
-            --compositor /usr/bin/sway --swaymsg /usr/bin/swaymsg --expected-protocol wlr \
-            --keyboard-fixture /usr/bin/wtype --output "$output" --execute
-
-      - name: Preserve Wayland desktop acceptance evidence
-        if: always() && env.DZC_CI_WAYLAND_DESKTOP == 'true' && steps.wayland-pointer.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: native-wayland-desktop-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/dezirclip-wayland-desktop-evidence/
-          if-no-files-found: error
-
-      - name: Verify MyGo Native history and clipboard on X11
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.can_test }}
-        env:
-          X11_ACCEPTANCE_OUTCOME: ${{ steps.mygo-x11.outcome }}
-        run: test "$X11_ACCEPTANCE_OUTCOME" = success
-
-      - name: Verify MyGo Native paste into an independent Windows editor
-        if: runner.os == 'Windows' && matrix.can_test
-        shell: powershell
-        run: |
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -FileDrag
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -NativeMain
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -QuickPasteInput
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -WakeTiming
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -WakeTiming -WakeBackground
-          ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -TrayPaste
-
-      - name: Verify repeated MyGo emoji paste and Windows Service startup
-        if: runner.os == 'Windows' && matrix.can_test
-        shell: powershell
-        env:
-          MYGO_EMOJI_RUNS: ${{ needs.ci-desktop-plan.outputs.mode == 'source-acceptance' && '1' || '8' }}
-        run: |
-          $cycles = [int]$env:MYGO_EMOJI_RUNS
-          1..$cycles | ForEach-Object {
-            Write-Host "Isolated Service startup and emoji paste cycle $_ of $cycles"
-            powershell -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -NativeMain -Emoji
-            if ($LASTEXITCODE) { throw "Service startup and emoji paste cycle $_ failed: $LASTEXITCODE" }
-          }
-
-      - name: Verify Service exit receipts before readiness
-        if: runner.os == 'Windows' && matrix.can_test
-        shell: powershell
-        env:
-          DZC_TEST_RECEIPT_PROCESS: '1'
-        run: ./scripts/tests/test-service-process-receipt.ps1
-
-      - name: Verify Windows clipboard reader window ownership
-        if: runner.os == 'Windows' && matrix.can_test
-        env:
-          DZC_TEST_CLIPBOARD_READER: '1'
-        run: |
-          $result = cargo test --locked -p dzc-platform --lib -- --test-threads=1 capture::windows_access::tests::reader_window_owns_the_lock_until_drop native_clipboard::windows_public::tests::own_notification_is_identified_without_acquiring_the_clipboard native_clipboard::windows_image::tests
-          $result | Write-Host
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($test in @('reader_window_owns_the_lock_until_drop', 'own_notification_is_identified_without_acquiring_the_clipboard', 'published_image_survives_transaction_and_owner_destruction')) {
-            if (-not ($result -match "::$test \.\.\. ok\s*$")) { throw "Required Windows clipboard test did not pass: $test" }
-          }
-
-      - name: Verify MyGo elevated Service and desktop handoff
-        if: runner.os == 'Windows' && matrix.can_test
-        shell: powershell
-        run: ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -Elevation
-
-      - name: Verify installed MyGo profile migration after elevation
-        if: runner.os == 'Windows' && matrix.can_test
-        shell: powershell
-        run: ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -InstalledElevation
-
-      - name: Verify resident MyGo middle-button shortcut
-        if: runner.os == 'Windows' && matrix.can_test
-        shell: powershell
-        run: ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -MiddleShortcut
-
-      - name: Verify MyGo rich paste excludes its own main window
-        if: runner.os == 'Windows' && matrix.can_test
-        shell: powershell
-        run: ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -RichPaste
-
-      - name: Verify disabled native panels release and recreate their windows
-        if: runner.os == 'Windows' && matrix.can_test
-        shell: powershell
-        run: ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -DisabledPanels
-
-      - name: Verify MyGo tray Exit drains Desktop and Service processes
-        if: ${{ !cancelled() && runner.os == 'Windows' && matrix.can_test && steps.mygo_library.outcome == 'success' && steps.windows-desktop-fixture.outcome == 'success' }}
-        shell: powershell
-        run: ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -Quit
-
-      - name: Verify MyGo tray recovers after the Service exits
-        if: ${{ !cancelled() && runner.os == 'Windows' && matrix.can_test && steps.mygo_library.outcome == 'success' && steps.windows-desktop-fixture.outcome == 'success' }}
-        shell: powershell
-        run: ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -RecoverService
-
-      - name: Verify middle-button hook survives a blocked resident UI
-        if: runner.os == 'Windows' && matrix.can_test
-        timeout-minutes: 2
-        env:
-          DZC_TEST_MIDDLE_HOOK: '1'
-        shell: pwsh
-        run: |
-          $result = ./target/debug/mygo-library.test.exe '-test.run=^TestMiddleHookSurvivesBlockedResident$' '-test.count=1' '-test.timeout=30s' '-test.v'
-          $result | Write-Host
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not ($result -match '^--- PASS: TestMiddleHookSurvivesBlockedResident\b')) { throw 'Native middle button fixture did not pass' }
-
-      - name: Verify MyGo Native screenshot buttons on the Windows desktop
-        if: ${{ !cancelled() && runner.os == 'Windows' && matrix.can_test && steps.mygo_library.outcome == 'success' && steps.windows-desktop-fixture.outcome == 'success' }}
-        shell: powershell
-        run: ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -Capture
-
-      - name: Verify resident pinned preview after the MyGo main window exits
-        if: runner.os == 'Windows' && matrix.can_test
-        shell: powershell
-        run: ./scripts/tests/mygo-desktop-windows.ps1 -Desktop target/debug/dzc-desktop.exe -PinPreview
-
-      - name: Verify private Windows clipboard leases on disposable runner
-        if: runner.os == 'Windows' && matrix.can_test
-        env:
-          DZC_PRIVATE_LEASE_DISPOSABLE: '1'
-          DZC_PRIVATE_LEASE_DIAGNOSTICS: '1'
-          DZC_PRIVATE_OWNER_FIXTURE_EXE: ${{ github.workspace }}/target/debug/dzc.exe
-          RUST_BACKTRACE: '1'
-        run: python -B scripts/check-ci-executions.py clipboard-leases
-
-      - name: Check cross-built Native helpers
-        if: '!matrix.can_test'
-        run: cargo check --locked --workspace --all-targets ${{ matrix.cargo_args }}
-
-      - name: Stage Windows x64 MyGo package for testing
-        if: matrix.name == 'windows-x86_64' && (needs.ci-desktop-plan.outputs.mode == 'full' || needs.ci-desktop-plan.outputs.mode == 'mygo-package')
-        shell: pwsh
-        run: |
-          cargo build --locked --release -p dzc-cli -p dzc-service --no-default-features --features dzc-cli/native-screen,dzc-service/native-screen --bin dzc --bin dzc-service
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python scripts/stage-mygo-windows.py --revision "$env:GITHUB_SHA" --output "$env:RUNNER_TEMP/mygo-test-package"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          choco install nsis --no-progress -y
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          @'
-          import unittest
-          suite = unittest.defaultTestLoader.discover("scripts/tests", pattern="test_installer_hook.py")
-          result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.testsRun or result.skipped or not result.wasSuccessful():
-              raise SystemExit("Required Windows NSIS hook tests did not pass")
-          '@ | python -B -
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $installer = "$env:RUNNER_TEMP/mygo-test-installer/DezirClip-v$version-windows-x64-MyGo-setup.exe"
-          python scripts/build-mygo-installer.py --stage "$env:RUNNER_TEMP/mygo-test-package" --version "$version" --output "$installer"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python scripts/tests/mygo-installer-windows.py --stage "$env:RUNNER_TEMP/mygo-test-package" --installer "$installer" --pointer-margin 16 --follow-pointer
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      - name: Upload Windows x64 MyGo test installer
-        if: matrix.name == 'windows-x86_64' && (needs.ci-desktop-plan.outputs.mode == 'full' || needs.ci-desktop-plan.outputs.mode == 'mygo-package')
-        uses: actions/upload-artifact@v4
-        with:
-          name: DezirClip-windows-x64-MyGo-${{ github.sha }}
-          path: ${{ runner.temp }}/mygo-test-installer/*-setup.exe
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Verify actual private Linux release receipt mounts
-        if: runner.os == 'Linux'
-        run: python -I -B scripts/ci_linux_userns.py verify
-
-      - name: Record Linux x64 disk after main checks
-        if: always() && runner.os == 'Linux' && runner.arch == 'X64' && matrix.name == 'linux-x86_64'
-        shell: python
-        run: |
-          import json, os, pathlib, re, shutil, subprocess, sys
-          assert sys.platform == 'linux' and os.environ.get('RUNNER_ARCH') == 'X64'
-          assert os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
-          assert os.environ.get('GITHUB_REPOSITORY') == 'qiyuanhuakai/dezirclip' and os.environ.get('GITHUB_JOB') == 'desktop'
-          source = os.environ['GITHUB_SHA']
-          assert re.fullmatch('[0-9a-f]{40}', source), 'Immutable CI checkout required'
-          workspace = pathlib.Path(os.environ['GITHUB_WORKSPACE']).resolve(strict=True)
-          temporary = pathlib.Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
-          assert workspace.is_dir() and temporary.is_dir() and workspace == pathlib.Path.cwd().resolve(strict=True)
-          assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=workspace, text=True, timeout=10).strip() == source
-          def usage(root):
-              disk, inode = shutil.disk_usage(root), os.statvfs(root)
-              return {'bytes_total': disk.total, 'bytes_used': disk.used, 'bytes_free': disk.free,
-                      'inodes_total': inode.f_files, 'inodes_free': inode.f_ffree, 'inodes_available': inode.f_favail}
-          value = {'stage': 'after-main', 'source_revision': source,
-                   'workspace': usage(workspace), 'runner_temp': usage(temporary)}
-          encoded = json.dumps(value, sort_keys=True)
-          assert len(encoded.encode('ascii')) <= 2048, 'Bounded disk summary required'
-          print('DEZIRCLIP_CI_DISK', encoded, flush=True)
-
-  windows-service-startup:
-    name: Diagnose Windows Service startup
-    needs: ci-desktop-plan
-    if: needs.ci-desktop-plan.outputs.mode == 'windows-service-startup'
-    runs-on: windows-latest
-    timeout-minutes: 35
+      matrix:
+        include: ${{ fromJSON(needs.ci-desktop-plan.outputs.matrix) }}
     env:
-      GOTOOLCHAIN: local
+      CGO_ENABLED: '0'
+      DZC_CI_MODE: ${{ needs.ci-desktop-plan.outputs.mode }}
+      DZC_TARGET: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
         with:
-          key: windows-service-startup-symbols
+          persist-credentials: false
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.3'
           cache-dependency-path: |
             tools/go.sum
+            clients/go/go.sum
             frontends/dzc-surface/go.sum
-      - name: Build the symbolized Service and its actual MyGo launcher
-        shell: pwsh
-        run: |
-          go -C tools run -mod=readonly ./cmd/dzc-dev build --debug --target x86_64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item artifacts/dzc-desktop/x86_64-pc-windows-msvc/dzc-desktop.exe target/x86_64-pc-windows-msvc/debug/ -ErrorAction Stop
-      - name: Diagnose Windows Service startup crashes with local symbols
-        timeout-minutes: 20
-        shell: powershell
-        run: ./scripts/tests/mygo-service-crash-stacks.ps1 -Desktop target/x86_64-pc-windows-msvc/debug/dzc-desktop.exe
-
-  standalone-cli:
-    needs: ci-desktop-plan
-    if: needs.ci-desktop-plan.outputs.mode == 'full'
-    name: Compatible standalone CLI
-    uses: ./.github/workflows/standalone-cli.yml
-    with:
-      artifact-prefix: acceptance-cli
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: bash scripts/ci/linux-dependencies.sh desktop
+      - if: runner.os == 'Windows' && env.DZC_CI_MODE != 'native-file-drag' && env.DZC_CI_MODE != 'windows-service-startup'
+        run: ./scripts/ci/windows-nu.ps1
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: desktop-${{ matrix.name }}-debug-fixtures
+          cache-workspace-crates: true
+      - name: Exercise the built Service, X11 and Wayland in private sessions
+        if: runner.os == 'Linux'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: bash scripts/ci/isolated-linux.sh bash scripts/ci/desktop.sh
+      - name: Exercise the built Service and real native Windows desktop
+        if: runner.os == 'Windows'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./scripts/ci/desktop.ps1
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+      - uses: actions/upload-artifact@v6
+        if: env.DZC_CI_MODE == 'mygo-package'
+        with:
+          name: MyGo-test-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mygo/*.exe
+          if-no-files-found: error
 
   mygo-installer:
     name: MyGo installer acceptance
     needs: ci-desktop-plan
-    if: needs.ci-desktop-plan.outputs.legacy_installer == 'true'
+    if: needs.ci-desktop-plan.outputs.installer == 'true'
     runs-on: windows-latest
+    env:
+      CGO_ENABLED: '0'
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13.15'
-      - name: Prepare immutable released MyGo payload
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python scripts/package-published-mygo.py --output "${{ runner.temp }}/mygo-installer-input"
-      - name: Build installer
-        shell: pwsh
-        run: |
-          if (-not (Get-Command makensis.exe -CommandType Application -ErrorAction SilentlyContinue)) {
-            $nsis = @(
-              "$env:LOCALAPPDATA/tauri/NSIS-3.13"
-              "$env:LOCALAPPDATA/tauri/NSIS"
-              "${env:ProgramFiles(x86)}/NSIS"
-            ) | Where-Object { Test-Path (Join-Path $_ 'makensis.exe') } | Select-Object -First 1
-            if (-not $nsis) {
-              $root = Join-Path $env:RUNNER_TEMP 'mygo-installer-nsis'
-              New-Item -ItemType Directory -Path $root | Out-Null
-              $archive = Join-Path $root 'nsis-3.13.zip'
-              Invoke-WebRequest -Uri 'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip' -OutFile $archive -MaximumRetryCount 2 -RetryIntervalSec 2 -TimeoutSec 30
-              if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'BA63DFFC4410EE89193E1CB5A41989991BD77C61068DA17E3156D136B7B0B3D8') {
-                throw 'The NSIS archive does not match its expected SHA-256.'
-              }
-              Expand-Archive -LiteralPath $archive -DestinationPath $root
-              $nsis = Join-Path $root 'nsis-3.13'
-            }
-            $env:PATH = "$nsis;$env:PATH"
-            Add-Content -LiteralPath $env:GITHUB_PATH -Value $nsis
-          }
-          python scripts/build-mygo-installer.py --stage "$env:RUNNER_TEMP/mygo-installer-input/stage" --version 0.2.0-alpha.9 --output "$env:RUNNER_TEMP/DezirClip-v0.2.0-alpha.9-windows-x64-MyGo-setup.exe"
-      - name: Verify installation, installed desktop, upgrade, locked files and uninstall
-        run: python scripts/tests/mygo-installer-windows.py --stage "${{ runner.temp }}/mygo-installer-input/stage" --installer "${{ runner.temp }}/DezirClip-v0.2.0-alpha.9-windows-x64-MyGo-setup.exe" --pointer-margin 5 --legacy-close-after-paste
-      - name: Verify the same installer source with a non-ANSI installation path
-        shell: pwsh
-        run: |
-          python scripts/build-mygo-installer.py --stage "$env:RUNNER_TEMP/mygo-installer-input/stage" --version 0.2.0-alpha.9 --output "$env:RUNNER_TEMP/mygo-unicode-fixture.exe" --unicode-path-fixture
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python scripts/tests/mygo-installer-windows.py --stage "$env:RUNNER_TEMP/mygo-installer-input/stage" --installer "$env:RUNNER_TEMP/mygo-unicode-fixture.exe" --unicode-path-fixture --pointer-margin 5 --legacy-close-after-paste
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MyGo-installer-${{ github.sha }}
-          path: ${{ runner.temp }}/DezirClip-v0.2.0-alpha.9-windows-x64-MyGo-setup.exe
-          if-no-files-found: error
-
-  rust-development:
-    needs: ci-desktop-plan
-    if: needs.ci-desktop-plan.outputs.development == 'true'
-    name: Rust development (${{ matrix.os }}, ${{ matrix.mode }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-        mode: [core-tests, desktop-check]
-    env:
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_PROFILE_TEST_DEBUG: '0'
-      CARGO_INCREMENTAL: '0'
-      DZC_CI_WAYLAND: ${{ matrix.os == 'ubuntu-24.04' && matrix.mode == 'core-tests' && contains(fromJSON('["full", "source-acceptance"]'), needs.ci-desktop-plan.outputs.mode) }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install Linux development libraries
-        if: runner.os == 'Linux'
-        env:
-          RUST_CHECK_MODE: ${{ matrix.mode }}
-        run: |
-          packages=(libpipewire-0.3-dev libgbm-dev libx11-dev libxi-dev libxrandr-dev libxtst-dev libdbus-1-dev
-            libegl-dev libwayland-dev libfontconfig1-dev libfreetype-dev)
-          if [[ "$RUST_CHECK_MODE" == core-tests ]]; then
-            packages+=(xvfb xauth dbus-daemon)
-          fi
-          if [[ "$DZC_CI_WAYLAND" == true ]]; then
-            packages+=(sway bubblewrap)
-          fi
-          network=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
-          install_libraries() {
-            sudo apt-get "${network[@]}" "$@" update -qq &&
-              sudo apt-get "${network[@]}" "$@" install -y --no-install-recommends "${packages[@]}"
-          }
-          ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
-          if [[ -f "$ubuntu_sources" ]]; then
-            fast_sources="$RUNNER_TEMP/rust-dev-ubuntu.sources"
-            sed -E \
-              -e 's|^URIs: .*apt-mirrors[.]txt.*$|URIs: https://archive.ubuntu.com/ubuntu/|' \
-              -e 's|^URIs: https?://([^/ ]+[.])?archive[.]ubuntu[.]com/ubuntu/?[[:space:]]*$|URIs: https://archive.ubuntu.com/ubuntu/|' \
-              -e 's|^URIs: http://security[.]ubuntu[.]com/ubuntu/?[[:space:]]*$|URIs: https://security.ubuntu.com/ubuntu/|' \
-              "$ubuntu_sources" > "$fast_sources"
-            if install_libraries -o "Dir::Etc::sourcelist=$fast_sources" -o Dir::Etc::sourceparts=-; then
-              exit 0
-            fi
-          fi
-          install_libraries
-      - uses: swatinem/rust-cache@v2
-        env:
-          # Abort a stalled cache segment before it can delay the Windows test suite.
-          SEGMENT_DOWNLOAD_TIMEOUT_MINS: ${{ matrix.os == 'windows-latest' && matrix.mode == 'core-tests' && '1' || '10' }}
-        with:
-          workspaces: . -> target
-          key: development-${{ matrix.mode }}-no-debug
-          cache-workspace-crates: true
-      - name: Test shared core, protocol, Host, Service and CLI
-        if: matrix.mode == 'core-tests' && runner.os == 'Windows'
-        id: windows-workspace
-        run: python -B scripts/ci_desktop_binaries.py test-windows-workspace
-      - name: Test Linux workspace and isolated Platform
-        if: matrix.mode == 'core-tests' && runner.os == 'Linux'
-        id: linux-workspace
-        run: |
-          args=(--workspace)
-          if [[ "$DZC_CI_WAYLAND" == true ]]; then
-            args+=(--record-wayland-inputs)
-          fi
-          python3 -B scripts/test-linux-platform.py "${args[@]}"
-      - name: Verify native Wayland clipboard against an isolated compositor
-        if: env.DZC_CI_WAYLAND == 'true'
-        timeout-minutes: 5
-        env:
-          PLATFORM_TESTS: ${{ steps.linux-workspace.outputs.platform_tests }}
-          DZC_CLI: ${{ steps.linux-workspace.outputs.cli }}
-          PROTOCOL_XML: ${{ steps.linux-workspace.outputs.protocol_xml }}
-        run: |
-          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted ]]
-          userns=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
-          if [[ -e "$userns" && "$(cat "$userns")" == 1 ]]; then
-            sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-            test "$(cat "$userns")" = 0
-          fi
-          [[ -x "$PLATFORM_TESTS" && -x "$DZC_CLI" && -f "$PROTOCOL_XML" ]]
-          root="/tmp/dezirclip-wayland-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          evidence="$RUNNER_TEMP/dezirclip-wayland-evidence"
-          mkdir "$evidence"
-          save_evidence() {
-            if [[ -d "$root-protocol" ]]; then
-              find "$root-protocol" -maxdepth 1 -type f \( -name '*.json' -o -name '*.log' \) -exec cp -t "$evidence" -- {} +
-            fi
-            if [[ -d "$root-result" ]]; then
-              find "$root-result" -maxdepth 1 -type f \( -name '*.json' -o -name '*.log' \) -exec cp -t "$evidence" -- {} +
-            fi
-          }
-          trap save_evidence EXIT
-          python3 -B scripts/build-wayland-protocol-fixture.py \
-            --xml "$PROTOCOL_XML" --output "$root-protocol" --execute
-          python3 -B scripts/test-native-wayland.py \
-            --test-binary "$PLATFORM_TESTS" --cli "$DZC_CLI" --expected-protocol wlr \
-            --compositor /usr/bin/sway --swaymsg /usr/bin/swaymsg \
-            --protocol-fixture "$root-protocol/protocol-fixture" --output "$root-result" --execute
-      - name: Preserve isolated Wayland acceptance evidence
-        if: always() && env.DZC_CI_WAYLAND == 'true' && steps.linux-workspace.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: native-wayland-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/dezirclip-wayland-evidence/
-          if-no-files-found: error
-      - name: Verify the bare CLI in a real Windows pseudoterminal
-        if: matrix.mode == 'core-tests' && runner.os == 'Windows'
-        shell: pwsh
-        env:
-          DZC_TEST_BIN: ${{ steps.windows-workspace.outputs.cli_path }}
-          DZC_TEST_BIN_SHA256: ${{ steps.windows-workspace.outputs.cli_sha256 }}
-        run: |
-          $cli = Get-Item -LiteralPath $env:DZC_TEST_BIN -ErrorAction Stop
-          $sha = (Get-FileHash -LiteralPath $cli.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($sha -cne $env:DZC_TEST_BIN_SHA256) {
-            throw 'The CLI changed after the workspace tests'
-          }
-          Write-Output "Using workspace test CLI SHA-256 $sha"
-          python -m pip install --disable-pip-version-check pywinpty==3.1.0 pyte==0.8.2
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          @'
-          import unittest
-          from integrations.tests.test_native_tui import NativeTuiPasteTests
-          suite = unittest.defaultTestLoader.loadTestsFromTestCase(NativeTuiPasteTests)
-          result = unittest.TextTestRunner(verbosity=2).run(suite)
-          raise SystemExit(not (result.wasSuccessful() and result.testsRun and not result.skipped))
-          '@ | python -
-      - name: Check all desktop targets without linking another application
-        if: matrix.mode == 'desktop-check'
-        run: cargo check --locked --workspace --all-targets
-
-  go-development:
-    needs: ci-desktop-plan
-    if: needs.ci-desktop-plan.outputs.development == 'true'
-    name: Go development (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    env:
-      CGO_ENABLED: '0'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-    steps:
-      - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.3'
           cache-dependency-path: |
+            tools/go.sum
             clients/go/go.sum
             frontends/dzc-surface/go.sum
-      - name: Resolve Ubuntu's CJK font package
-        if: runner.os == 'Linux'
-        id: cjk-fonts
-        run: |
-          if ! metadata=$(apt-cache --no-all-versions show fonts-noto-cjk) || [[ -z "$metadata" ]]; then
-            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update -qq
-            metadata=$(apt-cache --no-all-versions show fonts-noto-cjk)
-          fi
-          archive=$(sed -n 's/^Filename: //p' <<< "$metadata")
-          checksum=$(sed -n 's/^SHA256: //p' <<< "$metadata")
-          [[ "$archive" =~ ^pool/main/f/fonts-noto-cjk/fonts-noto-cjk_[a-zA-Z0-9.+~_-]+_all\.deb$ ]]
-          [[ "$checksum" =~ ^[a-f0-9]{64}$ ]]
-          printf 'archive=%s\nchecksum=%s\n' "$archive" "$checksum" >> "$GITHUB_OUTPUT"
-      - name: Cache verified CJK font download
-        if: runner.os == 'Linux'
-        uses: actions/cache@v4
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
         with:
-          path: ${{ runner.temp }}/fonts-noto-cjk.deb
-          key: go-development-cjk-fonts-${{ steps.cjk-fonts.outputs.checksum }}
-      - name: Provision CJK fonts for headless rendering tests
-        if: runner.os == 'Linux'
-        timeout-minutes: 4
+          key: desktop-windows-x86_64-debug-fixtures
+      - name: Test NSIS replacement, locks, Unicode paths, reinstall and cleanup
         env:
-          FONT_ARCHIVE: ${{ steps.cjk-fonts.outputs.archive }}
-          FONT_SHA256: ${{ steps.cjk-fonts.outputs.checksum }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
-          font_package="$RUNNER_TEMP/fonts-noto-cjk.deb"
-          verify_font_package() {
-            printf '%s  %s\n' "$FONT_SHA256" "$font_package" | sha256sum --check --status
+          $PSNativeCommandUseErrorActionPreference = $true
+          $bin = 'artifacts/dzc-desktop/x86_64-pc-windows-msvc'
+          dist/dzc-dev.exe build --debug
+          cargo build --locked -p dzc-core --features fixture --example profile_fixture
+          foreach ($mode in 'standard', 'unicode') {
+            $dir = Join-Path $env:RUNNER_TEMP $mode
+            $options = @('--target','windows-x86_64','--revision',$env:GITHUB_SHA,'--out',$dir)
+            $env:DZC_UNICODE_INSTALL = '0'
+            if ($mode -eq 'unicode') {
+              $options += '--unicode-fixture'
+              $env:DZC_UNICODE_INSTALL = '1'
+            }
+            dist/dzc-dev.exe package desktop @options
+            $installers = @(Get-ChildItem -LiteralPath $dir -Filter *.exe)
+            if ($installers.Count -ne 1) { throw 'Missing NSIS installer' }
+            $env:DZC_TEST_INSTALLER = $installers[0].FullName
+            dist/dzc-dev.exe test desktop --scenario windows-installer --desktop-dir $bin
           }
-          if [[ ! -f "$font_package" ]] || ! verify_font_package; then
-            for mirror in https://archive.ubuntu.com/ubuntu https://mirrors.kernel.org/ubuntu https://ftp.osuosl.org/pub/ubuntu; do
-              if curl --fail --location --silent --show-error --connect-timeout 10 --max-time 55 \
-                --output "$font_package" "$mirror/$FONT_ARCHIVE" && verify_font_package; then
-                break
-              fi
-            done
-          fi
-          printf '%s  %s\n' "$FONT_SHA256" "$font_package" | sha256sum --check --strict
-          sudo dpkg -i "$font_package"
-          fc-match 'sans-serif:lang=zh-cn'
-      - name: Test local protocol client
-        working-directory: clients/go
-        run: go test ./...
-      - name: Test MyGo desktop and native surfaces
-        env:
-          DZC_VISUAL_DIR: ${{ github.workspace }}/target/native-development-visuals
-        run: python -B scripts/ci_policy.py test-go-desktop
-      - name: Preserve native development renderings
+      - name: Check project runtime guard
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Native-development-visuals-${{ matrix.os }}-${{ github.sha }}
-          path: target/native-development-visuals/*.png
-          if-no-files-found: warn
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+
+  standalone-cli:
+    name: Compatible standalone CLI
+    needs: ci-desktop-plan
+    if: needs.ci-desktop-plan.outputs.mode == 'full'
+    uses: ./.github/workflows/standalone-cli.yml
 
   source-acceptance:
     name: ${{ needs.ci-desktop-plan.outputs.mode == 'source-acceptance' && 'Bind candidate source' || 'Summarize CI acceptance' }}
-    needs:
-      - ci-desktop-plan
-      - contracts
-      - rust-development
-      - go-development
-      - desktop
-      - darwin-native
-      - native-file-drag
-      - windows-service-startup
-      - standalone-cli
-      - mygo-installer
     if: always()
-    permissions:
-      contents: read
-      actions: read
+    needs: [ci-desktop-plan, contracts, rust-development, go-development, desktop, mygo-installer, standalone-cli, darwin-native]
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
     outputs:
       source: ${{ steps.bind.outputs.source }}
-      artifact: ${{ steps.upload-source.outputs.artifact-id }}
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Check required job and step results
-        id: bind
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            tools/go.sum
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - name: Build developer tools and guard the project PATH
+        shell: bash
+        run: bash scripts/ci/bootstrap.sh
+      - name: Require the selected jobs and reject a failed or skipped dependency
         env:
-          DEPENDENCIES: ${{ toJSON(needs) }}
-          CI_REPORTED_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
-          GH_TOKEN: ${{ github.token }}
-        run: python -B scripts/ci_policy.py summarize
-      - uses: actions/upload-artifact@v4
+          DZC_CI_INPUTS: ${{ toJSON(inputs) }}
+          DZC_CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DZC_CI_RESULTS: ${{ toJSON(needs) }}
+        run: dist/dzc-dev ci check
+      - id: bind
         if: needs.ci-desktop-plan.outputs.mode == 'source-acceptance'
-        id: upload-source
+        run: |
+          dist/dzc-dev release attest --kind source --out "$RUNNER_TEMP/source/receipt.json"
+          echo "source=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - name: Check project runtime guard
+        if: always()
+        shell: bash
+        run: dist/dzc-dev guard check "$RUNNER_TEMP/dzc-guard"
+      - id: artifact
+        if: needs.ci-desktop-plan.outputs.mode == 'source-acceptance'
+        uses: actions/upload-artifact@v6
         with:
           name: source-acceptance-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/source-acceptance.json
+          path: ${{ runner.temp }}/source/receipt.json
           if-no-files-found: error
