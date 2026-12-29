@@ -8,12 +8,14 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/generate"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/version"
 )
 
 const usage = `dzc-dev [--root DIR] COMMAND
   version check [vX.Y.Z]    verify the workspace, mirrors and optional tag notes
   version set vX.Y.Z        stage and apply a forward release bump
+  generate [i18n|emoji] [--check]   verify all or generate one resource group
 `
 
 func repository(dir string, explicit bool) (string, error) {
@@ -52,6 +54,27 @@ func run(args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "generate":
+		var opts generate.Options
+		name := ""
+		for _, arg := range args[1:] {
+			switch {
+			case arg == "--check" && !opts.Check:
+				opts.Check = true
+			case name == "" && arg != "" && arg[0] != '-':
+				name = arg
+			default:
+				return errors.New(usage)
+			}
+		}
+		if name == "" && !opts.Check {
+			return errors.New(usage)
+		}
+		count, err := generate.Run(root, name, opts)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(map[string]any{"check": opts.Check, "files": count, "generator": name})
 	case "version":
 		if len(args) < 2 || len(args) > 3 || args[1] != "check" && args[1] != "set" || args[1] == "set" && len(args) != 3 {
 			return errors.New(usage)

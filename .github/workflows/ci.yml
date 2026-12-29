@@ -298,10 +298,6 @@ jobs:
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: node --test scripts/tests/mygo-surface-patch.node.mjs
 
-      - name: Check i18n keys
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: pnpm run i18n:check
-
       - name: Set up Go for repository tools
         if: needs.ci-desktop-plan.outputs.development == 'true'
         uses: actions/setup-go@v6
@@ -324,9 +320,9 @@ jobs:
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: pnpm run surface:tokens --check
 
-      - name: Check embedded emoji catalog
+      - name: Check generated desktop assets
         if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: node scripts/emoji-catalog/sync-embed.mjs --check
+        run: '"$RUNNER_TEMP/dzc-dev" generate --check'
 
       - name: Test independent Surface build identity
         if: needs.ci-desktop-plan.outputs.development == 'true'
@@ -339,9 +335,7 @@ jobs:
 
       - name: Check single-source local protocol generation
         if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: |
-          python scripts/generate-protocol.py --check
-          node scripts/generate-mygo-main-messages.mjs --check
+        run: python scripts/generate-protocol.py --check
 
       - name: Test Native release gates
         if: needs.ci-desktop-plan.outputs.development == 'true'

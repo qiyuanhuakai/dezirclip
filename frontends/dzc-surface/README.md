@@ -8,7 +8,7 @@ Run these commands from the repository root. See [build requirements](../../docs
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm run i18n:check
+go -C tools run -mod=readonly ./cmd/dzc-dev generate --check
 (cd clients/go && go test ./...)
 (cd frontends/dzc-surface && go test ./...)
 pnpm run build

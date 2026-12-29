@@ -13,7 +13,7 @@ cargo run --locked --manifest-path scripts/emoji-catalog/Cargo.toml -- \
   zh-base.json zh-Hant-base.json en-base.json \\
   zh-derived.json zh-Hant-derived.json en-derived.json \\
   assets/catalogs/emoji.json
-node scripts/emoji-catalog/sync-embed.mjs
+go -C tools run -mod=readonly ./cmd/dzc-dev generate emoji
 ```
 
 | File | SHA-256 |
@@ -31,9 +31,9 @@ Regenerate the shared flag atlas and preview fonts (requires Pillow and fontTool
 
 ```sh
 python scripts/emoji-catalog/build-previews.py
-node scripts/emoji-catalog/sync-embed.mjs
+go -C tools run -mod=readonly ./cmd/dzc-dev generate emoji
 ```
 
-React reads the shared assets directly. CI and MyGo desktop packaging compare the SHA-256 of each Go copy with its source.
+CI and MyGo desktop packaging compare the full set of embedded files and their bytes with the source assets.
 The artwork credits and font notices are in
 [character-previews/NOTICE.md](../../assets/catalogs/character-previews/NOTICE.md).

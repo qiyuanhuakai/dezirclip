@@ -9,7 +9,7 @@
 ```sh
 pnpm install --frozen-lockfile
 (cd tools && go test -mod=readonly ./... && go run -mod=readonly ./cmd/dzc-dev version check)
-pnpm run i18n:check
+go -C tools run -mod=readonly ./cmd/dzc-dev generate --check
 cargo test --locked -p dzc-core -p dzc-protocol
 (cd clients/go && go test ./...)
 (cd frontends/dzc-surface && go test ./...)
