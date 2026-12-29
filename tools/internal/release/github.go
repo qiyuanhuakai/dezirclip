@@ -43,7 +43,7 @@ func newGithub(ctx context.Context, write bool) *github {
 
 // Only retry reads. A write can be committed even when the response was lost.
 // Callers resolve that uncertainty by inspecting the exact intended object.
-func (a *github) request(method, path string, body []byte, binary bool, limit int64) ([]byte, error) {
+func (a *github) request(method, path string, body []byte, limit int64) ([]byte, error) {
 	if method != "GET" && (!a.writable || a.token == "") {
 		return nil, errors.New("mutation denied on a read-only session")
 	}
@@ -71,7 +71,7 @@ func (a *github) request(method, path string, body []byte, binary bool, limit in
 			req.Header.Set("Authorization", "Bearer "+a.token)
 		}
 		req.Header.Set("Accept", "application/vnd.github+json")
-		if binary {
+		if method == "GET" && strings.HasPrefix(path, "releases/assets/") {
 			req.Header.Set("Accept", "application/octet-stream")
 		}
 		if body != nil {
@@ -111,7 +111,7 @@ func (a *github) request(method, path string, body []byte, binary bool, limit in
 	return nil, last
 }
 func (a *github) get(path string, out any) error {
-	b, e := a.request("GET", path, nil, false, 64<<20)
+	b, e := a.request("GET", path, nil, 64<<20)
 	if e != nil {
 		return e
 	}
@@ -125,7 +125,7 @@ func (a *github) change(method, path string, in any) error {
 	if e != nil {
 		return e
 	}
-	_, e = a.request(method, path, b, false, 8<<20)
+	_, e = a.request(method, path, b, 8<<20)
 	return e
 }
 func pageURL(path string, i int) string {
@@ -279,7 +279,7 @@ func (a *github) download(v asset) ([]byte, error) {
 	if !v.valid() {
 		return nil, fmt.Errorf("incomplete asset %q", v.Name)
 	}
-	b, e := a.request("GET", fmt.Sprintf("releases/assets/%d", v.ID), nil, true, v.Size)
+	b, e := a.request("GET", fmt.Sprintf("releases/assets/%d", v.ID), nil, v.Size)
 	if e != nil {
 		return nil, e
 	}
@@ -290,7 +290,7 @@ func (a *github) download(v asset) ([]byte, error) {
 }
 func (a *github) upload(id int64, name string, b []byte) error {
 	path := fmt.Sprintf("releases/%d/assets?name=%s", id, url.QueryEscape(name))
-	_, e := a.request("POST", path, b, false, 1<<20)
+	_, e := a.request("POST", path, b, 1<<20)
 	return e
 }
 func (a *github) rename(id int64, name string) error {

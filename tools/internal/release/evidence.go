@@ -243,7 +243,9 @@ func unpack(b []byte, in input, dir string, files []string) ([]byte, error) {
 	return data, nil
 }
 func (a *github) extract(in input, dir string, files []string, dst any) error {
-	b, e := a.request("GET", fmt.Sprintf("actions/artifacts/%d/zip", in.ID), nil, true, in.Size)
+	// The Actions /zip route negotiates GitHub's API media type and
+	// redirects to the archive. Only release assets accept octet-stream.
+	b, e := a.request("GET", fmt.Sprintf("actions/artifacts/%d/zip", in.ID), nil, in.Size)
 	if e != nil {
 		return e
 	}
