@@ -1,0 +1,147 @@
+//go:build linux
+
+package acceptance
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+func platformScenarios() []scenario {
+	return []scenario{
+		{"desktop", "x11-canvas", "linux", 6, func(s *suite) error {
+			return s.consumer(true, func(s *suite, p profile, exe string) error {
+				return s.xvfb(p, "canvas", exe)
+			})
+		}},
+	}
+}
+
+const privateMarker = "private synthetic clipboard only\n"
+
+func (s *suite) xvfb(p profile, worker string, args ...string) error {
+	if err := require("xvfb-run", "dbus-run-session", "openbox", "xclip"); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(p.runtime, "dezirclip-isolated-wayland-fixture"), []byte(privateMarker), 0600); err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	env := append(p.env, "GDK_BACKEND=x11", "XDG_SESSION_TYPE=x11", "MYGO_GPU=0", "GTK_A11Y=atspi", "NO_AT_BRIDGE=0")
+	cmd := []string{"xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp", "dbus-run-session", "--", exe, "--root", s.root, "test", "private-session", worker, s.bin}
+	return s.invoke(p.dir, env, append(cmd, args...)...)
+}
+
+func init() { privateSession = runSession }
+func runSession(s *suite, args []string) error {
+	if len(args) < 2 {
+		return errors.New("missing worker")
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	p := profile{dir: dir, runtime: filepath.Join(dir, "run"), db: filepath.Join(dir, "profile", "history.db"), env: os.Environ()}
+	marker, err := os.ReadFile(filepath.Join(p.runtime, "dezirclip-isolated-wayland-fixture"))
+	if err != nil || string(marker) != privateMarker || !strings.HasPrefix(dir, "/tmp/dzc-") ||
+		os.Getenv("XDG_RUNTIME_DIR") != p.runtime || os.Getenv("DEZIRCLIP_DB_PATH") != p.db ||
+		!strings.HasPrefix(os.Getenv("DISPLAY"), ":") || os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
+		return errors.New("expected private Xvfb, D-Bus and synthetic profile")
+	}
+	s.bin = args[1]
+	wm, err := s.start(p.dir, p.env, "openbox", "--sm-disable")
+	if err != nil {
+		return err
+	}
+	defer wm.stop()
+	d, err := openDisplay(s)
+	if err != nil {
+		return err
+	}
+	defer d.close()
+	switch args[0] {
+	case "canvas":
+		if len(args) != 3 {
+			return errors.New("missing canvas")
+		}
+		return s.withHistory(p, func() error {
+			app, err := s.start(p.dir, p.env, args[2])
+			if err != nil {
+				return err
+			}
+			defer app.stop()
+			if err = s.canvas(p, d); err != nil {
+				return err
+			}
+			return app.wait(s, 5*time.Second)
+		})
+	}
+	return fmt.Errorf("unknown fixture worker %q", args[0])
+}
+
+func (s *suite) canvas(p profile, d *display) error {
+	const h = "Self-drawn history fixture"
+	const l = "History fixture launcher"
+	for _, step := range []struct{ title, action, label string }{
+		{h, "wait", "Loaded 40 entries"},
+		{h, "click", "Load older entries"},
+		{h, "wait", "Loaded 43 entries"},
+		{h, "click", "Last row"},
+		{h, "wait", "History consumer fixture 00"},
+		{h, "paint", "selected row"},
+		{h, "click", "Copy selected"},
+		{h, "clipboard", "History consumer fixture 00"},
+		{h, "click", "Pin selected"},
+		{h, "wait", "Pinned · History consumer fixture 00"},
+		{h, "search", "no row matches this fixture"},
+		{h, "wait", "No history entries"},
+		{h, "search", "History consumer fixture 17"},
+		{h, "wait", "History consumer fixture 17"},
+		{h, "click", "Hold next read"},
+		{h, "wait", "Read held for delivery"},
+		{h, "click", "Close history"},
+		{h, "gone", "closed old history"},
+		{l, "click", "Open history"},
+		{h, "wait", "Loaded 40 entries"},
+		{l, "click", "Deliver retired read"},
+		{l, "wait", "Retired read rejected"},
+		{h, "wait", "Loaded 40 entries"},
+		{l, "click", "Exit fixture"},
+	} {
+		var err error
+		switch step.action {
+		case "wait":
+			err = d.visible(step.title, step.label)
+		case "click":
+			err = d.activate(step.title, step.label)
+		case "search":
+			if err = d.activate(h, "Search history"); err == nil {
+				if err = d.chord(controlKey, 'a'); err == nil {
+					err = d.typeText(step.label)
+				}
+			}
+		case "paint":
+			err = until(s, 6*time.Second, step.label, func() bool { return d.painted(h, 42, 86, 145, 80) })
+		case "clipboard":
+			err = until(s, 6*time.Second, "native clipboard", func() bool {
+				out, e := s.command(p.dir, p.env, "timeout", "2", "xclip", "-o", "-selection", "clipboard").Output()
+				return e == nil && string(out) == step.label
+			})
+		case "gone":
+			err = until(s, 6*time.Second, step.label, func() bool { _, ok := d.frame(h); return !ok && d.window(h) == 0 })
+		default:
+			return errors.New("invalid canvas step")
+		}
+		if err != nil {
+			return fmt.Errorf("%s %s: %w", step.action, step.label, err)
+		}
+	}
+	return nil
+}

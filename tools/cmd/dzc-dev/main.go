@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/acceptance"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/build"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/generate"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/mygo"
@@ -29,6 +30,7 @@ const usage = `dzc-dev [--root DIR] COMMAND
   mygo prepare DIR          prepare an isolated, verified replacement module
   windows-icon ARCH FILE    write the desktop COFF resource (amd64 or arm64)
   build [--target TRIPLE] [--debug] [--helpers-only]
+  test unit|desktop|integration [--list] [--scenario NAME,...] [--platform OS] [--desktop-dir DIR] [--report FILE]
   package --target TRIPLE [--binary FILE] [--out DIR] [--revision SHA]
   release sign [--rehearsal-public-key FILE] ARTIFACT...
   release verify-clients --version VERSION [--public-key FILE] ARTIFACT...
@@ -73,6 +75,8 @@ func run(args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "test":
+		return acceptance.Command(root, args[1:])
 	case "release":
 		if len(args) >= 2 && args[1] == "verify-clients" {
 			return signing.VerifyClients(root, args[2:])
