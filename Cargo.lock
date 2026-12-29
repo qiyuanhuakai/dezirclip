@@ -1315,8 +1315,10 @@ dependencies = [
  "dzc-platform",
  "dzc-protocol",
  "embed-resource",
+ "image",
  "serde_json",
  "tokio",
+ "x11rb",
 ]
 
 [[package]]

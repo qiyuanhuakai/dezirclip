@@ -22,3 +22,7 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["rt", "time", "sync", "macros"] }
 clap.workspace = true
 ctrlc.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+image.workspace = true
+x11rb.workspace = true

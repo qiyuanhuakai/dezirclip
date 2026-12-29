@@ -135,6 +135,8 @@ pub fn main_entry() -> Result<(), String> {
 
 #[cfg(test)]
 mod desktop_protocol_tests {
+    #[cfg(target_os = "linux")]
+    mod x11;
     use dzc_host::{controller, wire::*, Client};
     use std::{error::Error, path::{Path, PathBuf}};
 
@@ -249,12 +251,7 @@ mod desktop_protocol_tests {
         if std::env::var_os("DZC_TEST_XVFB_SCREEN").is_some() {
             if let Some(target) = std::env::var_os("DZC_TEST_X11_QUEUE_TARGET") {
                 exercise_queue(&mut client, &state.state, Path::new(&target), capture).await?;
-                let endpoint = controller::endpoint(database)?;
-                let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/tests/native-quick-focus-x11.py");
-                let status = std::process::Command::new("python3").arg(script).arg(endpoint.address())
-                    .arg(endpoint.control_path()).arg(client.peer.pid().ok_or("missing service PID")?.to_string())
-                    .arg(database.parent().ok_or("missing fixture profile")?).arg(target).status()?;
-                if !status.success() {return Err("independent desktop focus restoration failed".into());}
+                x11::exercise_focus(database, Path::new(&target), client.peer.pid()).await?;
             }
             exercise_screen(database, &mut client, &state.state, capture).await?;
         }
@@ -309,10 +306,13 @@ mod desktop_protocol_tests {
         let done: ScreenFinishResult = client.call(Method::DesktopScreenFinish, &finish, "ScreenFinishResult").await?;
         if !done.copied || done.recorded != capture { return Err("unexpected screenshot recording outcome".into()); }
         if pattern {
-            let check = std::process::Command::new("python3").args(["-c",
-                "import io, subprocess; from PIL import Image; data = subprocess.check_output(['xclip','-selection','clipboard','-target','image/png','-o'],timeout=4); im = Image.open(io.BytesIO(data)).convert('RGB'); assert im.size == (16,8) and im.getextrema() == ((234,234),(25,25),(75,75))"
-            ]).status()?;
-            if !check.success() { return Err("system clipboard pixels differ from the selected rectangle".into()); }
+            let check = std::process::Command::new("timeout")
+                .args(["4", "xclip", "-selection", "clipboard", "-target", "image/png", "-o"]).output()?;
+            if !check.status.success() { return Err("system clipboard read failed".into()); }
+            let image = image::load_from_memory_with_format(&check.stdout, image::ImageFormat::Png)?.to_rgb8();
+            if image.dimensions() != (16, 8) || !image.pixels().all(|pixel| pixel.0 == [234,25,75]) {
+                return Err("system clipboard pixels differ from the selected rectangle".into());
+            }
         }
         if capture {
             let page: BodySnapshot = client.call(Method::DesktopHistoryPage, serde_json::json!({"kind":"image","offset":0,"limit":20}), "BodySnapshot").await?;
@@ -444,19 +444,8 @@ mod desktop_protocol_tests {
 
     #[cfg(target_os = "linux")]
     async fn exercise_queue(client: &mut Client, state: &RuntimeState, executable: &Path, capture: bool) -> Result<(), Box<dyn Error>> {
-        use std::{io::{BufRead, BufReader}, process::{Child, Command, Stdio}};
-        struct Window(Child, u32);
-        impl Window {
-            fn start(exe: &Path, method: &str, text: &str) -> Result<Self, Box<dyn Error>> {
-                let mut child = Command::new(exe).args([method, text]).stdout(Stdio::piped()).spawn()?;
-                let mut line = String::new();
-                BufReader::new(child.stdout.as_mut().ok_or("fixture stdout")?).read_line(&mut line)?;
-                Ok(Self(child, line.trim().strip_prefix("READY ").ok_or("fixture not ready")?.parse()?))
-            }
-        }
-        impl Drop for Window {
-            fn drop(&mut self) { let _ = self.0.kill(); let _ = self.0.wait(); }
-        }
+        use std::process::{Command,Stdio};
+        use x11::Window;
         let base = serde_json::json!({"service_instance_id":state.service_instance_id, "expected_epoch":state.privacy_epoch});
         let desc: BodySnapshot = client.call(Method::DesktopHistoryPage, serde_json::json!({"query":"unrelated","limit":1,"offset":0}), "BodySnapshot").await?;
         let page: DesktopEntries = client.read_snapshot(desc, "DesktopEntries").await?;

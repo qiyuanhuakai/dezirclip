@@ -847,6 +847,19 @@ mod tests {
         };
         let runtime = crate::native_test::private_x11("DEZIRCLIP_RUN_LINUX_CLIPBOARD_SMOKE_TESTS");
         let (conn, screen) = connection().unwrap();
+        if std::env::var_os("DZC_X11_HIDDEN_OWNER_CHILD").is_some() {
+            use std::io::{Read, Write};
+            let owner = conn.generate_id().unwrap();
+            conn.create_window(0, owner, conn.setup().roots[screen].root, 0, 0, 1, 1,
+                0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new()).unwrap().check().unwrap();
+            let atom = conn.intern_atom(false, b"CLIPBOARD").unwrap().reply().unwrap().atom;
+            conn.set_selection_owner(owner, atom, x11rb::CURRENT_TIME).unwrap().check().unwrap();
+            assert_eq!(conn.get_selection_owner(atom).unwrap().reply().unwrap().owner, owner);
+            println!("fixture-ready");
+            std::io::stdout().flush().unwrap();
+            assert_eq!(std::io::stdin().read(&mut [0]).unwrap(), 0);
+            return;
+        }
         assert!(
             conn.xkb_use_extension(1, 0)
                 .unwrap()
@@ -921,40 +934,20 @@ mod tests {
         assert_eq!(identity.resolution, SourceResolution::ActiveWindow);
         assert!(identity.process_path.is_some());
         // The other client owns a hidden window with no _NET_WM_PID or WM_CLASS.
-        let client_script = r#"
-import ctypes as c
-import sys
-
-x11 = c.CDLL("libX11.so.6")
-xid = c.c_ulong
-display = c.c_void_p
-x11.XOpenDisplay.argtypes = [c.c_char_p]
-x11.XOpenDisplay.restype = display
-x11.XDefaultRootWindow.argtypes = [display]
-x11.XDefaultRootWindow.restype = xid
-x11.XCreateSimpleWindow.argtypes = [display, xid, c.c_int, c.c_int, c.c_uint, c.c_uint, c.c_uint, xid, xid]
-x11.XCreateSimpleWindow.restype = xid
-x11.XInternAtom.argtypes = [display, c.c_char_p, c.c_int]
-x11.XInternAtom.restype = xid
-x11.XSetSelectionOwner.argtypes = [display, xid, xid, xid]
-x11.XSync.argtypes = [display, c.c_int]
-connection = x11.XOpenDisplay(None)
-assert connection
-owner = x11.XCreateSimpleWindow(connection, x11.XDefaultRootWindow(connection), 0, 0, 1, 1, 0, 0, 0)
-x11.XSetSelectionOwner(connection, x11.XInternAtom(connection, b"CLIPBOARD", 0), owner, 0)
-x11.XSync(connection, 0)
-print("ready", flush=True)
-sys.stdin.read()
-"#;
-        let mut clipboard_client = Command::new("python3")
-            .args(["-c", client_script])
+        let mut clipboard_client = Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "runtime::x11::tests::isolated_x11_ports_probe_source_and_explicit_paste", "--nocapture"])
+            .env("DZC_X11_HIDDEN_OWNER_CHILD", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
+        let mut output = BufReader::new(clipboard_client.stdout.take().unwrap());
         let mut ready = String::new();
-        BufReader::new(clipboard_client.stdout.take().unwrap()).read_line(&mut ready).unwrap();
-        assert_eq!(ready.trim(), "ready");
+        loop {
+            ready.clear();
+            assert_ne!(output.read_line(&mut ready).unwrap(), 0, "owner child exited");
+            if ready.trim_end().ends_with("fixture-ready") { break; }
+        }
         let identity = source().unwrap();
         assert_eq!(identity.resolution, SourceResolution::ClipboardOwner);
         let executable = std::fs::read_link(format!("/proc/{}/exe", clipboard_client.id())).unwrap();
