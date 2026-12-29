@@ -514,6 +514,26 @@ func TestDoubleRingDocksToTheActiveDisplay(t *testing.T) {
 	}
 }
 
+func TestRingTabStaysCenteredAtTheDockedEdge(t *testing.T) {
+	// Match the input targets of the native Wayland docking fixture,
+	// including when the display does not start at the desktop origin.
+	area := mygo.Rectangle{X: -1280, Y: 40, Width: 1280, Height: 720}
+	for _, tc := range []struct {
+		edge string
+		x, y int
+		want mygo.Rectangle
+	}{
+		{"top", 640, 12, mygo.Rectangle{X: -672, Y: 40, Width: 64, Height: 18}},
+		{"left", 12, 360, mygo.Rectangle{X: -1280, Y: 368, Width: 18, Height: 64}},
+		{"right", 1268, 360, mygo.Rectangle{X: -18, Y: 368, Width: 18, Height: 64}},
+	} {
+		half, edge := ringBounds(mygo.Point{X: area.X + tc.x, Y: area.Y + tc.y}, area)
+		if got := tuckedRingBounds(half, edge); edge != tc.edge || got != tc.want {
+			t.Fatalf("%s tab = %+v, want %+v", edge, got, tc.want)
+		}
+	}
+}
+
 func TestCoveQuickPasteClipsTheListButLeavesTheRingOpen(t *testing.T) {
 	name := "cove"
 	for _, mode := range []string{"light", "dark"} {

@@ -810,10 +810,15 @@ def quick_ring_geometry(trace):
 def check_quick_ring(resident, executable, trace, pointer, env, text):
     center = (640, 360)
     full = (420, 140, 440, 440)
+    # Keep the tab centered on the docked hub. Begin the return drag
+    # outside the collapse button (6..36) but inside the hub (radius 52).
+    length, thickness = 64, 18
+    grip_offset = 44
+    tab_x, tab_y = center[0] - length // 2, center[1] - length // 2
     edges = {
-        "top": ((640, 12), (420, 0, 440, 224), (602, 0, 76, 24), (640, 21)),
-        "left": ((12, 360), (0, 140, 224, 440), (0, 322, 24, 76), (29, 360)),
-        "right": ((1268, 360), (1056, 140, 224, 440), (1256, 322, 24, 76), (1251, 360)),
+        "top": ((640, 12), (420, 0, 440, 224), (tab_x, 0, length, thickness), (640, grip_offset)),
+        "left": ((12, 360), (0, 140, 224, 440), (0, tab_y, thickness, length), (grip_offset, 360)),
+        "right": ((1268, 360), (1056, 140, 224, 440), (1280 - thickness, tab_y, thickness, length), (1280 - grip_offset, 360)),
     }
 
     def ring_entry():
