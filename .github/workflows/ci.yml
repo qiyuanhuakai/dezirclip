@@ -316,7 +316,7 @@ jobs:
           go build -mod=readonly -o "$RUNNER_TEMP/dzc-dev" ./cmd/dzc-dev
           "$RUNNER_TEMP/dzc-dev" version check
 
-      - name: Check generated desktop assets
+      - name: Check protocol, settings and generated desktop assets
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: '"$RUNNER_TEMP/dzc-dev" generate --check'
 
@@ -328,10 +328,6 @@ jobs:
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: |
           node --test scripts/tests/native-stream.node.mjs scripts/tests/native-windows-surface.node.mjs scripts/tests/native-windows-crash-events.node.mjs scripts/tests/native-windows-lifecycle.node.mjs scripts/tests/native-windows-service-paste.node.mjs scripts/tests/native-ownership-discovery.node.mjs
-
-      - name: Check single-source local protocol generation
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: python scripts/generate-protocol.py --check
 
       - name: Test Native release gates
         if: needs.ci-desktop-plan.outputs.development == 'true'

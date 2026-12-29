@@ -78,7 +78,7 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
     const paths = run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
       'frontends/dzc-surface', 'clients/go', 'design', 'package.json', 'Cargo.toml', 'Cargo.lock', 'packaging/desktop.json',
       ...(component === 'mygo-desktop' ? ['design/locales', 'packaging/icons/icon.ico', 'scripts/build-windows-icon.py',
-        'protocol/settings.catalog.json', 'assets/catalogs'] : []),
+        'protocol/settings.catalog.json', 'protocol/schema', 'assets/catalogs'] : []),
       'scripts/set-release-version.mjs', 'scripts/release-semver.mjs', 'scripts/build-surface.mjs', 'scripts/mygo-surface-patch.mjs', 'tools'])
       .split('\0').filter(Boolean).sort();
     return paths.map(path => ({ path, sha256: sha256(readFileSync(join(root, path))) }));

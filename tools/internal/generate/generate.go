@@ -10,6 +10,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/output"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/protocol"
 )
 
 func read(root, name string) ([]byte, error) {
@@ -58,7 +59,12 @@ func Run(root, name string, opts Options) (int, error) {
 	for _, task := range []struct {
 		key  string
 		plan func(string) ([]output.File, error)
-	}{{"i18n", messages}, {"emoji", emoji}, {"themes", func(root string) ([]output.File, error) { return themePlan(root, opts) }}} {
+	}{
+		{"protocol", protocol.Plan},
+		{"i18n", messages},
+		{"emoji", emoji},
+		{"themes", func(root string) ([]output.File, error) { return themePlan(root, opts) }},
+	} {
 		if name != "" && task.key != name {
 			continue
 		}

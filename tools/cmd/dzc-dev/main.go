@@ -15,7 +15,8 @@ import (
 const usage = `dzc-dev [--root DIR] COMMAND
   version check [vX.Y.Z]    verify the workspace, mirrors and optional tag notes
   version set vX.Y.Z        stage and apply a forward release bump
-  generate [i18n|emoji|themes] [--check]   verify all or generate one resource group
+  generate --check   verify all generated groups
+  generate protocol|i18n|emoji|themes [--check]   generate or verify one group
   generate themes --refresh [--check]   use the cached pinned modules
   generate themes --native-source DIR --presets-source DIR [--check]
 `

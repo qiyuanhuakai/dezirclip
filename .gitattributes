@@ -9,6 +9,7 @@
 *.md text eol=lf
 *.rs text eol=lf
 *.go text eol=lf
+clients/swift/Sources/DzcProtocol/Generated.swift text eol=lf
 *.toml text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
