@@ -17,13 +17,17 @@ fi
 proof=$(mktemp -d)
 printf '%s\n' "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/$GITHUB_JOB/$GITHUB_SHA" > "$proof/source"
 touch "$proof/mount"
-bwrap --die-with-parent --unshare-all --ro-bind / / --ro-bind "$proof" /proof \
-  --ro-bind "$proof/source" /proof/mount /bin/bash -ec '
-    cmp /proof/source /proof/mount
-    if (echo forbidden >> /proof/mount) 2>/dev/null; then exit 1; fi'
-if bwrap --die-with-parent --unshare-all --ro-bind / / --ro-bind "$proof" /proof \
-    --ro-bind "$proof/source" /proof/missing /bin/true; then
+bwrap --die-with-parent --unshare-all --ro-bind / / --dev /dev --ro-bind "$proof" "$proof" \
+  --ro-bind "$proof/source" "$proof/mount" /bin/bash -ec '
+    : >/dev/null
+    cmp "$1/source" "$1/mount"
+    if (echo forbidden >> "$1/mount") 2>/dev/null; then exit 1; fi' _ "$proof"
+if bwrap --die-with-parent --unshare-all --ro-bind / / --dev /dev --ro-bind "$proof" "$proof" \
+    --ro-bind "$proof/source" "$proof/missing" /bin/true; then
   echo "Unexpected ability to create a mountpoint on the read-only input" >&2
   exit 1
 fi
+[[ ! -s "$proof/mount" && ! -e "$proof/missing" ]]
+rm -- "$proof/source" "$proof/mount"
+rmdir -- "$proof"
 "$@"
