@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { NativeJsonLines, NativeStreamLog, nativeStreamPolicy } from './native-stream.mjs';
-import { nativeChannelFixture } from '../native-windows-channel-fixture.mjs';
+import { nativeChannelFixture } from './native-windows-channel-fixture.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 function memoryLog(policy = nativeStreamPolicy, overrides = {}) {

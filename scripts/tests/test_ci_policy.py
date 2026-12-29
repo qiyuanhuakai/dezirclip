@@ -108,6 +108,7 @@ class ModeTests(unittest.TestCase):
             {"mode": "surprise"},
             {"mode": "full", "macos_native_probe": True},
             {"source_acceptance": True, "windows_x64_mygo_test_package": True},
+            {"windows_release_memory": True},
             {"windows_surface_performance": True, "windows_surface_crash_diagnostics": True},
             {"mode": "windows-crash"},
             {"mode": "windows-performance", "windows_crash_build_profile": "debug"},
@@ -351,7 +352,7 @@ class AcceptanceTests(unittest.TestCase):
                 self.assertEqual(receipt["desktop_targets"], ["linux-x86_64", "windows-x86_64"])
 
     def test_retired_web_jobs_are_not_scheduled(self):
-        for mode in ("windows-surface-crash", "windows-performance", "linux-release-inputs"):
+        for mode in ("historical-windows-memory", "windows-surface-crash", "windows-performance", "linux-release-inputs"):
             with self.assertRaises(ValueError):
                 ci_policy.resolve_mode("workflow_dispatch", {"mode": mode})
 

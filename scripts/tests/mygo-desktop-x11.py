@@ -2785,14 +2785,6 @@ if __name__ == '__main__':
             else:
                 env.pop('DZC_MYGO_NATIVE_MAIN', None)
                 env['MYGO_GPU'] = '0'
-            if {'--tauri-history-performance', '--tauri-history-actions-performance',
-                '--tauri-startup-performance'}.intersection(flags):
-                locator = home / 'data/io.github.qiyuanhuakai.dezirclip/datapath.txt'
-                locator.parent.mkdir()
-                locator.write_text(str(home / 'data'))
-                temp = home / 'tmp'
-                temp.mkdir(mode=0o700)
-                env.update(TMPDIR=str(temp), LIBGL_ALWAYS_SOFTWARE='1')
             if '--screenshots' in flags:
                 env.update(WAYLAND_DISPLAY='', WAYLAND_SOCKET='', XDG_CURRENT_DESKTOP='X-Cinnamon')
             if {'--pinned', '--history-context-menus'}.intersection(flags):
@@ -2891,22 +2883,6 @@ with open(sys.argv[1], 'r+') as document:
                 check_paste_hotkeys(desktop, middle='--middle-paste-hotkeys' in sys.argv[3:])
             elif '--idle' in sys.argv[3:]:
                 check_idle(desktop, native_main=native_main)
-            elif {'--history-performance', '--tauri-history-performance',
-                  '--tauri-startup-performance'}.intersection(sys.argv[3:]):
-                startup_only = '--tauri-startup-performance' in sys.argv[3:]
-                runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure'](
-                    desktop, home, globals(), tauri=startup_only or '--tauri-history-performance' in sys.argv[3:],
-                    startup_only=startup_only)
-            elif {'--history-actions-performance', '--tauri-history-actions-performance'}.intersection(sys.argv[3:]):
-                runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_actions'](
-                    desktop, home, globals(), tauri='--tauri-history-actions-performance' in sys.argv[3:],
-                    activate_window='--history-actions-activate-window' in sys.argv[3:])
-            elif '--native-quick' in sys.argv[3:]:
-                runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_quick'](
-                    desktop, home, globals())
-            elif '--hover-preview-performance' in sys.argv[3:]:
-                runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_hover_preview'](
-                    desktop, home, globals())
             elif '--move-profile' in sys.argv[3:]:
                 check_profile_move(desktop, home, native_main=native_main)
             else:

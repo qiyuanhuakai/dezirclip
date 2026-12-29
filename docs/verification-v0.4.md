@@ -49,7 +49,7 @@
 
 ## 受限容器短测
 
-入口为 `bash scripts/performance/native-quick.sh OLD.AppImage NEW.AppImage`。在同一台机器上顺序运行断网的独立容器。镜像 `sha256:8a2ff5ab850217cf5cfecc46309a9d1f6baf8534f08c50e8fa63158804c222bf`，2 个逻辑 CPU，2 GiB，Xvfb 1280 × 900，软件渲染，平白浅色标准列表。每版使用同一份 1,000 条文本与 20 张图片的副本，预热一次，连续五轮，首尾均隐藏静置 10 秒。每轮检查指定内容与缩略图，均成功，始终保留一个渲染进程。
+本次使用 [RC.4 保留的短测脚本](https://github.com/qiyuanhuakai/dezirclip/blob/v0.4.0-rc.4/scripts/performance/native-quick.sh)。在同一台机器上顺序运行断网的独立容器。镜像 `sha256:8a2ff5ab850217cf5cfecc46309a9d1f6baf8534f08c50e8fa63158804c222bf`，2 个逻辑 CPU，2 GiB，Xvfb 1280 × 900，软件渲染，平白浅色标准列表。每版使用同一份 1,000 条文本与 20 张图片的副本，预热一次，连续五轮，首尾均隐藏静置 10 秒。每轮检查指定内容与缩略图，均成功，始终保留一个渲染进程。
 
 | 指标 | 冻结基线 0.3.2 | [初测包 7e925a58](https://github.com/qiyuanhuakai/dezirclip/actions/runs/51970113556) | 差值 | 备注 |
 | --- | ---: | ---: | ---: | --- |

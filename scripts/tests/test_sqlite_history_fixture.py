@@ -1,9 +1,7 @@
 """Disposable fixture writers must preserve schemas 20–25 search privacy contract."""
 
 import base64
-from contextlib import closing, redirect_stdout
-import importlib.util
-import io
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -352,26 +350,13 @@ class CurrentSchemaWriterTests(unittest.TestCase):
             self.assertEqual(json.loads(cli("search", "privateftsmarker", "--mode", "fts5", "--metadata", "--json")), [])
 
 
-@unittest.skipUnless(importlib.util.find_spec("PIL") and importlib.util.find_spec("psutil"),
-                     "Synthetic image fixture checks need Pillow and psutil")
 class SyntheticSeederTests(unittest.TestCase):
     def _assert_seed_cases(self, binary=None):
-        spec = importlib.util.spec_from_file_location("seed_performance_fixture", SCRIPT_ROOT / "seed-performance-history.py")
-        seed = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(seed)
         with tempfile.TemporaryDirectory(prefix="dzc-synthetic-seed-") as temporary:
             root = Path(temporary).resolve(strict=True)
-            seed.WORKSPACE_ROOT = root
-            seed.CASES_ROOT = root / "cases"
-            seed.CASES_ROOT.mkdir()
             cases = []
             for name in ("legacy-no-cli", "current" if binary else "legacy-fresh"):
-                case = seed.CASES_ROOT / name
-                (case / "data").mkdir(parents=True)
-                executable = case / "synthetic-case.exe"
-                executable.write_bytes(b"synthetic benchmark executable placeholder")
-                (case / "case.json").write_text(json.dumps({"executable": str(executable)}), encoding="utf-8")
-                path = case / "data" / "clipboard.db"
+                path = root / (name + ".db")
                 if name == "current":
                     subprocess.run([binary, "count", "--json"],
                                    env={**os.environ, "DEZIRCLIP_DB_PATH": str(path)},
@@ -381,22 +366,27 @@ class SyntheticSeederTests(unittest.TestCase):
                         self.assertEqual(database.execute("SELECT v FROM clipboard_fts_config WHERE k='automerge'").fetchone(), (8,))
                 else:
                     with closing(sqlite3.connect(path)) as database:
-                        database.executescript("CREATE TABLE clipboard_history(id INTEGER PRIMARY KEY,content_type TEXT,content TEXT,source_app TEXT,timestamp INTEGER,preview TEXT,tags TEXT); CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT);")
-                cases.append(case)
-            digests = []
-            for case in [*cases, cases[-1]]:
-                with redirect_stdout(io.StringIO()):
-                    seed.seed(case, 12, 2, 64, 64)
-                manifest = json.loads((case / "history-fixture.json").read_text(encoding="utf-8"))
-                self.assertEqual(manifest["counts"], {"text": 12, "image": 2})
-                digests.append(manifest["logical_sha256"])
-                with closing(connect_fixture_database(case / "data" / "clipboard.db")) as database:
+                        database.executescript("CREATE TABLE clipboard_history(id INTEGER PRIMARY KEY,content_type TEXT,content TEXT,source_app TEXT,timestamp INTEGER,preview TEXT,tags TEXT);")
+                cases.append(path)
+
+            # Repeat the same mixed writes on both schemas and on a previously populated database.
+            rows = [(i, "text", f"fixturemarker {i}", "text", i) for i in range(1, 13)]
+            rows.extend((i, "image", f"fixture-{i}.png", "image", i) for i in (13, 14))
+            for path in [*cases, cases[-1]]:
+                with closing(connect_fixture_database(path)) as database:
+                    with database:
+                        database.execute("DELETE FROM clipboard_history WHERE source_app='fixture'")
+                        database.executemany(
+                            "INSERT INTO clipboard_history(id,content_type,content,preview,timestamp,source_app,tags) "
+                            "VALUES(?,?,?,?,?,'fixture','[]')", rows)
+                    self.assertEqual(database.execute(
+                        "SELECT id,content_type,content,preview,timestamp FROM clipboard_history ORDER BY id"
+                    ).fetchall(), rows)
                     self.assertEqual(database.execute("PRAGMA quick_check").fetchone(), ("ok",))
                     if database.execute("SELECT 1 FROM sqlite_master WHERE name='clipboard_fts'").fetchone():
                         database.execute("INSERT INTO clipboard_fts(clipboard_fts,rank) VALUES('integrity-check',1)")
                         self.assertEqual(database.execute("SELECT count(*) FROM clipboard_fts_docsize").fetchone(), (14,))
-                        self.assertEqual(database.execute("SELECT count(*) FROM clipboard_fts WHERE clipboard_fts MATCH 'benchmark'").fetchone(), (12,))
-            self.assertEqual(len(set(digests)), 1)
+                        self.assertEqual(database.execute("SELECT count(*) FROM clipboard_fts WHERE clipboard_fts MATCH 'fixturemarker'").fetchone(), (12,))
 
     def test_direct_sqlite_fixture_stays_deterministic_for_legacy_without_cli(self):
         self._assert_seed_cases()

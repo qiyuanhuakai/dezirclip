@@ -37,7 +37,6 @@ on:
           - source-acceptance
           - darwin-native
           - native-file-drag
-          - historical-windows-memory
           - legacy-mygo-installer
           - mygo-package
           - windows-service-startup
@@ -47,10 +46,6 @@ on:
         default: false
       native_file_drag_only:
         description: Run focused native file drag acceptance on native desktop runners
-        type: boolean
-        default: false
-      windows_release_memory:
-        description: Compare published alpha.8 and alpha.9 Windows memory with synthetic history
         type: boolean
         default: false
       full_validation:
@@ -270,37 +265,6 @@ jobs:
           path: ${{ runner.temp }}/darwin-resources.json
           if-no-files-found: error
 
-  windows-release-memory:
-    name: Published Windows memory comparison
-    needs: ci-desktop-plan
-    if: needs.ci-desktop-plan.outputs.mode == 'historical-windows-memory'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.14'
-      - name: Install measurement dependencies
-        run: python -m pip install psutil==7.2.2 Pillow==13.0.0 websocket-client==1.9.2
-      - name: Measure original published executables
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python -m unittest discover -s scripts/tests -p test_release_memory_probe.py
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python scripts/tests/release-memory-windows.py
-      - name: Preserve measurements and failures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: published-windows-memory-${{ github.run_attempt }}
-          path: |
-            .harness/release-memory/*.json
-            .harness/release-memory/*.log
-            .harness/release-memory/*/identity.json
-          retention-days: 14
-
   contracts:
     needs: ci-desktop-plan
     if: needs.ci-desktop-plan.outputs.development == 'true' || needs.ci-desktop-plan.outputs.desktop == 'true'
@@ -329,7 +293,6 @@ jobs:
         run: |
           python -B -m scripts.ci_contracts portable
           python -I -B -m unittest discover -s scripts -p test_release_recovery.py -v
-          python -B -m unittest discover -s scripts/performance/tests -v
 
       - name: Check pinned MyGo dependency
         if: needs.ci-desktop-plan.outputs.development == 'true'
@@ -358,7 +321,7 @@ jobs:
       - name: Test disposable native Surface fixture contracts
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: |
-          node --test scripts/tests/native-windows-surface.node.mjs scripts/tests/native-windows-crash-events.node.mjs scripts/tests/native-windows-lifecycle.node.mjs scripts/tests/native-windows-service-paste.node.mjs scripts/tests/native-ownership-discovery.node.mjs
+          node --test scripts/tests/native-stream.node.mjs scripts/tests/native-windows-surface.node.mjs scripts/tests/native-windows-crash-events.node.mjs scripts/tests/native-windows-lifecycle.node.mjs scripts/tests/native-windows-service-paste.node.mjs scripts/tests/native-ownership-discovery.node.mjs
 
       - name: Check single-source local protocol generation
         if: needs.ci-desktop-plan.outputs.development == 'true'
@@ -410,7 +373,7 @@ jobs:
             sudo sed -i 's|azure.archive.ubuntu.com|archive.ubuntu.com|g' /etc/apt/apt-mirrors.txt
           fi
           sudo apt-get update
-          sudo apt-get install -y libdbus-1-dev libxcb1-dev libx11-dev libxi-dev libxtst-dev libxrandr-dev libpipewire-0.3-dev libgbm-dev libwayland-dev libegl-dev libfontconfig1-dev libgtk-4-1 python3-gi python3-psutil python3-pil gir1.2-gtk-3.0 gir1.2-atspi-2.0 at-spi2-core xvfb dbus-x11 openbox x11-utils gnome-keyring fonts-noto-cjk pulseaudio pulseaudio-utils xclip ffmpeg
+          sudo apt-get install -y libdbus-1-dev libxcb1-dev libx11-dev libxi-dev libxtst-dev libxrandr-dev libpipewire-0.3-dev libgbm-dev libwayland-dev libegl-dev libfontconfig1-dev libgtk-4-1 python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 at-spi2-core xvfb dbus-x11 openbox x11-utils gnome-keyring fonts-noto-cjk pulseaudio pulseaudio-utils xclip ffmpeg
       - name: Build Service and native Desktop
         shell: bash
         run: |
@@ -713,16 +676,6 @@ jobs:
           subprocess.run(["python", "scripts/test-local-host.py", "--cli", str(binary), "--desktop-fixture", str(fixture)], check=True)
           report = Path(os.environ["RUNNER_TEMP"]) / "local-clients.json"
           subprocess.run(["python", "scripts/test-local-clients.py", "--cli", str(binary), "--report", str(report)], check=True)
-
-      - name: Install current schema fixture dependencies
-        if: matrix.can_test
-        shell: python
-        run: |
-          import subprocess, sys
-          installer = ["uv", "pip", "install", "--python", sys.executable] if sys.platform == "linux" else [
-              sys.executable, "-m", "pip", "install", "--disable-pip-version-check"
-          ]
-          subprocess.run([*installer, "Pillow==13.0.0", "psutil==7.2.2"], check=True)
 
       - name: Verify the built CLI identity and current schema writes
         if: matrix.can_test
@@ -1340,7 +1293,6 @@ jobs:
       - go-development
       - desktop
       - darwin-native
-      - windows-release-memory
       - native-file-drag
       - windows-service-startup
       - standalone-cli

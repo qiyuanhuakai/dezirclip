@@ -363,7 +363,7 @@ export async function runServicePaste(args, env = process.env) {
     }
     for (const name of ['native-windows-service-paste.mjs', 'native-windows-service-paste-target.py', 'native-windows-surface.mjs',
       'native-windows-surface-common.mjs', 'native-windows-surface-target.py', 'native-windows-lifecycle.mjs',
-      'windows-performance/native-stream.mjs']) {
+      'native-stream.mjs']) {
       const source = path.join(repository, 'scripts/tests', name); report.inputs.push({ source, ...regular(source) }); startupBudget(startupDeadline);
     }
     for (const name of ['crates/dzc-service/examples/windows_service_paste_acceptance.rs', 'scripts/tests/fixtures/windows-quick-panel.rs', '.github/workflows/ci.yml']) {

@@ -9,7 +9,7 @@ import { performance } from 'node:perf_hooks';
 import { verifySurfaceIdentity } from '../build-surface.mjs';
 import { MYGO_PATCH_ID as toolkitPatchId, MYGO_TOOLKIT } from '../mygo-surface-patch.mjs';
 import { mainWebviewTargets } from '../release-windows-desktop.mjs';
-import { NativeJsonLines, NativeStreamLog } from './windows-performance/native-stream.mjs';
+import { NativeJsonLines, NativeStreamLog } from './native-stream.mjs';
 import { trackManagedChild, within, finalizeManagedChild } from './native-windows-lifecycle.mjs';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');

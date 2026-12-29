@@ -83,8 +83,8 @@ class BuildProvenanceTests(unittest.TestCase):
         self.assertNotEqual(self.run_script(DZC_BUILD_REVISION="a" * 40).returncode, 0)
 
     def test_actions_copy_is_compared_to_its_mounted_checkout_and_tampering_is_rejected(self):
-        (self.root / "scripts/performance").mkdir(parents=True)
-        (self.root / "scripts/performance/qa.rs").write_text('fn unrelated_qa_fixture() {}\n')
+        (self.root / "scripts/tests/other").mkdir(parents=True)
+        (self.root / "scripts/tests/other/qa.rs").write_text('fn unrelated_qa_fixture() {}\n')
         revision = self.commit_fixture()
         self.git("add", "scripts")
         self.git("-c", "user.name=Build Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "unrelated QA input")

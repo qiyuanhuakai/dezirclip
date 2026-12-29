@@ -19,7 +19,6 @@ LEGACY_MODES = {
     "source_acceptance": "source-acceptance",
     "macos_native_probe": "darwin-native",
     "native_file_drag_only": "native-file-drag",
-    "windows_release_memory": "historical-windows-memory",
     "windows_x64_mygo_test_package": "mygo-package",
     "windows_service_crash_stacks": "windows-service-startup",
 }
@@ -255,7 +254,7 @@ def resolve_mode(event, inputs):
     if len(aliases) > 1 or (aliases and named != "auto"):
         raise ValueError("Select one CI mode or one legacy focused input")
     if crash_target != "auto" or profile != "release" or any(inputs.get(k) for k in (
-        "windows_surface_performance", "windows_surface_crash_diagnostics", "linux_release_inputs",
+        "windows_release_memory", "windows_surface_performance", "windows_surface_crash_diagnostics", "linux_release_inputs",
     )):
         raise ValueError("Unknown Windows crash target or build profile")
 
@@ -374,8 +373,6 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
                                             "Archive the verified Darwin helper probe",
                                             "Preserve signed Darwin helper probe",
                                             "Preserve signed Darwin helper measurements")
-    if mode == "historical-windows-memory":
-        jobs["Published Windows memory comparison"] = ("Measure original published executables",)
     if mode == "windows-service-startup":
         jobs["Diagnose Windows Service startup"] = ("Diagnose Windows Service startup crashes with local symbols",)
     return jobs

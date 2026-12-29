@@ -1,4 +1,4 @@
-"""SQLite connections for disposable tests and synthetic render benchmarks only.
+"""SQLite connections for disposable test databases only.
 
 Schemas 19–25 need a pure visibility UDF on every fixture writer. Schemas 20–25
 require SQLite >= 3.50.4, persistent FTS5 secure-delete, and connection-level

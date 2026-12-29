@@ -9,7 +9,6 @@ dist/
 
 # Rust and Native build outputs
 /target/
-/target/
 artifacts/dzc/
 artifacts/dzc-surface/
 artifacts/dzc-desktop/
@@ -36,6 +35,5 @@ backup-e2e/
 
 .cortexkit/
 
-# Throwaway static harnesses: real CSS + mock DOM on a local port, used to
-# measure layout in a browser because the app itself needs Tauri IPC.
+# Disposable CI fixtures and local verification output
 .harness/

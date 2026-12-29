@@ -56,7 +56,7 @@ gh workflow run release.yml --ref "$REF" -f mode=verify-rehearsed-runtime \
 - Windows 检查安装、版本和组件身份、升级、文件受限、卸载和数据保留。ARM64 的实际运行记录单独归档。
 - Linux 在两种架构验证最终程序与包管理器事务。`scripts/compat/test-appimages.sh` 在隔离的旧系统基线上离线启动，检查 GTK、GLib、主窗口、后台进程和随包主题入口。系统包依赖见 [Linux 安装](LINUX_INSTALL.md)。
 - macOS 分架构挂载并启动 DMG，检查 helper、窗口和系统行为，验证已签名更新、窗口就绪、回退和篡改拒绝。分支演练使用一次性更新凭据，标签发布使用发行密钥。
-- 短测和独立桌面抽查见 [0.4 验证记录](verification-v0.4.md)。功能测试耗时不计入性能对照。
+- 独立桌面抽查见 [0.4 验证记录](verification-v0.4.md)。历史性能测试工具可从 [RC.4 快照](https://github.com/qiyuanhuakai/dezirclip/tree/v0.4.0-rc.4/scripts/performance) 查阅。
 
 ## 发布标签
 
