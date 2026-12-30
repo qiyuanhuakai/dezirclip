@@ -4,7 +4,7 @@
 
 **[下载 0.4.4 正式版](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.4)** · 三个平台统一使用 MyGo Native。首次打开 0.3 的历史前，请先阅读[升级步骤](#从-03-升级)。
 
-[下载 0.5.0 RC.2 预览版](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0-rc.2) · [本次变化](docs/releases/v0.5.0-rc.2.md) · [兼容范围](COMPATIBILITY.md#中文速查)
+[下载 0.5.0 RC.3 预览版](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0-rc.3) · [本次变化](docs/releases/v0.5.0-rc.3.md) · [兼容范围](COMPATIBILITY.md#中文速查)
 
 [English](./README.md) · **简体中文**
 
@@ -28,7 +28,7 @@ DezirClip 是一款适用于 Windows、Linux 和 macOS 的本地剪贴板管理�
 ## 从 0.3 升级
 
 1. **先备份。** 在「设置 → 数据管理」导出备份，记下当前数据目录，保留原文件和系统密钥。从托盘或菜单栏完全退出旧版。
-2. **MyGo Native** 0.3.2 及更早版本的用户请先升级到 [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3)。在 0.3.3 的「设置 → 关于」选择 Stable，检查更新并安装 0.4.4。要试用 0.5.0 RC.2，请选择 Preview。0.3.3 和 0.4.4 的 Native 版均可直接升级到候选版。
+2. **MyGo Native** 0.3.2 及更早版本的用户请先升级到 [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3)。在 0.3.3 的「设置 → 关于」选择 Stable，检查更新并安装 0.4.4。要试用 0.5.0 RC.3，请选择 Preview。0.3.3 和 0.4.4 的 Native 版均可直接升级到候选版。
 3. **Tauri** 最后一版为 [0.3.3](./docs/releases/v0.3.3.md)。退出前先关闭旧版登录自启，手动安装同系统和架构的 **MyGo** 包。Tauri 不会自动换装 Native。请勿同时运行两版。
 4. 若提示选择数据目录，先核对路径和条目数。打开后检查受保护条目、附件、标签、快捷键和设置。请保留升级前的副本。**0.3 无法读取升级后的数据库**，回退前请先[恢复到新目录](./docs/data-safety.md#recovery)。
 

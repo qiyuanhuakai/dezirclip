@@ -31,7 +31,7 @@ dzc-dev build
 
 ### 更新 Deziro UI
 
-`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，0.5.0-rc.2 使用公开的 [v0.10.5](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.5)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
+`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，0.5.0-rc.3 使用公开的 [v0.10.5](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.5)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
 
 ```sh
 cd frontends/dzc-surface
