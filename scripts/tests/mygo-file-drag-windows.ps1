@@ -138,7 +138,8 @@ $image = Wait-Until {
                 [Math]::Abs($pixel.B - $color.B) -le 20) { $run++ } else { $run = 0 }
             if ($run -lt 9) { continue }
             $hit = [MyGoInput+Point]::new()
-            $hit.x, $hit.y = $frame.left + $x - 16, $card.Y
+            $hit.x = $frame.left + $x - 16
+            $hit.y = $card.Y
             if ([MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2) -eq $main.MainWindowHandle) {
                 return [Drawing.Point]::new($hit.x, $hit.y)
             }

@@ -55,20 +55,49 @@ public static class MyGoInput {
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
     [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
-    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [StructLayout(LayoutKind.Sequential)]
+    struct KeyboardInput {
+        public ushort key, scan;
+        public uint flags, time;
+        public UIntPtr extra;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Input {
+        public uint kind;
+        public KeyboardInput keyboard;
+        // INPUT's union also fits MOUSEINPUT, eight bytes larger on both ABIs.
+        public uint padding1, padding2;
+    }
+    [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint count, Input[] inputs, int size);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint key, uint mode);
+    public static bool WinVReleased() {
+        foreach (int key in new int[] { 0x10, 0x11, 0x12, 0x5B, 0x5C, 0x56 }) {
+            if (GetAsyncKeyState(key) < 0) return false;
+        }
+        return true;
+    }
+    static Input Key(ushort key, uint flags) {
+        return new Input { kind = 1, keyboard = new KeyboardInput {
+            key = key, scan = (ushort)MapVirtualKeyW(key, 0), flags = flags
+        }};
+    }
     public static void WinV() {
-        keybd_event(0x5B, 0, 0, UIntPtr.Zero);
-        keybd_event(0x56, 0, 0, UIntPtr.Zero);
-        keybd_event(0x56, 0, 2, UIntPtr.Zero);
-        keybd_event(0x5B, 0, 2, UIntPtr.Zero);
+        // Submit one complete chord, including extended left-Windows and
+        // key-up flags. Never repeat a partially delivered activation.
+        var keys = new Input[] { Key(0x5B, 1), Key(0x56, 0), Key(0x56, 2), Key(0x5B, 3) };
+        if (SendInput((uint)keys.Length, keys, Marshal.SizeOf(typeof(Input))) != keys.Length)
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
     [DllImport("user32.dll", SetLastError=true)] static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
     [DllImport("user32.dll", SetLastError=true)] static extern bool UnregisterHotKey(IntPtr window, int id);
     [DllImport("psapi.dll", SetLastError=true)] public static extern bool EmptyWorkingSet(IntPtr process);
     public static bool MainTestShortcutAvailable() { return TestShortcutAvailable(0x78); } // Ctrl+Shift+F9
-    public static bool TestShortcutAvailable(uint key) {
+    public static bool TestShortcutAvailable(uint key) { return ChordAvailable(2 | 4, key); }
+    public static bool WinVAvailable() { return ChordAvailable(8, 0x56); }
+    static bool ChordAvailable(uint modifiers, uint key) {
         const int id = 0xD2C;
-        if (!RegisterHotKey(IntPtr.Zero, id, 2 | 4, key)) {
+        if (!RegisterHotKey(IntPtr.Zero, id, modifiers, key)) {
             int error = Marshal.GetLastWin32Error();
             if (error == 1409) return false; // ERROR_HOTKEY_ALREADY_REGISTERED
             throw new System.ComponentModel.Win32Exception(error);
@@ -882,14 +911,32 @@ function Test-WinVTakeover($Main, $Form, $Editor) {
     $null = Wait-WinVToggle $on 'Win+V takeover did not finish'
     Write-Output 'Verified confirmed Win+V takeover registered successfully'
     $window = $Main.MainWindowHandle
+    $null = Wait-Until {
+        $taskbar = [MyGoInput]::Taskbar()
+        $taskbar -ne [IntPtr]::Zero -and [MyGoInput]::IsWindowVisible($taskbar)
+    } 'Explorer did not recreate its taskbar'
     if ($env:RUNNER_ARCH -eq 'ARM64' -and [MyGoInput]::GetForegroundWindow() -ne $window) {
         Enter-FixtureEditor $Form $Editor
     }
     $null = [MyGoInput]::SetForegroundWindow($window)
-    $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $window } 'Win+V fixture lost foreground'
+    $steady = [Diagnostics.Stopwatch]::StartNew()
+    $null = Wait-Until {
+        $foreground = [MyGoInput]::GetForegroundWindow()
+        if ($foreground -ne $window -or ![MyGoInput]::WinVReleased()) {
+            $steady.Restart()
+            if ($foreground -ne $window -and (Move-HostedWelcomeAside $foreground)) {
+                Enter-FixtureEditor $Form $Editor
+                $null = [MyGoInput]::SetForegroundWindow($window)
+            }
+            return
+        }
+        return $steady.ElapsedMilliseconds -ge 500
+    } 'Win+V fixture lost foreground or keys were not released'
+    if ([MyGoInput]::WinVAvailable()) { throw 'Windows has no Win+V registration after takeover' }
     [MyGoInput]::WinV()
     $null = Wait-Until { ![MyGoInput]::IsWindowVisible($window) } 'Win+V did not hide the window'
     if ($Main.HasExited) { throw 'Win+V destroyed the main window' }
+    $null = Wait-Until { [MyGoInput]::WinVReleased() } 'Win+V did not release before the second chord'
     [MyGoInput]::WinV()
     $null = Wait-Until { [MyGoInput]::IsWindowVisible($window) } 'Win+V did not restore the same window'
     Write-Output 'Verified physical Win+V hides and restores the same native window'
@@ -1471,7 +1518,7 @@ public class FixtureEditor {
     $launchPath = $env:Path
     $launchTiming = $env:DZC_DESKTOP_TIMING
     try {
-        if ($WakeTiming -or $Capture) { $env:DZC_DESKTOP_TIMING = '1' }
+        if ($WakeTiming -or $Capture -or $Lifecycle) { $env:DZC_DESKTOP_TIMING = '1' }
         if ($Capture) {
             $env:Path = (($launchPath -split ';') | Where-Object {
                 $_ -and !(Test-Path -LiteralPath (Join-Path $_ 'dzc.exe') -PathType Leaf)
