@@ -46,7 +46,6 @@ public sealed class MyGoPasteTargetTextBox : System.Windows.Forms.TextBox {
     public string InputDiagnostics() { return String.Join(Environment.NewLine, messages.ToArray()); }
 }
 public static class MyGoInput {
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int length);
     public static string WindowClass(IntPtr window) {
         var name = new System.Text.StringBuilder(128);
         return GetClassName(window, name, name.Capacity) == 0 ? "(none)" : name.ToString();
