@@ -229,23 +229,24 @@ func (n *nativeMain) sequentialSettings(c *ui.Context) {
 				c.Post(n.loadQueueCount)
 			}
 		})
-		kit := n.mainInputs()
+		form := n.settingsForm()
 		ui.Dynamic(func() {
 			current := queue.Get()
 			switch {
 			case current.Failed:
-				ui.Column().Style(s.ColumnSpan(-1), s.Gap(6), nativeSettingReveal).Children(func() {
+				ui.Column().Style(s.ColumnSpan(-1), s.Align(s.Start), s.Gap(6), nativeSettingReveal).Children(func() {
 					ui.Text(n.text("sequential_paste_queue_read_failed")).Style(s.TextColor(s.Palette.Danger), s.Wrap(true))
-					kit.Button(c, controls.CommandOptions{Label: n.text("common_retry")}).Disabled(busy.Get).
+					form.Action(c, n.text("common_retry"), nil, false).Disabled(busy.Get).
 						OnClick(n.loadQueueCount)
 				})
 			case current.Count > 0:
-				n.settingsForm().Row(c, patterns.FormRowOptions{}).
+				form.Row(c, patterns.FormRowOptions{}).
 					Style(s.ColumnSpan(-1), nativeSettingReveal).Children(func() {
 					label := strings.ReplaceAll(n.text("sequential_paste_queue_count"), "{count}", strconv.FormatUint(uint64(current.Count), 10))
-					n.settingsForm().Label(c, label).Style(s.Grow(1), s.Wrap(true))
-					kit.Button(c, controls.CommandOptions{
-						Label: n.text("sequential_paste_clear_queue")}).Disabled(func() bool { return busy.Get() || !queue.Get().CanClear }).OnClick(n.viewAction(n.clearNativePasteQueue))
+					form.Label(c, label).Style(s.Grow(1), s.Wrap(true))
+					form.Action(c, n.text("sequential_paste_clear_queue"), nil, false).
+						Disabled(func() bool { return busy.Get() || !queue.Get().CanClear }).
+						OnClick(n.viewAction(n.clearNativePasteQueue))
 				})
 			}
 			if current.ClearFailed {
