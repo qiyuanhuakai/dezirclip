@@ -125,6 +125,9 @@ func Command(root string, args []string) error {
 	if o.command == "baseline" {
 		return baseline(root, a, o)
 	}
+	if o.command == "replay-windows-checkpoint" {
+		return replayWindowsCheckpoint(root, o)
+	}
 	if (o.command == "verify-published-seal" || o.command == "replay-release-recovery") && o.tag != "" && semver.IsValid(o.tag) && semver.Compare(o.tag, "v0.5.0-0") < 0 {
 		if e = historical(root, a, o); e != nil {
 			return e
@@ -221,6 +224,7 @@ func Command(root string, args []string) error {
 		if o.dir == "" {
 			return errors.New("expected new output --dir")
 		}
+		external := o.runID != 0
 		if o.runID == 0 {
 			o.runID, o.attempt = id, n
 		}
@@ -228,9 +232,22 @@ func Command(root string, args []string) error {
 		if o.rehearsal {
 			event = "workflow_dispatch"
 		}
-		r, e := a.execution(p, o.runID, o.attempt, event, false)
+		r, e := a.execution(p, o.runID, o.attempt, event, external && o.rehearsal)
 		if e != nil {
 			return e
+		}
+		if external {
+			if r.Status != "completed" || r.ID == id {
+				return errors.New("runtime replay requires a separate, completed Release run")
+			}
+			if o.rehearsal {
+				if r.Conclusion != "success" {
+					return errors.New("rehearsal did not pass")
+				}
+				if _, e = a.jobs(r, []string{"Verify rehearsed release archives"}); e != nil {
+					return e
+				}
+			}
 		}
 		return p.fetch(a, r, root, o.dir, o.target)
 	}

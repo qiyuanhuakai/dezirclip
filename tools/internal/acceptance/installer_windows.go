@@ -112,6 +112,9 @@ func (s *suite) installer(setup string, job *packageTest) error {
 			}
 		}
 	}
+	// 0.4.4 predates the dynamic library. Only an authenticated historical
+	// replay can arrive here without one.
+	legacy := job != nil && job.current.Version == "0.4.4" && job.current.Module == ""
 	verify := func() error {
 		if err := registration(root, s.version); err != nil {
 			return err
@@ -122,6 +125,9 @@ func (s *suite) installer(setup string, job *packageTest) error {
 		owner, e := os.ReadFile(filepath.Join(root, "mygo-installation.ini"))
 		if e != nil || !bytes.HasPrefix(owner, []byte{0xff, 0xfe}) || absent(shortcut) {
 			return errors.New("missing ownership record or shortcut")
+		}
+		if legacy {
+			return nil
 		}
 		return s.invoke(root, nil, filepath.Join(root, "dzc-desktop.exe"), "--native-tools-check")
 	}
@@ -146,7 +152,11 @@ func (s *suite) installer(setup string, job *packageTest) error {
 	if err = windowsInteraction(s, root, "-QuickPasteFollowPointer"); err != nil {
 		return err
 	}
-	for _, path := range []string{"dzc-service.exe", "dzc_native.dll"} {
+	locked := []string{"dzc-service.exe", "dzc_native.dll"}
+	if legacy {
+		locked[1] = "dzc.exe"
+	}
+	for _, path := range locked {
 		if err = s.heldFile(root, setup, path); err != nil {
 			return err
 		}

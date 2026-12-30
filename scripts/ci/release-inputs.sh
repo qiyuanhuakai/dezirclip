@@ -14,6 +14,7 @@ if [[ $GITHUB_EVENT_NAME == push ]]; then
   products=true
 else
   [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]
+  source scripts/ci/replay-checkpoint.sh
   case "$DZC_RELEASE_MODE" in
     verify-source-candidate|verify-standalone-candidate|verify-release-builds)
       [[ -z $ORIGINAL_RUN && $ORIGINAL_ATTEMPT == 1 && -z $ORIGINAL_TAG ]]
@@ -27,7 +28,9 @@ else
         [[ -z $ORIGINAL_TAG ]]
       else
         [[ $ORIGINAL_TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
-        if [[ $DZC_RELEASE_MODE != verify-published-seal && $DZC_RELEASE_MODE != replay-release-recovery ]]; then
+        if [[ $ORIGINAL_TAG == v0.4.4 && ( $DZC_RELEASE_MODE == replay-windows-arm64 || $DZC_RELEASE_MODE == replay-windows-candidate ) ]]; then
+          [[ $ORIGINAL_RUN == 52519931503 && $ORIGINAL_ATTEMPT == 1 ]]
+        elif [[ $DZC_RELEASE_MODE != verify-published-seal && $DZC_RELEASE_MODE != replay-release-recovery ]]; then
           [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME == "$ORIGINAL_TAG" ]]
           dist/dzc-dev version check "$ORIGINAL_TAG"
         fi

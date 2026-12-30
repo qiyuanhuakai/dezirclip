@@ -213,11 +213,12 @@ jobs:
 
   runtime:
     name: ${{ startsWith(matrix.target, 'windows-') && 'Verify final Windows installer' || 'Verify final Linux desktop runtime' }} (${{ matrix.target }})
-    needs: [request, build-native]
+    needs: [request, build-native, verify-published-seal]
     if: >-
       !cancelled() && needs.request.result == 'success' &&
       (needs.build-native.result == 'success' || inputs.mode == 'verify-rehearsed-runtime' ||
-       inputs.mode == 'replay-windows-arm64' || inputs.mode == 'replay-windows-candidate' || inputs.mode == 'replay-linux-runtime')
+       (needs.verify-published-seal.result == 'success' &&
+        (inputs.mode == 'replay-windows-arm64' || inputs.mode == 'replay-windows-candidate' || inputs.mode == 'replay-linux-runtime')))
     timeout-minutes: 50
     strategy:
       fail-fast: false
@@ -280,7 +281,11 @@ jobs:
   rehearse:
     name: Verify rehearsed release archives
     needs: [accept-source, build-standalone-cli, publish-macos, build-native, runtime]
-    if: inputs.mode == 'verify-release-builds'
+    if: >-
+      !cancelled() && inputs.mode == 'verify-release-builds' &&
+      needs.accept-source.result == 'success' && needs.accept-source.outputs.accepted_source == github.sha &&
+      needs.build-standalone-cli.result == 'success' && needs.publish-macos.result == 'success' &&
+      needs.build-native.result == 'success' && needs.runtime.result == 'success'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -457,7 +462,9 @@ jobs:
   verify-published-seal:
     name: Verify published candidate seal
     needs: request
-    if: inputs.mode == 'verify-published-seal' || inputs.mode == 'replay-release-recovery'
+    if: >-
+      inputs.mode == 'verify-published-seal' || inputs.mode == 'replay-release-recovery' ||
+      inputs.mode == 'replay-windows-arm64' || inputs.mode == 'replay-windows-candidate' || inputs.mode == 'replay-linux-runtime'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -483,7 +490,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          dist/dzc-dev release "$DZC_RELEASE_MODE" --tag "$ORIGINAL_TAG" --run-id "$ORIGINAL_RUN" \
+          source scripts/ci/replay-checkpoint.sh
+          check=verify-published-seal
+          if [[ $DZC_RELEASE_MODE == replay-release-recovery ]]; then check=replay-release-recovery; fi
+          dist/dzc-dev release "$check" --tag "$ORIGINAL_TAG" --run-id "$ORIGINAL_RUN" \
             --attempt "$ORIGINAL_ATTEMPT" > "$RUNNER_TEMP/verified-published-seal.json"
       - name: Check project runtime guard
         if: always()
@@ -499,6 +509,11 @@ jobs:
     name: Review interrupted release seal
     needs: request
     if: inputs.mode == 'resume-dual-draft' || inputs.mode == 'sync-dual-channel'
+    # GitHub omits drafts from release listings without push access. The
+    # review command grants its API client GET only. It receives no signer.
+    permissions:
+      contents: write
+      actions: read
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

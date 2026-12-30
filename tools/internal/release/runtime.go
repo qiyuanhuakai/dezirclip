@@ -68,6 +68,37 @@ func oldPackages(root, parent, target, v string) (acceptance.Packages, error) {
 	return old, p.checkGroup(root, dir, group, k)
 }
 
+// Replay the last signed pre-module upgrade without making a v2 producer
+// receipt or allowing a historical binary to qualify as a current build.
+func replayWindowsCheckpoint(root string, o options) error {
+	t, e := artifact.Parse(o.target)
+	if e != nil || t.OS != "windows" || !t.Native() || o.tag != "v0.4.4" || o.dir == "" || o.out == "" ||
+		o.runID <= 0 || o.attempt <= 0 || o.rehearsal || o.noMac || os.Getenv("GH_TOKEN") != "" {
+		return errors.New("expected a signed Windows checkpoint on the matching disposable runner")
+	}
+	current, e := oldPackages(root, o.dir, o.target, "0.4.4")
+	if e != nil {
+		return e
+	}
+	previous, e := oldPackages(root, o.dir, o.target, "0.3.3")
+	if e != nil {
+		return e
+	}
+	raw, e := os.ReadFile(filepath.Join(o.dir, "0.4.4.seal"))
+	var c candidate
+	if e != nil || artifact.Hash(raw) != checkpoints[o.tag] || decode(raw, &c) != nil ||
+		c.Tag != o.tag || c.Run.ID != o.runID || c.Run.Attempt != o.attempt {
+		return errors.New("original run does not match the published Windows checkpoint")
+	}
+	if err := acceptance.ReplayWindowsUpgrade(root, t, current, previous); err != nil {
+		return err
+	}
+	return save(o.out, map[string]any{
+		"historical_replay": true, "run": c.Run, "tag": c.Tag, "revision": c.Source,
+		"target": o.target, "files": current.Files, "previous": previous.Files,
+	})
+}
+
 // No caller-supplied "tests passed" report is accepted. The job creates a
 // receipt only after the platform driver and a second inventory both pass.
 func (p Plan) exercise(root, dir string, g Group, files []File, id *buildIdentity) error {

@@ -59,9 +59,20 @@ func PackageChild(name string) error {
 	return packageWorker(name)
 }
 func VerifyPackages(root string, t artifact.Target, current Packages, previous []Packages) error {
-	if !t.Native() || testPackages == nil || len(previous) != 2 || previous[0].Version != "0.3.3" || previous[1].Version != "0.4.4" {
+	if !t.Native() || testPackages == nil || current.Module == "" || len(previous) != 2 || previous[0].Version != "0.3.3" || previous[1].Version != "0.4.4" {
 		return errors.New("missing native and upgrade inputs")
 	}
+	return verifyInstall(root, t, current, previous)
+}
+
+func ReplayWindowsUpgrade(root string, t artifact.Target, current, previous Packages) error {
+	if !t.Native() || t.OS != "windows" || testPackages == nil || previous.Version != "0.3.3" || current.Version != "0.4.4" || current.Module != "" {
+		return errors.New("not the historical Windows Native upgrade pair")
+	}
+	return verifyInstall(root, t, current, []Packages{previous})
+}
+
+func verifyInstall(root string, t artifact.Target, current Packages, previous []Packages) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	f := os.Getenv("DZC_PROFILE_FIXTURE")
