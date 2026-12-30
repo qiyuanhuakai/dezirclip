@@ -1087,7 +1087,7 @@ $startedService = $null
 $startedServiceProcess = $null
 $serviceCrashReceipt = $null
 $quitVerified = $false
-$shellWindow = [IntPtr]::Zero
+$minimized = @{}
 [uint32]$shellOwner = 0
 try {
     & $profileTool $fixtureDatabase init
@@ -1250,18 +1250,20 @@ public class FixtureEditor {
                 [Windows.Forms.Application]::DoEvents()
                 $cover = [MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2)
                 if ($cover -eq $form.Handle) { break }
-                # Some disposable ARM64 images start with WWAHost above the
-                # whole desktop. Minimize that window only. Never click on a
-                # system prompt, accept anything or kill a shell process.
-                if ($env:RUNNER_ARCH -eq 'ARM64' -and $shellWindow -eq [IntPtr]::Zero -and
-                    $cover -eq [MyGoInput]::GetForegroundWindow() -and
-                    [MyGoInput]::WindowClass($cover) -eq 'Windows.UI.Core.CoreWindow') {
+                # The hosted ARM64 welcome screen has two surfaces. Only
+                # minimize the identified pair for this test. Never interact
+                # with prompts or terminate any shell processes.
+                if ($env:RUNNER_ARCH -eq 'ARM64' -and $cover -ne [IntPtr]::Zero -and
+                    !$minimized.ContainsKey($cover) -and $minimized.Count -lt 2) {
+                    $class = [MyGoInput]::WindowClass($cover)
                     $null = [MyGoInput]::GetWindowThreadProcessId($cover, [ref]$shellOwner)
                     $overlay = Get-Process -Id $shellOwner -ErrorAction SilentlyContinue
-                    if ($overlay.ProcessName -eq 'WWAHost' -and $overlay.SessionId -eq (Get-Process -Id $PID).SessionId) {
-                        $shellWindow = $cover
-                        Write-Host 'Minimizing the hosted ARM64 shell overlay before editor hit testing'
-                        $null = [MyGoInput]::ShowWindowAsync($shellWindow, 6)
+                    $welcome = $class -eq 'Windows.UI.Core.CoreWindow' -and $overlay.ProcessName -eq 'WWAHost' -and $cover -eq [MyGoInput]::GetForegroundWindow()
+                    $backdrop = $class -eq 'UserOOBEWindowClass' -and $overlay.ProcessName -eq 'explorer'
+                    if (($welcome -or $backdrop) -and $overlay.SessionId -eq (Get-Process -Id $PID).SessionId) {
+                        $minimized[$cover] = $shellOwner
+                        Write-Host "Minimizing the hosted ARM64 $class overlay before editor hit testing"
+                        $null = [MyGoInput]::ShowWindowAsync($cover, 6)
                     }
                 }
                 Start-Sleep -Milliseconds 80
@@ -1997,9 +1999,11 @@ public class FixtureEditor {
         $startedServiceProcess.Dispose()
     }
     $form.Dispose()
-    if ($shellWindow -ne [IntPtr]::Zero -and [MyGoInput]::IsIconic($shellWindow)) {
+    foreach ($shellWindow in $minimized.Keys) {
         [uint32]$ownerNow = 0
         $null = [MyGoInput]::GetWindowThreadProcessId($shellWindow, [ref]$ownerNow)
-        if ($ownerNow -eq $shellOwner) { $null = [MyGoInput]::ShowWindowAsync($shellWindow, 9) }
+        if ($ownerNow -eq $minimized[$shellWindow] -and [MyGoInput]::IsIconic($shellWindow)) {
+            $null = [MyGoInput]::ShowWindowAsync($shellWindow, 9)
+        }
     }
 }
