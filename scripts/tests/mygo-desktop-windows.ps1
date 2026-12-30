@@ -732,6 +732,22 @@ function Test-IdleShortcut([IntPtr]$Window, $Resident, $Editor, $Form) {
         $quiet = [Diagnostics.Stopwatch]::StartNew()
         $quietSeconds = if ($env:DZC_CI_MODE -eq 'full') { 67 } else { 32 }
         $null = Wait-Until { $quiet.Elapsed.TotalSeconds -ge $quietSeconds } 'Idle wait did not complete' ($quietSeconds + 10)
+        # On the hosted ARM64 image a WSL console can take foreground
+        # during the quiet period. Restore only the verified test editor
+        # before sending any input. Never repair focus after a wake.
+        $foreground = [MyGoInput]::GetForegroundWindow()
+        if ($env:RUNNER_ARCH -eq 'ARM64' -and $foreground -ne $Form.Handle) {
+            [uint32]$ownerId = 0
+            $null = [MyGoInput]::GetWindowThreadProcessId($foreground, [ref]$ownerId)
+            $owner = if ($ownerId) { Get-Process -Id $ownerId -ErrorAction SilentlyContinue }
+            $console = $owner -and $owner.Path -eq (Join-Path $env:SystemRoot 'System32\wsl.exe') -and
+                [MyGoInput]::WindowClass($foreground) -eq 'ConsoleWindowClass'
+            if ($console -or (Move-HostedWelcomeAside $foreground)) {
+                if ([MyGoInput]::IsWindowVisible($Window)) { throw 'Unexpected wake during idle wait' }
+                Write-Host "Restoring editor before first idle chord after hosted foreground change (pid=$ownerId)"
+                Enter-FixtureEditor $Form $Editor
+            }
+        }
         foreach ($trim in @($false, $true)) {
             if ($target.HasExited -or [MyGoInput]::IsWindowVisible($Window)) { throw 'Lost isolated background state' }
             if ($trim) {
@@ -746,9 +762,18 @@ function Test-IdleShortcut([IntPtr]$Window, $Resident, $Editor, $Form) {
             # both before any tray interaction. Alternate which wakes first.
             $keys = if ($trim) { @('F9', 'F8') } else { @('F8', 'F9') }
             foreach ($key in $keys) {
+                if (!$Editor.Focused -or [MyGoInput]::GetForegroundWindow() -ne $Form.Handle) {
+                    throw "Editor lost foreground before idle shortcut (key=$key trim=$trim)"
+                }
                 [Windows.Forms.SendKeys]::SendWait("^+{$key}")
-                $null = Wait-Until { [MyGoInput]::IsWindowVisible($Window) -and $Editor.Focused -and
-                    [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } "One main hotkey did not restore the passive window (key=$key trim=$trim)" 15
+                $null = Wait-Until { [MyGoInput]::IsWindowVisible($Window) } "One main hotkey did not restore the window (key=$key trim=$trim)" 15
+                $settle = [Diagnostics.Stopwatch]::StartNew()
+                $null = Wait-Until {
+                    if (![MyGoInput]::IsWindowVisible($Window) -or !$Editor.Focused -or [MyGoInput]::GetForegroundWindow() -ne $Form.Handle) {
+                        throw "Passive wake lost the window or editor focus (key=$key trim=$trim)"
+                    }
+                    $settle.ElapsedMilliseconds -ge 250
+                } 'Idle shortcut did not settle' 3
                 if ($target.HasExited) { throw 'Wake replaced the Service' }
                 Write-Host "One hotkey restored the same window and kept the editor focused (key=$key idle=$quietSeconds trim=$trim)"
                 [Windows.Forms.SendKeys]::SendWait("^+{$key}")
