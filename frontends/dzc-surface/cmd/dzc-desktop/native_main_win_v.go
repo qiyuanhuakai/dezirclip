@@ -28,24 +28,37 @@ func (n *nativeMain) canRemoveMainShortcut(binding string) bool {
 	return n.preferences[winv.Setting] != "true"
 }
 
+func (n *nativeMain) observeWinVStatus(schedule func()) *ui.Signal[winv.View] {
+	state := nativeSettingsValue(n, func() winv.View { return n.winV.View(n.winVScope()) })
+	// A resumed window gets a context before the Service identity arrives.
+	// BeginStatus rejects that empty scope, and the unknown View alone does
+	// not change when history.Reset authorizes the new session.
+	scope := nativeSettingsValue(n, func() winv.Scope {
+		if n.session == nil {
+			return winv.Scope{}
+		}
+		return n.winVScope()
+	})
+	ui.Effect(func() {
+		current := state.Get()
+		if scope.Get().ServiceInstanceId != "" && !current.Known && !current.Failed && !current.Loading && !current.Changing {
+			schedule()
+		}
+	})
+	return state
+}
+
 func (n *nativeMain) winVSettings(c *ui.Context) {
 	if runtime.GOOS != "windows" || n.system == nil {
 		return
 	}
-	state := nativeSettingsValue(n, func() winv.View { return n.winV.View(n.winVScope()) })
-	available := nativeSettingsValue(n, func() bool { return n.session != nil })
+	state := n.observeWinVStatus(func() { c.Post(n.viewAction(n.loadWinVStatus)) })
 	disabled := nativeSettingsValue(n, func() bool { return !n.shortcutAvailable() })
 	enabled := nativeSettingsValue(n, func() bool {
 		if current := n.winV.View(n.winVScope()); current.Known {
 			return current.Enabled
 		}
 		return n.preferences[winv.Setting] == "true"
-	})
-	ui.Effect(func() {
-		current := state.Get()
-		if available.Get() && !current.Known && !current.Failed && !current.Loading {
-			c.Post(n.viewAction(n.loadWinVStatus))
-		}
 	})
 	ui.Column().Key(winv.Setting).Style(s.ColumnSpan(-1), s.Gap(6)).Children(func() {
 		label := n.text("use_win_v_shortcut")

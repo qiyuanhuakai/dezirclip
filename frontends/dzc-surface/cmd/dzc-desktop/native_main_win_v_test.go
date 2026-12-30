@@ -105,6 +105,50 @@ func TestWinVSwitchPreservesOtherBindingsAndRollsBack(t *testing.T) {
 	}
 }
 
+func TestWinVStatusFollowsResumedServiceIdentity(t *testing.T) {
+	n := nativeMain{showSettings: true, settingsWide: true, settingsSection: "clipboard"}
+	n.settingsUI = &nativeSettingsView{section: ui.NewSignal("clipboard"), bindings: make(map[uint64]func())}
+	var requests []*winv.StatusRead
+	var state *ui.Signal[winv.View]
+	view := ui.NewTester(func() {
+		state = n.observeWinVStatus(func() {
+			if request := n.winV.BeginStatus(n.winVScope()); request != nil {
+				requests = append(requests, request)
+			}
+		})
+	}, 360, 240)
+	frame := func() {
+		n.syncSettingsView()
+		view.Frame()
+	}
+	for i := 0; i < 2; i++ {
+		n.session = context.Background()
+		frame()
+		if len(requests) != i {
+			t.Fatal("read before the resumed window had a Service identity")
+		}
+		n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "service", PrivacyEpoch: 4}, n.historyFilter())
+		frame()
+		frame()
+		if len(requests) != i+1 || !state.Peek().Loading {
+			t.Fatalf("resume %d left the switch without one status read: %+v", i, state.Peek())
+		}
+		if i == 0 {
+			n.session = nil
+			n.history.Retire()
+			n.winV.RetirePresentation()
+			frame()
+		}
+	}
+	if n.finishWinVStatus(requests[0], true, nil) || !n.finishWinVStatus(requests[1], false, nil) {
+		t.Fatal("the retired read displaced the current status")
+	}
+	frame()
+	if got := state.Peek(); !got.Known || got.Enabled || got.Loading || len(requests) != 2 {
+		t.Fatalf("resumed switch did not reach the confirmed off state: %+v", got)
+	}
+}
+
 func TestWinVStatusRepaintsTheOpenClipboardSettings(t *testing.T) {
 	for _, wide := range []bool{false, true} {
 		t.Run("wide="+strconv.FormatBool(wide), func(t *testing.T) {
