@@ -11,6 +11,8 @@ struct Connections {
     before_ack: std::sync::Mutex<Option<(tokio::sync::oneshot::Sender<()>, tokio::sync::oneshot::Receiver<()>)>>,
     #[cfg(test)]
     finished: std::sync::atomic::AtomicUsize,
+    #[cfg(test)]
+    entering_hello: tokio::sync::Notify,
 }
 impl Connections {
     fn new() -> Arc<Self> {
@@ -18,6 +20,7 @@ impl Connections {
         Arc::new(Self { draining, dispatch_slots: Arc::new(Semaphore::new(1)),
             #[cfg(test)] before_ack: std::sync::Mutex::new(None),
             #[cfg(test)] finished: std::sync::atomic::AtomicUsize::new(0),
+            #[cfg(test)] entering_hello: tokio::sync::Notify::new(),
         })
     }
     async fn before_response(&self, _method: Method) {
@@ -100,7 +103,16 @@ async fn connection(host: Arc<Host>, mut stream: Stream, state: Arc<Connections>
     }
     let id = request.request_id;
     let hello = serde_json::from_value(request.params).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
-    let (session, hello) = match host.hello_with_peer(hello, Some(peer)) {
+    #[cfg(test)]
+    state.entering_hello.notify_one();
+    // Hello reads the privacy and history snapshots. A cold database or
+    // contended revision lock must not stall the sole I/O loop, including
+    // responses and disconnects on other pipes. The connection permit
+    // remains held, and peer authentication stays on the original stream.
+    let worker = host.clone();
+    let accepted = tokio::task::spawn_blocking(move || worker.hello_with_peer(hello, Some(peer)))
+        .await.map_err(|_| io::Error::from(io::ErrorKind::Other))?;
+    let (session, hello) = match accepted {
         Ok(accepted) => accepted,
         Err(code) => { send(&mut stream, Response::failure(id, code)).await?; return Ok(()); },
     };
@@ -166,6 +178,50 @@ mod tests {
     use crate::{Client, ControlFile};
     use crate::fixtures::socket_directory as directory;
     use dzc_protocol::wire::*;
+
+    #[test]
+    fn cold_hello_snapshot_leaves_other_connections_responsive() {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+            let directory = directory();
+            let host = crate::fixtures::synthetic_host();
+            let endpoint = Endpoint::in_directory(&directory).unwrap();
+            let listener = endpoint.bind().unwrap();
+            let credentials = ControlFile::publish(&host, &endpoint).unwrap();
+            let state = Connections::new();
+            let (shutdown, receiver) = watch::channel(false);
+            let server = tokio::spawn(serve_connections(host.clone(), listener, receiver, state.clone()));
+            let existing = Client::connect(&endpoint, ClientRole::Surface, None).await.unwrap();
+            state.entering_hello.notified().await;
+
+            // Hold the same revision lock used by Hello's snapshot. A real
+            // thread bounds the stall even if the only I/O thread is blocked.
+            let (entered, locked) = tokio::sync::oneshot::channel();
+            let (release, wait) = std::sync::mpsc::channel();
+            let holder = tokio::task::spawn_blocking(move || {
+                let _rows = host.session.lock().unwrap();
+                entered.send(()).unwrap();
+                wait.recv_timeout(Duration::from_secs(2)).is_ok()
+            });
+            locked.await.unwrap();
+            let opening = tokio::spawn(async move { Client::control(&endpoint, ClientRole::Desktop).await });
+            tokio::time::timeout(Duration::from_secs(5), state.entering_hello.notified()).await.unwrap();
+            drop(existing);
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while state.finished.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+                    tokio::task::yield_now().await;
+                }
+            }).await.unwrap();
+            let _ = release.send(());
+            let responsive = holder.await.unwrap();
+            let opened = opening.await.unwrap().is_ok();
+            shutdown.send(true).unwrap();
+            server.await.unwrap().unwrap();
+            drop(credentials);
+            std::fs::remove_dir_all(directory).unwrap();
+            assert!(responsive, "a cold desktop handshake blocked the Host I/O thread");
+            assert!(opened);
+        });
+    }
 
     #[test]
     #[ignore = "requires the prebuilt Go Host fixture in a private native namespace"]
