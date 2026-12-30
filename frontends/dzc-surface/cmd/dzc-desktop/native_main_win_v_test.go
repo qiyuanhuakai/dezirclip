@@ -157,6 +157,11 @@ func TestWinVStatusRepaintsTheOpenClipboardSettings(t *testing.T) {
 				settingsOpen: map[string]*ui.Signal[bool]{"clipboard": open}}
 			n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "winv-fixture", PrivacyEpoch: 3}, n.historyFilter())
 			scope := n.winVScope()
+			for _, key := range []string{mainShortcutSetting, winv.Setting} {
+				if !n.preferenceVisible(key) {
+					t.Fatalf("%s did not refresh the clipboard shortcut controls", key)
+				}
+			}
 			request := n.winV.BeginStatus(scope)
 			if !n.finishWinVStatus(request, true, nil) {
 				t.Fatal("Win+V status did not invalidate the visible Clipboard pane")
@@ -167,6 +172,10 @@ func TestWinVStatusRepaintsTheOpenClipboardSettings(t *testing.T) {
 
 			n.settingsSection = "general"
 			open.Set(false)
+			n.settingsOpen["general"] = ui.NewSignal(true)
+			if n.preferenceVisible(mainShortcutSetting) || n.preferenceVisible(winv.Setting) {
+				t.Fatal("the general pane has no global shortcut controls")
+			}
 			request = n.winV.BeginStatus(scope)
 			if n.finishWinVStatus(request, false, nil) {
 				t.Fatal("Win+V status invalidated an unrelated pane")

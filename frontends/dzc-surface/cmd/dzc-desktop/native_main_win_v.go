@@ -135,6 +135,9 @@ func (n *nativeMain) confirmWinV() {
 			if err != nil && current {
 				n.notice = n.text("native_setting_save_failed")
 			}
+			// Finishing invalidates the Explorer status even if the saved
+			// preferences did not change (rollback or an earlier notification).
+			n.syncNativeView()
 		})
 	}()
 }

@@ -263,7 +263,7 @@ func (n *nativeMain) preferenceVisible(key string) bool {
 		return !n.historyCovered() || n.settingsPaneVisible("general")
 	case "app.hide_tray_icon", "app.follow_mouse", protocol.SettingSilentStart,
 		"app.idle_destroy_enabled", "app.sound_enabled", "app.edge_docking",
-		protocol.SettingArrowKeySelection, "app.preview_keyboard_enabled", mainShortcutSetting, winv.Setting:
+		protocol.SettingArrowKeySelection, "app.preview_keyboard_enabled":
 		return n.settingsPaneVisible("general")
 	case "app.idle_destroy_seconds":
 		return n.settingsPaneVisible("general") && n.displayedToggle("app.idle_destroy_enabled", false)
@@ -271,7 +271,7 @@ func (n *nativeMain) preferenceVisible(key string) bool {
 		return n.settingsPaneVisible("general") && n.displayedToggle("app.sound_enabled", false)
 	case protocol.SettingCaptureFiles, "app.capture_rich_text", "app.deduplicate", "app.delete_after_paste",
 		"app.move_to_top_after_paste", nativePasteMethodKey, "app.persistent", "app.sequential_mode",
-		"app.rich_paste_hotkey", "app.search_hotkey":
+		"app.rich_paste_hotkey", "app.search_hotkey", mainShortcutSetting, winv.Setting:
 		return n.settingsPaneVisible("clipboard")
 	case protocol.SettingPersistentLimitEnabled:
 		return n.settingsPaneVisible("clipboard") && n.displayedToggle("app.persistent", false)
