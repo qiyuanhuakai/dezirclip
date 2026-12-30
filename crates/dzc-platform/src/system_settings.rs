@@ -799,17 +799,23 @@ pub fn win_v_optimized() -> io::Result<bool> {
     })
 }
 
-/// Runs before Tauri, logging, database access, and single-instance forwarding.
-/// The NSIS pre-uninstall hook waits for this process before deleting the executable.
+/// The MyGo uninstaller waits for dzc-service before deleting any payload.
+/// Dispatch before Host startup, diagnostics, database access and capture.
 pub fn run_maintenance_command() -> Option<i32> {
-    let mut arguments = std::env::args_os().skip(1);
+    maintenance_command(std::env::args_os().skip(1), || with_registry(|store| restore_all(store)))
+}
+
+fn maintenance_command(
+    mut arguments: impl Iterator<Item = std::ffi::OsString>,
+    restore: impl FnOnce() -> io::Result<bool>,
+) -> Option<i32> {
     if arguments.next().as_deref() != Some(std::ffi::OsStr::new(RESTORE_ARGUMENT)) {
         return None;
     }
     if arguments.next().is_some() {
         return Some(2);
     }
-    Some(match with_registry(|store| restore_all(store)) {
+    Some(match restore() {
         Ok(_) => 0,
         Err(_) => 1,
     })
@@ -819,6 +825,23 @@ pub fn run_maintenance_command() -> Option<i32> {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn maintenance_requires_the_exact_command_and_reports_failure() {
+        let run = |args: &[&str], outcome: Option<io::Result<bool>>| {
+            maintenance_command(args.iter().map(std::ffi::OsString::from), || {
+                outcome.expect("ordinary or malformed service arguments must not restore settings")
+            })
+        };
+        assert_eq!(run(&[], None), None);
+        assert_eq!(run(&["--build-info"], None), None);
+        assert_eq!(run(&["--no-capture", RESTORE_ARGUMENT], None), None);
+        assert_eq!(run(&[RESTORE_ARGUMENT, "--no-capture"], None), Some(2));
+        for changed in [false, true] {
+            assert_eq!(run(&[RESTORE_ARGUMENT], Some(Ok(changed))), Some(0));
+        }
+        assert_eq!(run(&[RESTORE_ARGUMENT], Some(Err(invalid_receipt()))), Some(1));
+    }
 
     #[derive(Default)]
     struct MemoryStore {

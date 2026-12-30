@@ -37,6 +37,8 @@ LangString UpdateFailed ${LANG_ENGLISH} "DezirClip MyGo could not complete the u
 LangString UpdateFailed ${LANG_SIMPCHINESE} "DezirClip MyGo 更新失败。请关闭 DezirClip MyGo 及其命令行工具后重试，也可以从发布页下载并安装新版。"
 LangString RelaunchFailed ${LANG_ENGLISH} "The new version of DezirClip MyGo was installed. Open it from the Start menu."
 LangString RelaunchFailed ${LANG_SIMPCHINESE} "DezirClip MyGo 新版已安装，请从开始菜单打开。"
+LangString RestoreFailed ${LANG_ENGLISH} "Could not restore Windows clipboard and hotkey settings. Application files have been kept. Repair the installation if necessary, then retry uninstalling."
+LangString RestoreFailed ${LANG_SIMPCHINESE} "未能恢复 Windows 剪贴板和快捷键设置。已保留应用文件。如有必要，请先修复安装，再重新卸载。"
 
 !macro Init PREFIX
 Function ${PREFIX}.onInit
@@ -213,8 +215,15 @@ SectionEnd
 !macroend
 
 Section "Uninstall"
+  ClearErrors
   ReadRegStr $1 HKCU "${KEY}" "InstallLocation"
-  ${If} $1 != $INSTDIR
+  ReadINIStr $4 "$INSTDIR\mygo-installation.ini" "Installation" "Owner"
+  ReadINIStr $5 "$INSTDIR\mygo-installation.ini" "Installation" "Directory"
+  ${If} ${Errors}
+  ${OrIf} $1 == ""
+  ${OrIf} $1 != $INSTDIR
+  ${OrIf} $4 != "${OWNER}"
+  ${OrIf} $5 != $INSTDIR
     SetErrorLevel 3
     Abort "The MyGo installation receipt is missing or belongs to another directory."
   ${EndIf}
@@ -222,6 +231,25 @@ Section "Uninstall"
   !insertmacro Unlocked "dzc-service.exe"
   !insertmacro Unlocked "dzc.exe"
   !insertmacro Unlocked "dzc_native.dll"
+  ; The Native updater overwrites in place in Section "Install". Retain
+  ; receipts for an explicit legacy /UPDATE handoff as well.
+  ${GetParameters} $6
+  ClearErrors
+  ${GetOptions} $6 "/UPDATE" $7
+  ${If} ${Errors}
+  ${OrIf} $7 != ""
+    StrCpy $0 "missing"
+    ${If} ${FileExists} "$INSTDIR\dzc-service.exe"
+      nsExec::Exec /TIMEOUT=30000 '"$INSTDIR\dzc-service.exe" --restore-system-settings'
+      Pop $0
+    ${EndIf}
+    ${If} $0 != "0"
+      DetailPrint "$(RestoreFailed) ($0)"
+      MessageBox MB_OK|MB_ICONSTOP "$(RestoreFailed)" /SD IDOK
+      SetErrorLevel 2
+      Abort "$(RestoreFailed)"
+    ${EndIf}
+  ${EndIf}
   ClearErrors
   !include "${REMOVE_FILES}"
   Delete "$INSTDIR\uninstall.exe"

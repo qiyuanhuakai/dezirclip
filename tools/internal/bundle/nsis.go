@@ -120,8 +120,15 @@ func (j job) installer() error {
 			}
 		}
 		fmt.Fprintf(&install, "SetOutPath \"$INSTDIR\\%s\"\nFile \"%s\"\n", strings.ReplaceAll(d, "/", "\\"), nsisLiteral(filepath.Join(j.stage, n)))
-		fmt.Fprintf(&remove, "!insertmacro RemoveMember \"%s\"\n", member)
+		if n != "dzc-service.exe" {
+			fmt.Fprintf(&remove, "!insertmacro RemoveMember \"%s\"\n", member)
+		}
 	}
+	// A retry after a scanner blocked another file still needs the helper.
+	if !slices.Contains(files, "dzc-service.exe") {
+		return errors.New("installer missing system settings restoration helper")
+	}
+	remove.WriteString("!insertmacro RemoveMember \"dzc-service.exe\"\n")
 	slices.Sort(dirs)
 	for _, d := range slices.Backward(dirs) {
 		fmt.Fprintf(&remove, "RMDir \"$INSTDIR\\%s\"\n", strings.ReplaceAll(d, "/", "\\"))

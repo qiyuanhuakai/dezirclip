@@ -12,6 +12,7 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/bundle"
+	"golang.org/x/mod/semver"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -52,7 +53,7 @@ func (s *suite) setup(exe string, reject bool, options ...string) error {
 	}
 	if reject {
 		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 2 {
-			return fmt.Errorf("expected controlled lock failure from %s, got %v", filepath.Base(exe), err)
+			return fmt.Errorf("expected controlled refusal from %s, got %v", filepath.Base(exe), err)
 		}
 		return nil
 	}
@@ -152,9 +153,13 @@ func (s *suite) installer(setup string, job *packageTest) error {
 	if err = windowsInteraction(s, root, "-QuickPasteFollowPointer"); err != nil {
 		return err
 	}
-	locked := []string{"dzc-service.exe", "dzc_native.dll"}
+	// New installers exercise the DLL lock with live ownership receipts.
+	restore := job == nil || semver.Compare("v"+job.current.Version, "v0.5.0-rc.4") >= 0
+	locked := []string{"dzc-service.exe"}
 	if legacy {
-		locked[1] = "dzc.exe"
+		locked = append(locked, "dzc.exe")
+	} else if !restore {
+		locked = append(locked, "dzc_native.dll")
 	}
 	for _, path := range locked {
 		if err = s.heldFile(root, setup, path); err != nil {
@@ -185,7 +190,13 @@ func (s *suite) installer(setup string, job *packageTest) error {
 		}
 		return preserved()
 	}
-	if err = uninstall(); err != nil {
+	// Historical package replay must use that release's uninstall contract.
+	if restore {
+		err = s.checkSystemRestore(root, setup, verify, uninstall)
+	} else {
+		err = uninstall()
+	}
+	if err != nil {
 		return err
 	}
 	for _, interrupted := range []bool{false, true} {
