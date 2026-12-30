@@ -65,9 +65,14 @@ public static class MyGoInput {
     [DllImport("user32.dll", SetLastError=true)] static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
     [DllImport("user32.dll", SetLastError=true)] static extern bool UnregisterHotKey(IntPtr window, int id);
     [DllImport("psapi.dll", SetLastError=true)] public static extern bool EmptyWorkingSet(IntPtr process);
-    public static bool MainTestShortcutAvailable() {
+    public static bool MainTestShortcutAvailable() { return TestShortcutAvailable(0x78); } // Ctrl+Shift+F9
+    public static bool TestShortcutAvailable(uint key) {
         const int id = 0xD2C;
-        if (!RegisterHotKey(IntPtr.Zero, id, 2 | 4, 0x78)) return false; // Ctrl+Shift+F9
+        if (!RegisterHotKey(IntPtr.Zero, id, 2 | 4, key)) {
+            int error = Marshal.GetLastWin32Error();
+            if (error == 1409) return false; // ERROR_HOTKEY_ALREADY_REGISTERED
+            throw new System.ComponentModel.Win32Exception(error);
+        }
         if (!UnregisterHotKey(IntPtr.Zero, id)) throw new System.ComponentModel.Win32Exception();
         return true;
     }
@@ -672,8 +677,8 @@ function Test-IdleShortcut([IntPtr]$Window, $Resident, $Editor, $Form) {
         # Pass both the 10s idle collection and 30s pipe expiry. Pump only
         # the editor, without querying the Service or activating the tray.
         $quiet = [Diagnostics.Stopwatch]::StartNew()
-        $seconds = if ($env:DZC_CI_MODE -eq 'full') { 67 } else { 32 }
-        $null = Wait-Until { $quiet.Elapsed.TotalSeconds -ge $seconds } 'Idle wait did not complete' ($seconds + 10)
+        $quietSeconds = if ($env:DZC_CI_MODE -eq 'full') { 67 } else { 32 }
+        $null = Wait-Until { $quiet.Elapsed.TotalSeconds -ge $quietSeconds } 'Idle wait did not complete' ($quietSeconds + 10)
         foreach ($trim in @($false, $true)) {
             if ($target.HasExited -or [MyGoInput]::IsWindowVisible($Window)) { throw 'Lost isolated background state' }
             if ($trim) {
@@ -692,7 +697,7 @@ function Test-IdleShortcut([IntPtr]$Window, $Resident, $Editor, $Form) {
                 $null = Wait-Until { [MyGoInput]::IsWindowVisible($Window) -and $Editor.Focused -and
                     [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } "One main hotkey did not restore the passive window (key=$key trim=$trim)" 15
                 if ($target.HasExited) { throw 'Wake replaced the Service' }
-                Write-Host "One hotkey restored the same window and kept the editor focused (key=$key idle=$seconds trim=$trim)"
+                Write-Host "One hotkey restored the same window and kept the editor focused (key=$key idle=$quietSeconds trim=$trim)"
                 [Windows.Forms.SendKeys]::SendWait("^+{$key}")
                 $null = Wait-Until { ![MyGoInput]::IsWindowVisible($Window) } "Idle shortcut $key did not hide the window again"
             }
@@ -1085,16 +1090,24 @@ function Test-ScreenshotShortcutPreservesMain($Main, $Resident, [string]$Cli, [s
     $null = [MyGoInput]::SetForegroundWindow($Main.MainWindowHandle)
     $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $Main.MainWindowHandle } 'Main did not receive screenshot shortcut focus'
     [Windows.Forms.SendKeys]::SendWait('^+a')
-    $selector = Wait-Until {
-        $window = [MyGoInput]::WindowWithTitle([regex]::Unescape('DezirClip \u622a\u56fe'))
-        if ($window -and [MyGoInput]::IsWindowVisible($window)) { return $window }
-    } 'Region screenshot shortcut did not show the selector'
+    $selectorTitle = [regex]::Unescape('DezirClip \u622a\u56fe')
+    $selector = Get-ResidentPanel $Resident $selectorTitle
     # Exceed the Host idle pipe interval while the full-screen native selector occludes renderer.
     $until = [DateTime]::UtcNow.AddSeconds(35)
     while ([DateTime]::UtcNow -lt $until) {
         [Windows.Forms.Application]::DoEvents()
         if ($Main.HasExited -or $Resident.HasExited) { throw 'Screenshot selection exited the existing main or resident' }
+        if (![MyGoInput]::IsWindowVisible($selector)) { throw 'Screenshot selector closed during the idle wait' }
+        $foreground = [MyGoInput]::GetForegroundWindow()
+        if ($foreground -ne $selector) {
+            $null = Move-HostedWelcomeAside $foreground
+        }
         Start-Sleep -Milliseconds 100
+    }
+    # The long wait crosses the hosted shell's welcome timeout. Never
+    # deliver Escape to an unrelated window, or accept a replaced selector.
+    if ((Get-ResidentPanel $Resident $selectorTitle) -ne $selector) {
+        throw 'Screenshot selection replaced the original selector'
     }
     [Windows.Forms.SendKeys]::SendWait('{ESC}')
     $null = Wait-Until { ![MyGoInput]::IsWindowVisible($selector) } 'Screenshot cancel left the selector visible'
@@ -1279,7 +1292,18 @@ try {
         if ($LASTEXITCODE) { throw 'Could not seed disabled native panels' }
     }
     if ($RichPaste) {
-        & $profileTool $fixtureDatabase set app.rich_paste_hotkey 'Ctrl+Shift+F10' app.delete_after_paste true
+        # The hosted ARM64 welcome experience may own Ctrl+Shift+F10.
+        # Select an unclaimed chord before starting this isolated profile.
+        $richKey = $null
+        foreach ($number in @(10, 7, 6)) {
+            if ([MyGoInput]::TestShortcutAvailable(0x70 + $number - 1)) {
+                $richKey = "F$number"
+                break
+            }
+        }
+        if (!$richKey) { throw 'No free test chord for the rich paste fixture' }
+        Write-Host "Testing rich paste with Ctrl+Shift+$richKey"
+        & $profileTool $fixtureDatabase set app.rich_paste_hotkey "Ctrl+Shift+$richKey" app.delete_after_paste true
         if ($LASTEXITCODE) { throw 'Could not seed rich paste preferences' }
     }
     if ($MiddleShortcut) {
@@ -1726,7 +1750,8 @@ public class FixtureEditor {
         $before = $value.Current.Value
         $richRow = & $profileTool $fixtureDatabase latest | ConvertFrom-Json
         if ($LASTEXITCODE -or !$richRow) { throw 'Could not read isolated rich paste row' }
-        [Windows.Forms.SendKeys]::SendWait('^+{F10}')
+        $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $main.MainWindowHandle } 'Own rich paste target did not receive focus'
+        [Windows.Forms.SendKeys]::SendWait("^+{$richKey}")
         $null = Wait-Until {
             (Get-Content -LiteralPath (Join-Path $dir.FullName 'desktop.log') -Raw) -match 'Paste shortcut target unavailable'
         } 'Rich paste did not reject the resident own main-window target'
@@ -1736,7 +1761,7 @@ public class FixtureEditor {
         $form.Activate()
         $null = $edit.Focus()
         $null = Wait-Until { $edit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $form.Handle } 'External rich paste editor did not acquire focus'
-        [Windows.Forms.SendKeys]::SendWait('^+{F10}')
+        [Windows.Forms.SendKeys]::SendWait("^+{$richKey}")
         $null = Wait-Until { $edit.Text -ceq $richRow.content } 'Rich paste did not deliver to the external editor'
         $null = Wait-Until {
             $count = & $profileTool $fixtureDatabase count $richRow.id
