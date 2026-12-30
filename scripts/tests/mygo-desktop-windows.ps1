@@ -51,6 +51,8 @@ public static class MyGoInput {
         return GetClassName(window, name, name.Capacity) == 0 ? "(none)" : name.ToString();
     }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr window, int command);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
     [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
@@ -1085,6 +1087,8 @@ $startedService = $null
 $startedServiceProcess = $null
 $serviceCrashReceipt = $null
 $quitVerified = $false
+$shellWindow = [IntPtr]::Zero
+[uint32]$shellOwner = 0
 try {
     & $profileTool $fixtureDatabase init
     if ($LASTEXITCODE) { throw 'Failed to reserve a synthetic profile' }
@@ -1244,7 +1248,22 @@ public class FixtureEditor {
             $clock = [Diagnostics.Stopwatch]::StartNew()
             while ($clock.Elapsed.TotalSeconds -lt 12) {
                 [Windows.Forms.Application]::DoEvents()
-                if ([MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2) -eq $form.Handle) { break }
+                $cover = [MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2)
+                if ($cover -eq $form.Handle) { break }
+                # Some disposable ARM64 images start with WWAHost above the
+                # whole desktop. Minimize that window only. Never click on a
+                # system prompt, accept anything or kill a shell process.
+                if ($env:RUNNER_ARCH -eq 'ARM64' -and $shellWindow -eq [IntPtr]::Zero -and
+                    $cover -eq [MyGoInput]::GetForegroundWindow() -and
+                    [MyGoInput]::WindowClass($cover) -eq 'Windows.UI.Core.CoreWindow') {
+                    $null = [MyGoInput]::GetWindowThreadProcessId($cover, [ref]$shellOwner)
+                    $overlay = Get-Process -Id $shellOwner -ErrorAction SilentlyContinue
+                    if ($overlay.ProcessName -eq 'WWAHost' -and $overlay.SessionId -eq (Get-Process -Id $PID).SessionId) {
+                        $shellWindow = $cover
+                        Write-Host 'Minimizing the hosted ARM64 shell overlay before editor hit testing'
+                        $null = [MyGoInput]::ShowWindowAsync($shellWindow, 6)
+                    }
+                }
                 Start-Sleep -Milliseconds 80
             }
             Click-WindowPoint $form.Handle $point
@@ -1978,4 +1997,9 @@ public class FixtureEditor {
         $startedServiceProcess.Dispose()
     }
     $form.Dispose()
+    if ($shellWindow -ne [IntPtr]::Zero -and [MyGoInput]::IsIconic($shellWindow)) {
+        [uint32]$ownerNow = 0
+        $null = [MyGoInput]::GetWindowThreadProcessId($shellWindow, [ref]$ownerNow)
+        if ($ownerNow -eq $shellOwner) { $null = [MyGoInput]::ShowWindowAsync($shellWindow, 9) }
+    }
 }
