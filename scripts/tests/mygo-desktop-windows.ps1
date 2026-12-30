@@ -1276,7 +1276,7 @@ public class FixtureEditor {
     $form.Activate()
     $null = $edit.Focus()
     [Windows.Forms.Application]::DoEvents()
-    if ([MyGoInput]::GetForegroundWindow() -ne $form.Handle) {
+    if ($env:RUNNER_ARCH -eq 'ARM64' -or [MyGoInput]::GetForegroundWindow() -ne $form.Handle) {
         # The hosted shell can deny the first programmatic activation. Enter
         # the synthetic editor by a real hit-tested click before launching the
         # desktop. All subsequent checks still observe raw focus transitions.
@@ -1302,7 +1302,9 @@ public class FixtureEditor {
                     $class = [MyGoInput]::WindowClass($cover)
                     $null = [MyGoInput]::GetWindowThreadProcessId($cover, [ref]$shellOwner)
                     $overlay = Get-Process -Id $shellOwner -ErrorAction SilentlyContinue
-                    $welcome = $class -eq 'Windows.UI.Core.CoreWindow' -and $overlay.ProcessName -eq 'WWAHost' -and $cover -eq [MyGoInput]::GetForegroundWindow()
+                    # A restored welcome screen can cover the next editor
+                    # without being foreground. Trust the actual hit test.
+                    $welcome = $class -eq 'Windows.UI.Core.CoreWindow' -and $overlay.ProcessName -eq 'WWAHost'
                     $backdrop = $class -eq 'UserOOBEWindowClass' -and $overlay.ProcessName -eq 'explorer'
                     if (($welcome -or $backdrop) -and $overlay.SessionId -eq (Get-Process -Id $PID).SessionId) {
                         $minimized[$cover] = $shellOwner
