@@ -24,6 +24,15 @@ func (v *waylandView) setting(key, expected string) bool {
 func (v *waylandView) press(labels ...string) error {
 	var pt image.Point
 	var scrollErr error
+	var last image.Rectangle
+	var stableSince time.Time
+	settled := func(bounds image.Rectangle) bool {
+		if last != bounds {
+			last, stableSince = bounds, time.Now()
+			return false
+		}
+		return time.Since(stableSince) >= 140*time.Millisecond
+	}
 	e := v.wait("control "+strings.Join(labels, "/"), func() bool {
 		rect := v.single()
 		if rect.Empty() {
@@ -42,16 +51,20 @@ func (v *waylandView) press(labels ...string) error {
 			}
 			pt = rect.Min.Add(r.Min).Add(r.Size().Div(2))
 			top := rect.Min.Y
-			if r.Min.Y > 0 && r.Max.Y < 92 && r.Dy() < 75 || label == "Hide" || label == "Back" || label == "Settings" {
+			// Collapsing a settings section and inertial scrolling can carry
+			// another button through the fixed header. Do not treat its
+			// transient y-coordinate as evidence of a title-bar control.
+			if label == "Hide" || label == "Back" || label == "Settings" || label == "Tags" {
 				if pt.In(rect) && v.state(target.ref)&showing != 0 {
-					return true
+					return settled(r.Add(rect.Min))
 				}
 			} else {
 				top += 68
 			}
 			if pt.Y >= top && pt.Y < rect.Max.Y-5 && pt.In(rect) && v.state(target.ref)&showing != 0 {
-				return true
+				return settled(r.Add(rect.Min))
 			}
+			last = image.Rectangle{}
 			wheel := "scroll 2"
 			if pt.Y < top {
 				wheel = "scroll -2"

@@ -89,7 +89,11 @@ func (job *packageTest) isolate(name string, old Packages) error {
 	}
 	exe := filepath.Join(job.root, "dist", "dzc-dev")
 	if !strings.HasPrefix(name, "ui-") {
-		image := "dzc-upgrade-" + name + ":local"
+		var legacy string
+		if old.Version == "0.3.3" && (name == "dpkg" || name == "rpm") {
+			legacy = "033"
+		}
+		image := "dzc-upgrade-" + name + legacy + ":local"
 		args := []string{"docker", "run", "--rm", "--network=none", "--security-opt=no-new-privileges", "--env", "LC_ALL=C",
 			"-v", tools + ":/tools:ro", "-v", exe + ":/tools/check:ro", "-v", job.fixture + ":" + profileHelper + ":ro",
 			"-v", job.current.Dir + ":/candidate:ro", "-v", old.Dir + ":/baseline:ro", image, "/tools/check", "package-sandbox", name}

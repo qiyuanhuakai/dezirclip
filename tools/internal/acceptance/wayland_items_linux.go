@@ -141,7 +141,15 @@ func (v *waylandView) items() error {
 	if v.contains("Use Win+V Shortcut") || v.contains("Paste with Format Hotkey") {
 		return errors.New("unsupported Wayland commands visible")
 	}
-	for _, key := range []string{"Clipboard", "Tools", "Open Quick Paste"} {
+	if e = v.press("Clipboard"); e != nil {
+		return e
+	}
+	if e = v.wait("clipboard section closed before selecting Tools", func() bool {
+		return !v.contains("Sequential Paste Mode")
+	}); e != nil {
+		return e
+	}
+	for _, key := range []string{"Tools", "Open Quick Paste"} {
 		if e = v.press(key); e != nil {
 			return e
 		}
