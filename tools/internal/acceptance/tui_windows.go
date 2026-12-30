@@ -53,6 +53,12 @@ func (t *terminalTest) wait(label string, cond func(raw, visible string) bool) {
 	if err != nil || ended {
 		raw, visible := t.content()
 		// Never write a screen dump, clipboard or terminal contents to CI.
+		t.mu.Lock()
+		fmt.Fprintf(os.Stderr, "ConPTY cursor=%d,%d pending_bytes=%d\n", t.cells.row, t.cells.col, len(t.cells.pending))
+		t.mu.Unlock()
+		for _, sequence := range []string{"[2J", "[3J", "[?1049h", "[?1049l", "[?2004h", "History", "Preview", "Enter", "\x1b]", "\a", "\x1b\\"} {
+			fmt.Fprintf(os.Stderr, "ConPTY sequence %q first=%d last=%d\n", sequence, strings.Index(raw, sequence), strings.LastIndex(raw, sequence))
+		}
 		fmt.Fprintf(os.Stderr, "ConPTY diagnostics: bytes=%d cells=%d cursor_queries=%d redraws=%d alternate=%d rawLabel=%t visualLabel=%t\n",
 			len(raw), len(strings.TrimSpace(visible)), strings.Count(raw, "\x1b[6n"), strings.Count(raw, "\x1b[2J"),
 			strings.Count(raw, "\x1b[?1049h"), strings.Contains(raw, label), strings.Contains(visible, label))

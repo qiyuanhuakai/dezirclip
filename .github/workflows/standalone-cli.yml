@@ -124,21 +124,24 @@ jobs:
       - name: Build the isolated Rust profile fixture with the platform shell
         if: matrix.can_run
         run: cargo build --locked -p dzc-core --features fixture --example profile_fixture
-      - name: Test the native CLI, script-mode selection and real terminal integrations
-        if: matrix.can_run
+      - name: Test Windows CLI, PowerShell, Nushell and ConPTY
+        if: runner.os == 'Windows' && matrix.can_run
+        shell: pwsh
+        env:
+          BIN: .harness/cli-target/${{ matrix.name }}/${{ matrix.target }}/release
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dist/dzc-dev.exe test integration --desktop-dir $env:BIN --scenario cli-history,cli-backup,cli-mcp,cli-picker,cli-shell,cli-nu,cli-tui
+      - name: Test Linux CLI, Rofi and terminal integrations
+        if: runner.os == 'Linux'
         shell: bash
         env:
           BIN: .harness/cli-target/${{ matrix.name }}/${{ matrix.target }}/release
         run: |
-          extra=
-          if [[ $RUNNER_OS == Linux ]]; then
-            sudo apt-get -o Acquire::Retries=2 update -qq
-            sudo apt-get install --no-install-recommends -y zsh fish
-          else
-            extra=,cli-nu,cli-tui
-          fi
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get install --no-install-recommends -y zsh fish
           dist/dzc-dev test integration --desktop-dir "$BIN" \
-            --scenario "cli-history,cli-backup,cli-mcp,cli-picker,cli-shell$extra"
+            --scenario cli-history,cli-backup,cli-mcp,cli-picker,cli-shell
       - name: Bind archive and sidecar to the release job
         if: inputs.artifact-prefix == 'release-cli'
         shell: bash

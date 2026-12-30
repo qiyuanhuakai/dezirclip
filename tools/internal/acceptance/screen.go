@@ -69,8 +69,11 @@ func (s *vtScreen) csi(code string, op byte) {
 		s.move(s.savedRow, s.savedCol)
 	case 'J':
 		switch code {
-		case "2", "3":
+		case "2":
 			clear(s.cells[:])
+		case "3":
+			// ED 3 only erases saved lines, not the current viewport.
+			return
 		case "", "0":
 			clear(s.cells[s.row][s.col:])
 			clear(s.cells[s.row+1:])

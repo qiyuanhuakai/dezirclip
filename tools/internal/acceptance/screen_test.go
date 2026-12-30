@@ -18,3 +18,11 @@ func TestTerminalReassemblesSplitPromptAndErasesOldPixels(t *testing.T) {
 		t.Fatal("terminal cell reconstruction", s, seen)
 	}
 }
+
+func TestErasingScrollbackPreservesTheActiveTerminalPage(t *testing.T) {
+	var v vtScreen
+	v.feed([]byte("prompt\x1b[?1049h\x1b[HHistory\r\nEnter insert\x1b[3J"))
+	if v.text()[:7] != "History" || !strings.Contains(v.text(), "Enter insert") || strings.Contains(v.text(), "prompt") {
+		t.Fatal("clearing scrollback changed the active viewport")
+	}
+}
