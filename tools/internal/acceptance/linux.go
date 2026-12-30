@@ -15,6 +15,7 @@ func platformScenarios() []scenario {
 	return []scenario{
 		{"unit", "gtk-patch", "linux", 7, gtkPatch},
 		{"integration", "cli-shell", "linux", 4, cliCase(linuxWidgets)},
+		{"integration", "cli-encrypted-restore", "linux", 4, encryptedRestore},
 		{"integration", "service-move", "linux", 4, cliCase(moveHistory)},
 		{"desktop", "kwin-desktop", "linux", 6, kwin},
 		{"desktop", "gnome-service", "linux", 6, gnome(false)},

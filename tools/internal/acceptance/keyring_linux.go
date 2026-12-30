@@ -14,6 +14,47 @@ import (
 
 func init() { privateSecrets = keyring }
 
+// Use a disposable Secret Service for the restored sensitive entry. Its
+// freshly encrypted value must survive another export with the same contents.
+func encryptedRestore(s *suite) error {
+	return keyring(s, func(env []string) error {
+		return cliCase(func(c *cliCheck) {
+			c.p.env = append(env, "DEZIRCLIP_DB_PATH="+c.p.db)
+			c.seedUpgrade()
+			// Public fixture string, unrelated to any user's account or key.
+			const phrase = "sample round trip 05"
+			backup := filepath.Join(c.p.dir, "synthetic.dzc")
+			c.run(nil, "", 1, c.exe, "export", backup+".json", "--quiet")
+			if _, err := os.Lstat(backup + ".json"); !os.IsNotExist(err) {
+				c.check(false, "sensitive profile produced a plaintext backup")
+			}
+			c.call("export", backup, "--passphrase", phrase, "--quiet")
+			raw := c.read(backup)
+			c.check(len(raw) > 128 && !strings.Contains(raw, retainedMarker) && !strings.Contains(raw, "private-never-expose"), "expected a complete encrypted backup")
+			c.write(backup+".partial.dzc", raw[:len(raw)/2])
+			for _, pair := range [][2]string{{backup, "incorrect fixture phrase"}, {backup + ".partial.dzc", phrase}} {
+				c.run(nil, "", 1, c.exe, "import", pair[0], "--mode", "replace", "--passphrase", pair[1], "--quiet")
+				c.retained(true)
+			}
+			if c.first != nil {
+				return
+			}
+			original := c.p.db
+			c.p.db = filepath.Join(c.p.dir, "restored.db")
+			c.p.env = append(c.p.env, "DEZIRCLIP_DB_PATH="+c.p.db)
+			c.db("init")
+			c.call("import", backup, "--mode", "replace", "--passphrase", phrase, "--quiet")
+			c.db("retained", retainedMarker)
+			c.expectID("", "search", "private-never-expose", "--metadata", "--json")
+			c.call("export", filepath.Join(c.p.dir, "restored.dzc"), "--passphrase", phrase, "--quiet")
+			c.db("check-restored", upgradeImage, retainedMarker)
+			c.p.db = original
+			c.p.env = append(c.p.env, "DEZIRCLIP_DB_PATH="+original)
+			c.retained(true)
+		})(s)
+	})
+}
+
 func keyring(s *suite, verify func([]string) error) error {
 	if err := require("dbus-daemon", "gnome-keyring-daemon", "gdbus", "tesseract"); err != nil {
 		return err

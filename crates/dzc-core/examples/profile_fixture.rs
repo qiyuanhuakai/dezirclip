@@ -82,7 +82,10 @@ fn run(db: &Path, cmd: &str, args: &[String]) -> Checked<()> {
     }
     let mut c = open(
         db,
-        matches!(cmd, "set" | "order" | "edit" | "mark-sensitive" | "watch-privacy"),
+        matches!(
+            cmd,
+            "set" | "order" | "edit" | "mark-sensitive" | "watch-privacy" | "upgrade-metadata"
+        ),
     )?;
     let value = match (cmd, args) {
         ("set", pairs) if !pairs.is_empty() && pairs.len() % 2 == 0 => {
@@ -116,7 +119,8 @@ fn run(db: &Path, cmd: &str, args: &[String]) -> Checked<()> {
                 [],
                 |r| r.get(0),
             )?;
-            let mut q = c.prepare("SELECT enabled FROM fixture_privacy_transitions ORDER BY rowid")?;
+            let mut q =
+                c.prepare("SELECT enabled FROM fixture_privacy_transitions ORDER BY rowid")?;
             let sequence = q
                 .query_map([], |r| r.get::<_, bool>(0))?
                 .collect::<Result<Vec<_>, _>>()?;
@@ -204,6 +208,88 @@ fn run(db: &Path, cmd: &str, args: &[String]) -> Checked<()> {
                 params![id, tag],
             )?;
             tx.commit()?;
+            return Ok(());
+        }
+        // Enrich only these synthetic rows. Using the predecessor CLI for all
+        // inserts is essential to keep format 24 intact until the upgrade.
+        ("upgrade-metadata", []) => {
+            let tx = c.transaction()?;
+            let html = tx.execute(
+                "UPDATE clipboard_history SET html_content='<strong>保留格式</strong>'
+                 WHERE id=2 AND content_type='html' AND content='保留格式'",
+                [],
+            )?;
+            let image = tx.execute(
+                "UPDATE clipboard_history SET ocr_text='fixture OCR 原图',ocr_status='done'
+                 WHERE id=4 AND content_type='image'",
+                [],
+            )?;
+            if (html, image) != (1, 1) {
+                return Err("missing synthetic HTML or image".into());
+            }
+            tx.commit()?;
+            return Ok(());
+        }
+        ("check-upgrade", [png]) => {
+            let count: i64 = c.query_row(
+                "SELECT count(*) FROM clipboard_history WHERE
+                 (id=1 AND is_pinned=1 AND pinned_order=1) OR
+                 (id=2 AND is_pinned=1 AND pinned_order=2 AND content_type='html'
+                   AND content='保留格式' AND html_content='<strong>保留格式</strong>') OR
+                 (id=3 AND content_type='file' AND content='fixture-file.md') OR
+                 (id=4 AND content_type='image' AND content=?1
+                   AND ocr_text='fixture OCR 原图' AND ocr_status='done') OR
+                 (id=5 AND content='private-never-expose upgrade'
+                   AND EXISTS (SELECT 1 FROM entry_tags WHERE entry_id=5 AND tag='sensitive'))",
+                [png],
+                |row| row.get(0),
+            )?;
+            if count != 5 {
+                return Err("upgrade changed a synthetic entry or its metadata".into());
+            }
+            let prefs = settings(&c)?;
+            for (key, expected) in [
+                ("app.update_channel", "preview"),
+                ("app.excluded_source_apps", "FixtureBlocked"),
+                ("app.privacy_protection", "true"),
+                (
+                    "app.privacy_protection_custom_rules",
+                    "fixture-privacy-match",
+                ),
+            ] {
+                if prefs[key] != expected {
+                    return Err(format!("upgrade changed {key}").into());
+                }
+            }
+            return Ok(());
+        }
+        ("check-restored", [png, original]) => {
+            use dzc_core::backup_format::{decrypt_to_json, entries_from_json};
+            let archive = db.with_extension("dzc");
+            let meta = archive.symlink_metadata()?;
+            if !meta.is_file() || meta.len() > 1024 * 1024 {
+                return Err("unexpected fixture archive".into());
+            }
+            let data = decrypt_to_json(&fs::read(archive)?, "sample round trip 05")?;
+            let mut items = entries_from_json(&data)?;
+            items.sort_by_key(|e| e.id);
+            if !items.iter().map(|e| e.id).eq(1..=5)
+                || items[0].content != *original
+                || items[0].tags != ["migration"]
+                || !items[0].is_pinned
+                || items[0].pinned_order != 1
+                || !items[1].is_pinned
+                || items[1].pinned_order != 2
+                || items[1].content != "保留格式"
+                || items[1].html_content.as_deref() != Some("<strong>保留格式</strong>")
+                || items[2].content != "fixture-file.md"
+                || items[3].ocr_text.as_deref() != Some("fixture OCR 原图")
+                || items[3].content != *png
+                || items[4].content != "private-never-expose upgrade"
+                || items[4].tags != ["sensitive"]
+            {
+                return Err("encrypted recovery changed synthetic entries".into());
+            }
             return Ok(());
         }
         ("check-import", []) => {

@@ -135,11 +135,27 @@ func (c *cliCheck) afterUpgrade(from string) {
 	c.retained(true)
 }
 
+// Same one-pixel image as dzc-host's capture fixture. Compare the complete
+// original, including its PNG encoding, after every package transaction.
+const upgradeImage = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwTpv5HwAENAIyWy0K4AAAAABJRU5ErkJggg=="
+
 func (c *cliCheck) seedUpgrade() {
 	c.db("init")
 	c.call("add", retainedMarker)
 	c.call("pin", "1", "--quiet")
 	c.call("tag", "add", "1", "migration")
+	// Let the actual predecessor create the schema and assign the IDs.
+	c.add("保留格式", "html")
+	c.call("pin", "2", "--quiet")
+	c.add("fixture-file.md", "file")
+	// Stdin for --type image expects binary image data. A positional
+	// data URL preserves its bytes on the two previous CLIs as well.
+	c.call("add", upgradeImage, "--type", "image")
+	c.add("private-never-expose upgrade", "text")
+	c.db("mark-sensitive", "5", "sensitive")
+	c.db("upgrade-metadata")
+	c.db("set", "app.update_channel", "preview", "app.excluded_source_apps", "FixtureBlocked",
+		"app.privacy_protection", "true", "app.privacy_protection_custom_rules", "fixture-privacy-match")
 	c.db("set", "app.language", "en", "app.theme", "retro", "app.silent_start", "false", "app.window_pinned", "true",
 		"app.window_width", "430", "app.window_height", "500", "app.idle_destroy_enabled", "false", "app.update_auto_check", "false", "app.ocr_enabled", "false", "app.hotkey", "Ctrl+Shift+F8")
 	c.retained(true)
@@ -148,8 +164,11 @@ func (c *cliCheck) retained(installed bool) {
 	if installed {
 		result := c.rows("search", retainedMarker, "--metadata", "--json")
 		c.check(len(result) == 1 && result[0].ID == 1 && result[0].Pinned && result[0].Preview == retainedMarker && len(result[0].Tags) == 1 && result[0].Tags[0] == "migration", "search did not preserve the tagged and pinned record")
+		rows := c.rows("list", "10", "--metadata", "--json")
+		c.check(len(rows) == 4 && rows[0].ID == 2 && rows[1].ID == 1 && rows[0].Pinned && rows[1].Pinned, "pin order or sensitive entry visibility changed")
 	}
 	c.db("retained", retainedMarker)
+	c.db("check-upgrade", upgradeImage)
 	c.check(c.db("setting", "app.hotkey") == "\"Ctrl+Shift+F8\"" && c.db("setting", "app.silent_start") == "\"false\"", "hotkey or launch setting lost")
 	c.check(c.db("setting", "app.language") == `"en"`, "saved language lost")
 	c.check(c.db("setting", "app.theme") == `"retro"`, "saved theme lost")
