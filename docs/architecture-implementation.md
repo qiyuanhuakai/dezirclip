@@ -1,5 +1,7 @@
 # 架构整理实施记录
 
+> 本页保留[历史架构实施记录](https://github.com/qiyuanhuakai/dezirclip/blob/v0.4.4/docs/architecture-implementation.md)。其中的命令、分支和目录对应当时的版本。当前开发参见[构建指南](ci.md)和[验收记录](verification-v0.5.md)。
+
 > 本文保留双桌面时期的实施过程。0.4 只发行 MyGo Native，当前范围、证据和已知限制见 [0.4 验证记录](verification-v0.4.md)。
 
 **更新日期：** 2026-11-27（北京时间；补充分支提交说明）

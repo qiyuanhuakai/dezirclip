@@ -1,5 +1,7 @@
 # 标签与主题改造验证
 
+> 本页保留[历史双前端时期的实测记录](https://github.com/qiyuanhuakai/dezirclip/blob/v0.4.4/docs/tag-theme-performance.md)。其中的命令、分支和目录对应当时的版本。当前开发参见[构建指南](ci.md)和[验收记录](verification-v0.5.md)。
+
 改造前后主题对照基于 `6874106e0095d516d50dc01e15b12f576c1e3e98`；随后已合入主线 `0d3bedd` 的性能改动并重新验证。使用 Windows 上的 Edge 浏览器运行实际 React 组件，以及原生 Rust 仓库测试。浏览器数据为合成数据，不读取实际剪贴板历史。
 
 ## 问题与改动

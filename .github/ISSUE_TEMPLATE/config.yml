@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: DezirClip Website
-    url: https://github.com/qiyuanhuakai/dezirclip
-    about: Visit the official website for project updates and links.
-  - name: Sponsor List
-    url: https://github.com/qiyuanhuakai/dezirclip/zh/sponsors.html
-    about: View the current sponsor list.
+  - name: Report a security vulnerability privately
+    url: https://github.com/qiyuanhuakai/dezirclip/security/advisories/new
+    about: Use synthetic examples and keep private clipboard data out of the report.
+  - name: Installation and compatibility
+    url: https://github.com/qiyuanhuakai/dezirclip#compatibility
+    about: Check operating system, package and Wayland session requirements.

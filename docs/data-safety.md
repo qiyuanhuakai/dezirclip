@@ -1,16 +1,16 @@
 # 数据安全、备份与升级
 
-0.4 使用 MyGo Native 和 Rust 后端。完整历史命令见 [CLI 手册](./cli.md#导出导入和手动迁移)。
+0.4 和 0.5 使用 MyGo Native 和 Rust 后端。完整历史命令见 [CLI 手册](./cli.md#导出导入和手动迁移)。
 
 <a id="recovery"></a>
 
 ## 从 0.3.3 升级和回退
 
-**先导出加密备份，记下数据目录，保留密钥。** 退出旧桌面、托盘和后台服务后再启动 0.4。两个已安装目录都有历史且未指定数据位置时，Windows 和 Linux 会先让你选择。根据路径和计数核对，保留两份原数据。不要用两版同时打开同一目录。
+**先导出加密备份，记下数据目录，保留密钥。** 退出旧桌面、托盘和后台服务后再启动新版。两个已安装目录都有历史且未指定数据位置时，Windows 和 Linux 会先让你选择。根据路径和计数核对，保留两份原数据。不要用两版同时打开同一目录。
 
-0.4 从数据库格式 24 升到 25 时，先检查受保护记录的密钥、剩余空间和附件，生成一致性快照，再在事务中升级。快照在数据目录内以 `.dzc-recovery-` 开头，含 `recovery.json`、数据库、托管的附件、表情收藏和原有的 `profile-id`。主题与快捷键等设置随数据库保留。保管副本时请按原库的敏感程度处理。系统密钥、文件引用指向的外部文件仍需单独保留。更早的数据库先升级到 [0.3.3](./releases/v0.3.3.md) 并打开核对。全新安装没有旧库快照。
+从 0.4.4 升到 0.5 时沿用格式 25。首次从数据库格式 24 升到 25 时，先检查受保护记录的密钥、剩余空间和附件，生成一致性快照，再在事务中升级。快照在数据目录内以 `.dzc-recovery-` 开头，含 `recovery.json`、数据库、托管的附件、表情收藏和原有的 `profile-id`。主题与快捷键等设置随数据库保留。保管副本时请按原库的敏感程度处理。系统密钥、文件引用指向的外部文件仍需单独保留。更早的数据库先升级到 [0.3.3](./releases/v0.3.3.md) 并打开核对。全新安装没有旧库快照。
 
-以下命令使用 **0.4 随包工具**。macOS 把 `dzc` 换成 `"/Applications/DezirClip.app/Contents/Helpers/dzc"`。将示例目录换成实际路径。输出目录必须尚不存在，父目录须可写。
+以下命令使用 **0.4 或 0.5 随包工具**。macOS 把 `dzc` 换成 `"/Applications/DezirClip.app/Contents/Helpers/dzc"`。将示例目录换成实际路径。输出目录必须尚不存在，父目录须可写。
 
 ```sh
 dzc profile list --json
@@ -25,7 +25,7 @@ dzc profile recover "/path/to/profile/.dzc-recovery-REPLACE" --output "/path/to/
 
 ### Returning to 0.3.3
 
-Export an encrypted backup, keep your OS key and quit all clients before upgrading. The schema 24 to 25 migration makes a verified snapshot next to the original database. Use the 0.4 commands above to list, verify and restore it to a **new** directory. On macOS use `"/Applications/DezirClip.app/Contents/Helpers/dzc"`. Recovery leaves the active profile untouched. Before rollback, export newer entries, quit every client and service, move the complete current profile aside and put the restored directory in its place. Keep external files and the original system key. Only then reopen 0.3.3.
+Export an encrypted backup, keep your OS key and quit all clients before upgrading. The schema 24 to 25 migration makes a verified snapshot next to the original database. Use the bundled 0.4 or 0.5 commands above to list, verify and restore it to a **new** directory. On macOS use `"/Applications/DezirClip.app/Contents/Helpers/dzc"`. Recovery leaves the active profile untouched. Before rollback, export newer entries, quit every client and service, move the complete current profile aside and put the restored directory in its place. Keep external files and the original system key. Only then reopen 0.3.3.
 
 ## 备份能保留什么
 
@@ -37,7 +37,7 @@ GUI 和 CLI 使用同一套完整导出、恢复逻辑。备份保留正文、�
 
 普通正文、摘要或 HTML 中的 `linux:`、`dpapi:` 前缀会原样导出；成功解密后也不会再根据明文前缀重猜加密状态。历史数据库未单独记录每个字段的加密状态，因此符合完整历史密文结构的字面文本，仍无法与无法解密的历史密文可靠区分；这类记录会保守地阻止导出。仅有前缀、短 Base64 或不符合 DPAPI 结构的普通文本不会被当成有效密文外壳。
 
-明文 JSON 可能包含私人正文，包括用户选择导出的敏感内容。需要保密时使用 GUI 的加密备份，或 CLI 的加密导出选项；将口令与备份分开保存。普通数据库文件中的应用加密不能替代可迁移的加密备份：跨机器恢复应使用导出文件。
+完整备份包含受保护的敏感条目时，程序会拒绝明文导出。其他条目仍可能含有未标注的私人信息。需要保密时使用 GUI 的加密备份或 CLI 的加密导出选项，并将口令与备份分开保存。跨机器恢复请使用导出文件，数据库内的应用加密依赖原系统环境。
 
 ## 恢复失败与版本升级
 

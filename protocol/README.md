@@ -1,11 +1,12 @@
 # Local protocol v1
 
+The desktop-specific methods in this document are private to the matching application and Host. Third-party clients should negotiate Protocol v1 capabilities. See [the public contract](../COMPATIBILITY.md).
+
 The authenticated Desktop may copy native file drops with `desktop.files.drop`
 or resolve a selected image/file card for a native copy drag with
 `desktop.files.drag`. Both require the current service instance, privacy epoch,
 Desktop control grant and clipboard-copy permission. Drag resolution returns
-local paths only to the native Desktop; the WebView command returns completion
-without exposing those paths. Sensitive cards require explicit reveal. Image
+local paths only to the native Desktop. Sensitive cards require explicit reveal. Image
 and archived-file exports use the existing revocable private export lifetime.
 Native drag uses Windows OLE `CF_HDROP` or Linux GTK `text/uri-list`, with copy
 as the only allowed action; cancellation never deletes original files or
@@ -111,13 +112,16 @@ parse and returns `backup_source_changed` if they differ. Legacy inspection
 and import messages remain valid. Current clients can merge through Hosts that
 only support legacy inspection.
 
-Native transport fixture (synthetic data, no clipboard/GUI/database):
+## Transport interoperation
 
-```text
-cargo build -p dzc-platform --features ipc --example ipc_protocol_fixture -j2
-python scripts/test-local-ipc.py --rust-fixture target/debug/examples/ipc_protocol_fixture --go /path/to/go
+Run these commands at the repository root in a clean checkout. Use an explicit `.exe` suffix for the developer tool on Windows.
+
+```sh
+go -C tools build -mod=readonly -o ../dist/dzc-dev ./cmd/dzc-dev
+cargo build --locked -p dzc-platform --features ipc --example ipc_protocol_fixture
+dist/dzc-dev test integration --scenario service-interop
 ```
 
-On Windows the Rust fixture path has `.exe`. `clients/go` uses the standard Go
-module tooling, independently of the pnpm-managed frontend. Production code
-does not fetch schemas or open TCP sockets.
+The Go client module uses embedded schemas and local transports. These tests use synthetic data. See the [build guide](../docs/ci.md) for the independent consumer and Apple checks.
+
+A client may declare the PNG byte count during `desktop.capture.begin`. Send raw PNG chunks with just the outer transport encoding only if the Host confirms that form. Older peers keep the data URL. Maintain connection ownership, epoch and offset checks through finish and discard partial transfers after cancellation or a broken stream.

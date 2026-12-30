@@ -2,7 +2,9 @@
 
 # DezirClip
 
-**[Download 0.4.4](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.4)** · MyGo Native is now the desktop app on all three platforms. If you use 0.3, [read the upgrade steps](#upgrade-from-03) before opening your history in 0.4.
+**[Download 0.4.4](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.4)** · MyGo Native is now the desktop app on all three platforms. If you use 0.3, [read the upgrade steps](#upgrade-from-03) first.
+
+[0.5.0 RC.1 preview](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0-rc.1) · [What changed](docs/releases/v0.5.0-rc.1.md#dezirclip-050-rc1-in-english) · [Compatibility](COMPATIBILITY.md)
 
 <a id="english"></a>
 
@@ -28,7 +30,7 @@ Open **Settings → Appearance → Language** to choose English, 简体, 繁體,
 ## Upgrade from 0.3
 
 1. **Back up first.** Export a backup under Settings → Data Management, record the current data folder and keep the original files and system key. Quit the older app from the tray or menu bar.
-2. **MyGo Native** users on 0.3.2 or earlier should first upgrade to [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3). In 0.3.3, choose **Stable** under Settings → About and check for updates to install 0.4.4.
+2. **MyGo Native** users on 0.3.2 or earlier should first upgrade to [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3). In 0.3.3, choose **Stable** under Settings → About and check for updates to install 0.4.4. To test 0.5.0 RC.1, choose **Preview**. Native 0.3.3 and 0.4.4 can both upgrade directly to the candidate.
 3. **Tauri** ends at [0.3.3](./docs/releases/v0.3.3.md). Disable its auto-start before quitting. Manually install the matching **MyGo** package. Tauri will never download Native as an update. Run only one edition at a time.
 4. If prompted, compare folders and counts before selecting your history. Check protected entries, attachments, tags, shortcuts and settings. Keep the pre-upgrade copy. **0.3 cannot open the upgraded database.** [Recover into a new directory](./docs/data-safety.md#recovery) before going back.
 
@@ -161,6 +163,10 @@ dzc pick
 **macOS** includes offline theme authoring and profile recovery in the app bundle. For example, run `"/Applications/DezirClip.app/Contents/Helpers/dzc" theme --help`. Import and export installed themes in the desktop settings.
 
 [CLI guide](./docs/cli.md) · [Shell, SSH, and agent integrations](./integrations/README.md)
+
+## Support
+
+[Privacy](PRIVACY.md) · [Report a vulnerability privately](SECURITY.md) · [Maintenance policy](MAINTENANCE.md) · [Build and release](docs/ci.md)
 
 ## License
 

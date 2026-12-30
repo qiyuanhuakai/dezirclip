@@ -1,17 +1,17 @@
-# MyGo 补丁复核 · 0.4.0 RC 2
+# MyGo 补丁复核 · Native
 
 基线为 [RC 1 的脚本](https://github.com/qiyuanhuakai/dezirclip/blob/v0.4.0-rc.1/scripts/mygo-surface-patch.mjs) 与 [MyGo beta.2](https://github.com/egoist/mygo/tree/5a4a5d184b8baa1fe4917e4c28d6000d839cf873)。本次使用 [MyGo beta.17](https://github.com/egoist/mygo/tree/a50dce03bec3565d10d4550e736e162928b959e5) 和 [Deziro UI 0.10.5](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.5)。旧编号按旧脚本执行 `replacePatch` 的顺序排列，包含导入项和字段声明。一个行为可涉及多处替换。
 
 当前使用 [v15 清单](../frontends/dzc-surface/internal/buildinfo/mygo-toolkit.json)。[Go 构建器](../tools/internal/mygo/prepare.go) 根据[有序替换表](../tools/internal/mygo/edits.json)对 16 份源码做 48 处替换，再加入[Wayland 相对指针文件](../frontends/dzc-surface/internal/buildinfo/patches/wayland-relative-pointer.go.in)。每个替换点必须恰好命中一次，文件原文与结果都校验 SHA-256。常规模块保留公开版本，构建只在独立副本中修改代码。下方的 49 处及旧编号用于追溯 v14 评审。
 
-运行 `dzc-dev mygo prepare DIR` 可在已有目录中单独生成临时模块和 `surface.mod`。Go 构建凭据的 `sorted-path-map-v1` 使用按路径排序的 JSON 对象计算目录摘要。过渡期 [Node 调用方](../scripts/mygo-surface-patch.mjs) 复用相同 Go 生成器，保留历史排序和数组格式。跨格式复核应比较逐文件摘要。
+运行 `dzc-dev mygo prepare DIR` 可在已有目录中单独生成临时模块和 `surface.mod`。Go 构建凭据的 `sorted-path-map-v1` 使用按路径排序的 JSON 对象计算目录摘要。[0.4.4 的旧入口](https://github.com/qiyuanhuakai/dezirclip/blob/v0.4.4/scripts/mygo-surface-patch.mjs)使用历史排序和数组格式。跨格式复核应比较逐文件摘要。
 
 ### v14 的 Linux 变更
 
 - 撤回 RC.2 清单 v13 中第 34 处替换（下表沿用 RC.1 编号，对应旧 41）。同一回调内快速跨屏折返时，GDK 可能仍报告起始屏。保留上游 `placeLayer` 每次指定目标输出的行为。回归应检查合成器实际选中的输出和边距，单看应用缓存的位置会漏报。
 - 增加一处 GTK 焦点清理。在弹出层隐藏之后、解除父子关系之前，仅清除仍属于该弹出层的控件焦点。父窗口或其他弹出层已取得的焦点保持不变。旧 GTK 在此路径可能[重复持有焦点引用](https://github.com/GNOME/gtk/commit/a6e1c8a57e523fcf734d5b81a5e1d49c70457f4b)，[工具提示定时器也可能查询已经销毁的表面](https://github.com/GNOME/gtk/commit/82ec78bf9c1669c58e7f3e5452cbef3d88eec337)。两项修复可分别被发行版回移，按焦点实际归属判断，无需检测发行版版本。
 
-在 Linux 仓库根目录执行 `node scripts/tests/test-mygo-linux-patch.mjs`，对隔离生成的 MyGo 副本运行双屏折返与弹出层焦点测试。测试替换 GTK 函数，无需图形会话。桌面复核时，分别对可聚焦浮窗和被动预览测试外点、主动关闭和重复打开。用 GObject 弱引用核对释放，同时检查父窗重新输入、嵌套浮窗和拒绝关闭。
+在 Linux 仓库根目录执行 `dzc-dev test unit --scenario gtk-patch`，对隔离生成的 MyGo 副本运行双屏折返与弹出层焦点测试。测试替换 GTK 函数，无需图形会话。桌面复核时，分别对可聚焦浮窗和被动预览测试外点、主动关闭和重复打开。用 GObject 弱引用核对释放，同时检查父窗重新输入、嵌套浮窗和拒绝关闭。
 
 ## 已删除的适配
 
@@ -56,5 +56,5 @@
 
 1. 对照 Go 模块标签、提交、`go.sum` 与清单。检查上游原文、应用调用点及替代路径。逐文件核对原始摘要和每个替换点的唯一性。
 2. 在仓库根目录运行 `go -C tools test -mod=readonly ./internal/mygo ./internal/build`，再运行 `dzc-dev build`。查看生成的 `*.proof.json`，核对实际变更清单和目录摘要。
-3. 对公开模块以及构建记录中 `-modfile` 指定的副本分别跑桌面 Go 测试。Windows 构建后执行 `node scripts/tests/mygo-settings-wheel.mjs`。常规模块测试不覆盖发行副本的系统交互。
+3. 运行 `dzc-dev test unit --scenario go-desktop` 验证公开模块，再用当前构建工具生成独立副本复核需要补丁的行为。Windows 运行 `dzc-dev test unit --scenario delayed-wheel`。常规模块测试不覆盖发行副本的系统交互。
 4. 按[发行验收说明](ci.md)核对 Windows 桌面、Linux X11 / Wayland 和两种 macOS 架构。表中的移除条件是下次升级时的检查清单。具体平台的实测范围以对应提交的运行记录为准。

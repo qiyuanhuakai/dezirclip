@@ -1,6 +1,6 @@
 # 架构优化剩余工作
 
-> 这是 0.3 开发期的任务清单。0.4 的实际交付与尚需真机复核的内容见 [0.4 验证记录](verification-v0.4.md)。
+> 本页保留[历史0.3 开发计划](https://github.com/qiyuanhuakai/dezirclip/blob/v0.4.4/docs/architecture-remaining-work.md)。其中的命令、分支和目录对应当时的版本。当前开发参见[构建指南](ci.md)和[验收记录](verification-v0.5.md)。
 
 **设计补编日期：2026-12-03（北京时间）**
 

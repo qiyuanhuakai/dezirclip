@@ -1,4 +1,4 @@
-name: Bug report
+name: Bug report · 问题反馈
 description: Report a reproducible problem in DezirClip
 title: "[Bug] "
 labels:
@@ -7,84 +7,95 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a problem.
-        Please provide enough detail for us to reproduce it quickly.
-
-  - type: textarea
-    id: summary
-    attributes:
-      label: Summary
-      description: What happened?
-      placeholder: Briefly describe the problem.
-    validations:
-      required: true
-
-  - type: textarea
-    id: steps
-    attributes:
-      label: Steps to reproduce
-      description: Tell us how to reproduce the issue.
-      placeholder: |
-        1. Open DezirClip
-        2. Copy ...
-        3. Click ...
-        4. See error ...
-    validations:
-      required: true
-
-  - type: textarea
-    id: expected
-    attributes:
-      label: Expected behavior
-      description: What did you expect to happen?
-    validations:
-      required: true
-
-  - type: textarea
-    id: actual
-    attributes:
-      label: Actual behavior
-      description: What actually happened?
-    validations:
-      required: true
-
+        This issue is public. Use made-up examples. Do not upload real clipboard history, databases, keys, access tokens, crash dumps or unredacted screenshots. Check what is visible behind transparent windows.
+        此处公开可见。请使用合成样本，勿上传真实历史、数据库、密钥、令牌、进程转储或未脱敏的截图。请同时检查透明窗口背后的内容。
+        [Report security issues privately · 私下报告安全问题](https://github.com/qiyuanhuakai/dezirclip/security/advisories/new)
   - type: input
     id: version
     attributes:
-      label: App version
-      placeholder: "e.g. 0.3.1"
-
+      label: App version · 应用版本
+      description: Include the previous version for an upgrade issue.
+    validations:
+      required: true
   - type: dropdown
     id: platform
     attributes:
-      label: Platform
+      label: Operating system · 操作系统
       options:
         - Windows
+        - Linux
         - macOS
         - Other
     validations:
       required: true
-
-  - type: textarea
+  - type: input
     id: environment
     attributes:
-      label: Environment details
-      description: OS version, device type, related settings, or permissions.
-      placeholder: "Windows 11 24H2, admin mode on, MQTT enabled..."
-
-  - type: textarea
-    id: logs
+      label: OS version and processor · 系统版本和处理器
+      placeholder: Fedora 44, x86_64
+    validations:
+      required: true
+  - type: dropdown
+    id: package
     attributes:
-      label: Logs or screenshots
-      description: Paste logs, screenshots, or screen recordings if available.
-      render: shell
-
-  - type: checkboxes
-    id: terms
-    attributes:
-      label: Checklist
+      label: Installation · 安装方式
       options:
-        - label: I searched existing issues before submitting this report
-          required: true
-        - label: I can reproduce this issue on the latest version
+        - Windows installer (NSIS)
+        - AppImage
+        - DEB
+        - RPM
+        - Arch
+        - macOS DMG
+        - Standalone CLI
+        - Source build
+        - Other or unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: session
+    attributes:
+      label: Desktop session · 桌面会话
+      options:
+        - Windows desktop
+        - macOS desktop
+        - Linux X11
+        - Linux Wayland
+        - Terminal or SSH
+        - Other or unknown
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop environment and permissions · 桌面环境和相关权限
+      placeholder: GNOME 50, optional clipboard extension enabled
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · 复现步骤
+      placeholder: |
+        1. Copy "sample A" in a text editor
+        2. Open DezirClip using the shortcut
+        3. Select the first item
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior · 预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior · 实际结果
+      description: Include error names and frequency. Redact paths, private content and identifiers.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy · 隐私
+      options:
+        - label: I removed personal data and secrets from this public report. 我已移除隐私和凭据。
           required: true
