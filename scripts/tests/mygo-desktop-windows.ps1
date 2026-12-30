@@ -252,35 +252,62 @@ function Wait-Until([scriptblock]$Check, [string]$Failure, [int]$Seconds = 30) {
     throw $Failure
 }
 
-function Find-AccessiblePoint($root, $row) {
-    # Windows PowerShell on ARM64 can report an empty managed rectangle
-    # for an on-screen control. Ask for the boxed property first, then
-    # resolve the provider's actual hit target without sending input.
-    $at = [Windows.Point]::new(0, 0)
-    if ($row.TryGetClickablePoint([ref]$at)) {
-        return [Drawing.Point]::new([int]$at.X, [int]$at.Y)
+function Get-AccessibleCenter($root, $row) {
+    $rect = $row.GetCurrentPropertyValue([Windows.Automation.AutomationElement]::BoundingRectangleProperty)
+    if (!$rect.IsEmpty -and $rect.Width -gt 0 -and $rect.Height -gt 0) {
+        return [Drawing.Point]::new($rect.Left + $rect.Width / 2, $rect.Top + $rect.Height / 2)
     }
-    $window = [IntPtr]$root.Current.NativeWindowHandle
-    $bounds = [MyGoInput+Rect]::new()
-    if ($window -eq [IntPtr]::Zero -or ![MyGoInput]::GetWindowRect($window, [ref]$bounds)) { return }
+    if ($env:RUNNER_ARCH -ne 'ARM64') { return }
+    # Windows PowerShell on ARM64 can report 0,0,0,0 for a visible
+    # control. A modal subtree need not own an HWND. Walk to its real
+    # window while keeping the search scoped to the requested UIA node.
     $owner = $root.Current.ProcessId
     $walker = [Windows.Automation.TreeWalker]::RawViewWalker
+    $parent = $root
+    while ($parent -and $parent.Current.ProcessId -eq $owner -and !$parent.Current.NativeWindowHandle) {
+        $parent = $walker.GetParent($parent)
+    }
+    if (!$parent -or $parent.Current.ProcessId -ne $owner) { return }
+    $window = [IntPtr]$parent.Current.NativeWindowHandle
+    $bounds = [MyGoInput+Rect]::new()
+    if ($window -eq [IntPtr]::Zero -or ![MyGoInput]::GetWindowRect($window, [ref]$bounds)) { return }
     $names = @{}
+    function Test-RowHit([int]$px, [int]$py) {
+        $target = [Windows.Automation.AutomationElement]::FromPoint([Windows.Point]::new($px, $py))
+        while ($target -and $target.Current.ProcessId -eq $owner -and ![Windows.Automation.Automation]::Compare($target, $root)) {
+            $names[$target.Current.ControlType.ProgrammaticName] = $true
+            if ([Windows.Automation.Automation]::Compare($target, $row)) { return $true }
+            $target = $walker.GetParent($target)
+        }
+        return $false
+    }
+    # The first matching pixel can be a search icon, the drag margin or
+    # the left end of a slider. Bisect the hit area along each axis and
+    # recheck the result in case a scrolling row moved during the scan.
+    function Find-HitEdge([int]$inside, [int]$outside, [int]$fixed, [bool]$horizontal) {
+        while ([Math]::Abs($outside - $inside) -gt 1) {
+            $mid = [int](($inside + $outside) / 2)
+            $hit = if ($horizontal) { Test-RowHit $mid $fixed } else { Test-RowHit $fixed $mid }
+            if ($hit) { $inside = $mid } else { $outside = $mid }
+        }
+        return $inside
+    }
     # Probe both edges and the centre first, then cover the whole client.
     # Even the window buttons must resolve to the requested UIA runtime ID.
     $columns = @(($bounds.left + 50), ($bounds.right - 32), ($bounds.right - 80), [int](($bounds.left + $bounds.right) / 2))
     for ($x = $bounds.left + 12; $x -lt $bounds.right; $x += 24) { $columns += $x }
     foreach ($x in $columns) {
         for ($y = $bounds.top + 16; $y -lt $bounds.bottom; $y += 18) {
-            $target = [Windows.Automation.AutomationElement]::FromPoint([Windows.Point]::new($x, $y))
-            while ($target -and $target.Current.ProcessId -eq $owner -and ![Windows.Automation.Automation]::Compare($target, $root)) {
-                $names[$target.Current.ControlType.ProgrammaticName] = $true
-                if ([Windows.Automation.Automation]::Compare($target, $row)) {
-                    Write-Host "Resolved the installed control through UIA hit testing at $x,$y"
-                    return [Drawing.Point]::new($x, $y)
-                }
-                $target = $walker.GetParent($target)
-            }
+            if (!(Test-RowHit $x $y)) { continue }
+            $top = Find-HitEdge $y ($bounds.top - 1) $x $false
+            $bottom = Find-HitEdge $y $bounds.bottom $x $false
+            $cy = [int](($top + $bottom) / 2)
+            $left = Find-HitEdge $x ($bounds.left - 1) $cy $true
+            $right = Find-HitEdge $x $bounds.right $cy $true
+            $cx = [int](($left + $right) / 2)
+            if (!(Test-RowHit $cx $cy)) { return }
+            Write-Host "Resolved the installed control through UIA hit testing at $cx,$cy"
+            return [Drawing.Point]::new($cx, $cy)
         }
     }
     # Name enumeration can precede hit testing (only the pane and its
@@ -312,14 +339,8 @@ function Get-ControlPoint($root, [string]$Name, [Windows.Automation.ControlType]
                     if (!$scroll) { $null = $row.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll) }
                     continue
                 }
-                $bounds = $row.GetCurrentPropertyValue([Windows.Automation.AutomationElement]::BoundingRectangleProperty)
-                if (!$bounds.IsEmpty -and $bounds.Width -gt 0 -and $bounds.Height -gt 0) {
-                    return [System.Drawing.Point]::new([int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
-                }
-                if ($env:RUNNER_ARCH -eq 'ARM64') {
-                    $point = Find-AccessiblePoint $root $row
-                    if ($point) { return $point }
-                }
+                $point = Get-AccessibleCenter $root $row
+                if ($point) { return $point }
             }
             if ($scroll) { $scroll.ScrollIntoView() }
         } catch [Windows.Automation.ElementNotAvailableException] {
@@ -588,20 +609,17 @@ function Test-QuickPasteInput($Resident, $Editor, $Form, [string]$Marker) {
     # The first visible rectangle can be clipped and still moving while wheel
     # events drain. Resolve the row again on each poll and click only once.
     $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $target)
-    $sample = @{ Rect = $null; Matches = 0 }
+    $sample = @{ Point = $null; Matches = 0 }
     $point = Wait-Until {
         try {
             $item = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
             if ($item -and !$item.Current.IsOffscreen) {
-                $r = $item.Current.BoundingRectangle
-                if (!$r.IsEmpty -and $r.Width -gt 0 -and $r.Height -gt 0) {
-                    if ($sample.Matches -gt 0 -and $r.Equals($sample.Rect)) { $sample.Matches++ }
-                    else { $sample.Rect = $r; $sample.Matches = 1 }
-                    if ($sample.Matches -ge 3) {
-                        return [Drawing.Point]::new($r.Left+$r.Width/2, $r.Top+$r.Height/2)
-                    }
-                    return $null
-                }
+                $center = Get-AccessibleCenter $root $item
+                if (!$center) { $sample.Matches = 0; return $null }
+                if ($sample.Matches -gt 0 -and $center.Equals($sample.Point)) { $sample.Matches++ }
+                else { $sample.Point = $center; $sample.Matches = 1 }
+                if ($sample.Matches -ge 3) { return $center }
+                return $null
             }
         } catch [Windows.Automation.ElementNotAvailableException] {
             $sample.Matches = 0
@@ -967,16 +985,15 @@ function Test-ExternalEdit($root, $main, [string]$marker) {
     $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
     $name = [Windows.Automation.AutomationElement]::NameProperty
     $scope = [Windows.Automation.TreeScope]::Descendants
-    $button = Wait-Until {
+    $openPoint = Wait-Until {
         $row = $root.FindFirst($scope, [Windows.Automation.PropertyCondition]::new($name, $marker))
         while ($row -and $row.Current.ControlType -ne [Windows.Automation.ControlType]::Document) {
             $open = $row.FindFirst($scope, [Windows.Automation.PropertyCondition]::new($name, 'Open'))
-            if ($open) { return $open }
+            if ($open) { return Get-AccessibleCenter $root $open }
             $row = $walker.GetParent($row)
         }
     } 'Selected history row had no Open action'
-    $bounds = $button.Current.BoundingRectangle
-    Click-Control $main ([Drawing.Point]::new([int]($bounds.Left + $bounds.Width/2), [int]($bounds.Top + $bounds.Height/2)))
+    Click-Control $main $openPoint
     $null = Get-ControlPoint $root ($marker + ' externally edited')
     & $profileTool $fixtureDatabase used-once ($marker + ' externally edited')
     if ($LASTEXITCODE) { throw 'The edited Windows row did not record exactly one external open' }
@@ -1112,11 +1129,11 @@ function Test-OcrAfterReopen($Main, $Resident, [string]$Executable, $Form, $Edit
                         $_.Current.Name.EndsWith('OCR Text') -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen } |
                     Select-Object -First 1
                 if (!$button) { return }
-                $bounds = $button.Current.BoundingRectangle
-                if ($bounds.IsEmpty -or $bounds.Width -le 0 -or $bounds.Height -le 0) { return }
+                $center = Get-AccessibleCenter $tree $button
+                if (!$center) { return }
                 $hit = [MyGoInput+Point]::new()
-                $hit.x = [int]($bounds.Left + $bounds.Width / 2)
-                $hit.y = [int]($bounds.Top + $bounds.Height / 2)
+                $hit.x = $center.X
+                $hit.y = $center.Y
                 if (![MyGoInput]::SetCursorPos($hit.x, $hit.y)) { throw 'Could not reach the OCR disclosure' }
                 if ([MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2) -ne $window) { return }
                 $atPoint = [Windows.Automation.AutomationElement]::FromPoint([System.Windows.Point]::new($hit.x, $hit.y))
