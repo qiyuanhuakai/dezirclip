@@ -109,9 +109,7 @@ SWIFT
 if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
   swiftc scripts/macos-paste-editor.swift -o "$RUNNER_TEMP/dzc-paste-editor"
   export DZC_TEST_MAC_APP="$bundle"
-  mods=("$PWD"/artifacts/dzc-desktop/"$target"/.mygo-build-*/surface.mod)
-  cd frontends/dzc-surface
-  go test -modfile="${mods[0]}" -timeout 4m -count=1 -v ./cmd/dzc-desktop ./internal/desktop/native -run '^(TestMacBundleWindow|TestMacPastePermissionRowLayout|TestQR.*)$'
+  bash scripts/ci/macos-test.sh ./cmd/dzc-desktop ./internal/desktop/native -run '^(TestMacBundleWindow|TestMacPastePermissionRowLayout|TestQR.*)$'
 else
   "$bin" --verify-bundle
 fi
