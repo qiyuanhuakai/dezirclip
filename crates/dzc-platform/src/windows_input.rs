@@ -69,20 +69,15 @@ fn focused_control(target: &dyn InputTarget) -> Option<(HWND,String)> {
     }
 }
 
-pub fn resolve(
-    target: &dyn InputTarget,
-    setting: &str,
-    kind: &str,
-    text: Option<&str>,
-    preferences: impl FnOnce() -> dzc_core::api::DesktopStartupPreferences,
-) -> crate::paste::PastePlan {
-    use crate::paste::{Channels, Desktop, PasteResolver};
+/// The application picker and the paste resolver must agree on the stored
+/// identifier. Never expose a window title or the full executable path.
+pub(crate) fn paste_application(hwnd: HWND) -> Option<String> {
     use windows::Win32::System::Threading::*;
     use windows::core::PWSTR;
 
     let name = unsafe {
         let mut pid = 0;
-        GetWindowThreadProcessId(target.windows_handle(), Some(&mut pid));
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
         OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
             .ok()
             .and_then(|handle| {
@@ -93,10 +88,21 @@ pub fn resolve(
                 );
                 let _ = windows::Win32::Foundation::CloseHandle(handle);
                 result.ok().map(|_| String::from_utf16_lossy(&buffer[..len as usize]))
-            })
-            .unwrap_or_default()
+            })?
     };
-    let app = name.rsplit('\\').next().unwrap_or_default();
+    name.rsplit('\\').next().map(str::to_owned)
+}
+
+pub fn resolve(
+    target: &dyn InputTarget,
+    setting: &str,
+    kind: &str,
+    text: Option<&str>,
+    preferences: impl FnOnce() -> dzc_core::api::DesktopStartupPreferences,
+) -> crate::paste::PastePlan {
+    use crate::paste::{Channels, Desktop, PasteResolver};
+    let name = paste_application(target.windows_handle()).unwrap_or_default();
+    let app = name.as_str();
     let control = focused_control(target);
     let class = control.as_ref().map(|(_, s)| s.as_str()).unwrap_or_default();
     let direct = class == "edit" || class.starts_with("richedit");

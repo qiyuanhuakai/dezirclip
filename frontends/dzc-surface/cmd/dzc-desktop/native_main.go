@@ -257,6 +257,11 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.winV.RetirePresentation()
 	n.queueCount = pastequeue.Controller{}
 	n.privacyRules.Retire()
+	if keepView && n.settingsPaneVisible("privacy") {
+		// An epoch event can arrive before the removal acknowledgement.
+		// Unmount stale rows now and re-read only after fresh authorization.
+		n.privacyRules.publish()
+	}
 	if !keepView {
 		n.privacyRules.height = 0
 	}
@@ -351,6 +356,9 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 				}
 				n.privateUntil = status.Privacy.ExpiresAtMs
 				n.history.Reset(status.State, n.historyFilter())
+				if n.settingsPaneVisible("privacy") && !n.privacyRules.View().Started {
+					n.loadPrivacyRules()
+				}
 				if runtime.GOOS == "darwin" {
 					n.checkMacSourceRules()
 				}

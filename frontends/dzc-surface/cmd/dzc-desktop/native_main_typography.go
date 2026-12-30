@@ -23,10 +23,11 @@ type nativeRangeSetting struct {
 }
 
 var (
-	nativeItemSize       = nativeRangeSetting{"app.clipboard_item_font_size", " px", 11, 18, 13}
-	nativeTagSize        = nativeRangeSetting{"app.clipboard_tag_font_size", " px", 8, 14, 10}
-	nativeSurfaceOpacity = nativeRangeSetting{key: "app.surface_opacity", unit: "%", maximum: 100}
-	nativePreviewOpacity = nativeRangeSetting{key: "app.preview_opacity", unit: "%", maximum: 100}
+	nativeItemSize           = nativeRangeSetting{"app.clipboard_item_font_size", " px", 11, 18, 13}
+	nativeTagSize            = nativeRangeSetting{"app.clipboard_tag_font_size", " px", 8, 14, 10}
+	nativeSurfaceOpacity     = nativeRangeSetting{key: "app.surface_opacity", unit: "%", maximum: 100}
+	nativePreviewOpacity     = nativeRangeSetting{key: "app.preview_opacity", unit: "%", maximum: 100}
+	nativeContextMenuOpacity = nativeRangeSetting{key: "app.context_menu_opacity", unit: "%", maximum: 100, fallback: 96}
 )
 
 func (s nativeRangeSetting) value(preferences map[string]string) int {
@@ -160,6 +161,9 @@ func (n *nativeMain) rangeSetting(c *ui.Context, setting nativeRangeSetting, lab
 	current := nativeSettingsValue(n, func() int {
 		if setting == nativePreviewOpacity {
 			return opacityPreference(n.preferences[setting.key])
+		}
+		if setting == nativeContextMenuOpacity {
+			return setting.value(n.preferences)
 		}
 		if value, err := strconv.Atoi(n.preferences[setting.key]); err == nil && setting.minimum <= value && value <= setting.maximum {
 			return value

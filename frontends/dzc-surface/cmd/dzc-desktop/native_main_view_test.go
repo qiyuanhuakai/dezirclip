@@ -1314,6 +1314,11 @@ func TestNativePrivacyRulesShortcutRevealsTheManager(t *testing.T) {
 			if !view.Focused(window.text("privacy_rules_manage")) {
 				t.Fatal("the shortcut did not give the rules manager keyboard focus")
 			}
+			summary := window.text("privacy_source_unknown") + " · " + window.text("privacy_rule_ignore_source")
+			if err := view.Click(summary); err != nil {
+				t.Fatal(err)
+			}
+			view.Advance(250 * time.Millisecond)
 			remove := window.text("privacy_rule_remove")
 			visible := func() (ui.Rect, bool) {
 				bounds, found := view.Find(remove)

@@ -548,6 +548,30 @@ fn source_ignore_is_pre_read_and_source_protect_does_not_declassify_existing_rec
 }
 
 #[test]
+fn removing_one_source_keeps_other_rules_and_previously_protected_history() {
+    let repo = memory();
+    let mut other = entry("another document");
+    other.source_app = "Second Editor".into();
+    let first = repo.save(&entry("first document"), None).unwrap();
+    let second = repo.save(&other, None).unwrap();
+    for id in [first, second] {
+        repo.privacy_feedback(id, None, PrivacyFeedbackAction::ProtectSource, &permit(&repo), 1)
+            .unwrap();
+    }
+    let rules = repo.privacy_rule_summaries().unwrap();
+    assert_eq!(rules.len(), 2);
+    let first_rule = rules.iter().find(|r| r.source_app.as_deref() == Some("Synthetic Editor")).unwrap();
+    let access = permit(&repo);
+    repo.remove_privacy_rule(&first_rule.id, &mut [], &access, 1).unwrap();
+    let remaining = repo.privacy_rule_summaries().unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].source_app.as_deref(), Some("Second Editor"));
+    assert!(!visible(&repo, first) && !visible(&repo, second));
+    assert!(repo.remove_privacy_rule(&remaining[0].id, &mut [], &access, 1).is_err());
+    assert_eq!(repo.privacy_rule_summaries().unwrap().len(), 1);
+}
+
+#[test]
 fn removing_an_exception_does_not_reprotect_an_independently_edited_record() {
     let repo = memory();
     configure_custom(&repo);

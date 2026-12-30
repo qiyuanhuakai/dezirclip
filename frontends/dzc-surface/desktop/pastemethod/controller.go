@@ -2,7 +2,10 @@
 // The Rust Host decides what can actually be delivered to the foreground app.
 package pastemethod
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 type Settings struct {
 	Method string
@@ -38,9 +41,15 @@ func (s Settings) WithMethod(method string) string {
 	return strings.Join(append([]string{method}, s.Rules...), ";")
 }
 
+// ValidAppID matches the host's byte bound and excludes rule separators.
+func ValidAppID(name string) bool {
+	name = strings.TrimSpace(name)
+	return name != "" && len(name) <= 255 && !strings.ContainsAny(name, ";=") && strings.IndexFunc(name, unicode.IsControl) < 0
+}
+
 func (s Settings) Rule(name string, remove bool) string {
 	name = strings.TrimSpace(name)
-	if name == "" || strings.ContainsAny(name, ";=\r\n") {
+	if !ValidAppID(name) {
 		return ""
 	}
 	result := []string{s.Method}

@@ -3,13 +3,80 @@ package main
 import (
 	"encoding/json"
 	"image/color"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes"
 )
+
+func TestLiquidGlassHistoryMenuOpacityControlsPaintAtBothLevels(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		n := nativeMain{session: t.Context(), theme: windowappearance.LiquidGlass, mode: mode,
+			preferences: map[string]string{"app.language": "en", "app.surface_opacity": "0", "app.preview_opacity": "17"}}
+		n.configureThemes(n.theme, "", "")
+		setHistoryInstance(&n.history, "fixture")
+		row := protocol.DesktopEntry{Id: 18, ContentType: "image", Tags: []string{}}
+		setHistoryRows(&n.history, []protocol.DesktopEntry{row})
+		if !n.glassContextMenu() || n.glassMenuAppearance(false).Root.Panel.Fill[3] != 245 {
+			t.Fatal("menu should default to 96% even on a transparent surface")
+		}
+		for _, percent := range []int{0, 25, 96, 100} {
+			n.preferences[nativeContextMenuOpacity.key] = strconv.Itoa(percent)
+			look := n.glassMenuAppearance(false)
+			want := uint8((255*percent + 50) / 100)
+			if look.Root.Panel.Fill[3] != want || look.Submenu.Panel.Fill[3] != want || n.glassMenuAppearance(true).Submenu.Panel.Fill[3] != 255 {
+				t.Fatalf("%s %d%% menu alpha or accessible fallback mismatch", mode, percent)
+			}
+			if percent == 0 {
+				continue
+			}
+			// A glass shader can override the declared fill. Check real pixels
+			// over a contrasting backing instead of only inspecting the recipe.
+			bg := style.Hex("#e7695b")
+			view := ui.NewTester(func() {
+				c := ui.Current()
+				n.applyWindowTheme(c, n.preset().Tokens())
+				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(bg))
+				anchor := ui.ButtonBase().Label("Clipboard entry").Style(style.Width(100), style.Height(32), style.Position(style.Absolute), style.Left(8), style.Top(4))
+				n.entryMenu(c, anchor, row, n.history.Generation())
+			}, 440, 416)
+			if err := view.RightClick("Clipboard entry"); err != nil {
+				t.Fatal(err)
+			}
+			view.Advance(400 * time.Millisecond)
+			pixels := view.Image()
+			fill := look.Root.Panel.Fill
+			matches := func(have, fg, back uint8) bool {
+				delta := int(have) - (int(fg)*int(want)+int(back)*(255-int(want)))/255
+				return delta >= -4 && delta <= 4
+			}
+			total := 0
+			for y := 0; y < pixels.Bounds().Dy(); y += 3 {
+				for x := 0; x < pixels.Bounds().Dx(); x += 3 {
+					p := pixels.RGBAAt(x, y)
+					if matches(p.R, fill[0], bg.R) && matches(p.G, fill[1], bg.G) && matches(p.B, fill[2], bg.B) {
+						total++
+					}
+				}
+			}
+			if total < 500 {
+				t.Fatalf("%s %d%% menu paint has only %d samples matching selected tint", mode, percent, total)
+			}
+			view.Key(0, ui.KeyEnd)
+			view.Key(0, ui.KeyRight)
+			view.Key(0, ui.KeyEnd)
+			if !view.Focused(n.text("privacy_rules_manage")) {
+				t.Fatal("could not navigate into privacy submenu")
+			}
+			n.closeMenus()
+		}
+	}
+}
 
 func TestNativePortableHistoryMenuKeepsItsPrivacySubmenuAndRootActions(t *testing.T) {
 	raw, err := recipes.Read("macos")

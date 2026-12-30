@@ -657,6 +657,7 @@ enum DesktopTool {
     EnableLogin,
     DisableLogin,
     InstalledApps,
+    RunningPasteApps,
     DefaultApps,
 }
 
@@ -695,6 +696,7 @@ fn run_desktop_tool(action: DesktopTool) -> Result<(), String> {
             serde_json::to_value(check_manual_indexes(input, &version, std::env::consts::OS, std::env::consts::ARCH)?)
         }
         DesktopTool::InstalledApps => serde_json::to_value(dzc_platform::apps::scan_installed_apps().map_err(|e| e.to_string())?),
+        DesktopTool::RunningPasteApps => serde_json::to_value(dzc_platform::apps::running_paste_apps().map_err(|e| e.to_string())?),
         DesktopTool::DefaultApps => serde_json::to_value(dzc_platform::apps::system_default_apps()),
         DesktopTool::Info => serde_json::to_value(desktop_tools::cli_info(Some(cli.clone()), guide)),
         DesktopTool::AddToPath => serde_json::to_value(desktop_tools::install_cli_path(Some(cli))?),

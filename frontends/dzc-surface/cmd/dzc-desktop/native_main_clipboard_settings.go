@@ -73,6 +73,7 @@ func (n *nativeMain) pasteMethodSetting(c *ui.Context) {
 		return selection{n.displayedSetting(nativePasteMethodKey, "auto"), n.pasteOptions, n.preferenceUnavailable(nativePasteMethodKey)}
 	})
 	kit := n.mainInputs()
+	apps, refresh := n.runningPasteApps(c)
 	ui.DynamicOn(current.Get, func(state selection) {
 		settings := pastemethod.Parse(state.value)
 		caps := strings.Split(state.caps, ",")
@@ -176,7 +177,9 @@ func (n *nativeMain) pasteMethodSetting(c *ui.Context) {
 				})
 			}
 		}
-		field(n.text("paste_app"), n.text("paste_app_hint"), "", func(name string) { commit(settings.Rule(name, false)) })
+		n.pasteApplicationSetting(c, apps, refresh, state.locked, func(id string) {
+			commit(settings.Rule(id, false))
+		})
 		for _, rule := range settings.Rules {
 			name, method, _ := strings.Cut(rule, "=")
 			row(name, method, func() {

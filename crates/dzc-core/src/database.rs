@@ -394,6 +394,10 @@ pub(crate) fn seed_preference_defaults(conn: &Connection) -> Result<()> {
         [],
     )?;
     conn.execute(
+        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.context_menu_opacity', '96')",
+        [],
+    )?;
+    conn.execute(
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.notice_v028_shown', 'true')",
         [],
     )?;

@@ -17,6 +17,22 @@ pub use windows_bound_paste::WindowsBoundPaste;
 #[cfg(target_os = "linux")]
 mod x11;
 #[cfg(target_os = "linux")]
+pub(crate) fn paste_applications() -> Vec<String> {
+    // Use the same executable basename as both paste resolvers. XWayland
+    // windows can be present alongside native Wayland applications.
+    let mut pids = x11::application_pids().unwrap_or_default();
+    #[cfg(feature = "ipc")]
+    if is_native_wayland() {
+        pids.extend(wayland_paste::application_pids());
+    }
+    pids.sort_unstable();
+    pids.dedup();
+    pids.into_iter().filter_map(|pid| {
+        let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+        Some(exe.file_name()?.to_str()?.to_owned())
+    }).collect()
+}
+#[cfg(target_os = "linux")]
 pub use x11::{focused_window as x11_paste_focus, paste_queue_bound as x11_paste_queue};
 #[cfg(target_os = "linux")]
 use self::linux as native;

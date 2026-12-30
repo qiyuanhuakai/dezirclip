@@ -303,6 +303,7 @@ func (n *nativeMain) settingsSplit(c *ui.Context, panes []nativeSettingsPane, ac
 }
 
 func (n *nativeMain) settingsAccordion(c *ui.Context, panes []nativeSettingsPane, columns bool) {
+	accordion := n.accordionForm()
 	if n.settingsOpen == nil {
 		n.settingsOpen = make(map[string]*ui.Signal[bool], len(panes))
 	}
@@ -317,7 +318,7 @@ func (n *nativeMain) settingsAccordion(c *ui.Context, panes []nativeSettingsPane
 		ui.Column().Style(s.Width(s.Percent(100)), s.Padding(12, 8), s.Gap(12)).Children(func() {
 			section := func(pane nativeSettingsPane) {
 				open := n.settingsOpen[pane.ID]
-				n.settingsForm().Section(c, pane.Label, open, nil, pane.draw)
+				accordion.Section(c, pane.Label, open, nil, pane.draw)
 				mounted := false
 				ui.Watch(open.Get, func(value, _ bool) {
 					if !mounted {
@@ -623,6 +624,9 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, sur
 	n.typographySettings(c)
 	previewOpacity := opacityPreference(n.preferences["app.preview_opacity"])
 	n.rangeSetting(c, nativePreviewOpacity, n.text("preview_opacity"), n.text("preview_opacity_hint"), previewOpacity)
+	if n.glassContextMenu() {
+		n.rangeSetting(c, nativeContextMenuOpacity, n.text("context_menu_opacity"), n.text("context_menu_opacity_hint"), nativeContextMenuOpacity.value(n.preferences))
+	}
 	n.backgroundSettings(c)
 	if surfaceOpacity == nil {
 		return

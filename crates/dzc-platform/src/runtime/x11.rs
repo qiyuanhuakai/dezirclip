@@ -41,6 +41,39 @@ pub(super) fn connection() -> Result<(x11rb::rust_connection::RustConnection, us
     })?;
     x11rb::connect(None).map_err(|_| UnsupportedReason::ConnectionUnavailable)
 }
+/// EWMH provides the top-level clients (including minimized windows). Only
+/// trust local PIDs from the X server, never a client's _NET_WM_PID claim.
+pub(super) fn application_pids() -> Option<Vec<u32>> {
+    let (conn, screen) = connection().ok()?;
+    let root = conn.setup().roots.get(screen)?.root;
+    let atom = conn.intern_atom(true, b"_NET_CLIENT_LIST").ok()?.reply().ok()?.atom;
+    let windows = if atom != 0 {
+        let reply = conn.get_property(false, root, atom, AtomEnum::WINDOW, 0, 512)
+            .ok()?.reply().ok()?;
+        reply.value32().map(|values| values.collect::<Vec<_>>())
+    } else {
+        None
+    };
+    let windows = match windows {
+        Some(clients) => clients,
+        None => conn.query_tree(root).ok()?.reply().ok()?.children.into_iter().take(512)
+            .filter(|window| conn.get_window_attributes(*window).ok()
+                .and_then(|cookie| cookie.reply().ok()).is_some_and(|attr| {
+                    !attr.override_redirect && attr.map_state == x11rb::protocol::xproto::MapState::VIEWABLE
+                })).collect(),
+    };
+    let clients = windows.into_iter().map(|client| ClientIdSpec {
+        client, mask: ClientIdMask::LOCAL_CLIENT_PID,
+    }).collect::<Vec<_>>();
+    // An empty XRes list queries all connected clients, including daemons.
+    if clients.is_empty() { return Some(vec![]); }
+    let reply = conn.res_query_client_ids(&clients).ok()?.reply().ok()?;
+    Some(reply.ids.into_iter().filter_map(|id| match id.value.as_slice() {
+        [pid] if id.spec.mask == ClientIdMask::LOCAL_CLIENT_PID && *pid > 0 => Some(*pid),
+        _ => None,
+    }).collect())
+}
+
 pub fn clipboard_probe() -> CapabilityState {
     let result = connection().and_then(|(conn, _)| {
         conn.get_input_focus()

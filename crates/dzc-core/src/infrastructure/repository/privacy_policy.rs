@@ -865,11 +865,18 @@ impl SqliteClipboardRepository {
                 .map_err(unavailable)?;
         crate::api::privacy_session::check_read_with_conn(&tx, permit, now_ms)
             .map_err(|error| error.to_string())?;
-        let rule = load_rules(&tx)?
+        // Delete by the authorized identifier. There is no reason to unlock
+        // every unrelated rule here. Revoking an exact exception still
+        // re-evaluates the surviving policy for each associated entry below.
+        let rule = load_selected_rules(&tx, Some(id))?
             .into_iter()
             .find(|rule| rule.id == id)
             .ok_or("PrivacyRuleUnavailable")?;
-        let ids: Vec<i64> = {
+        // Only exact exceptions have entry associations. Source removal
+        // changes future captures and must never scan historical attachments.
+        let ids: Vec<i64> = if rule.kind != PrivacyRuleKind::ExactException {
+            Vec::new()
+        } else {
             let mut q = tx
                 .prepare(
                     "SELECT entry_id FROM privacy_rule_entries WHERE rule_id=?1 ORDER BY entry_id",

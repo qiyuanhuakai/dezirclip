@@ -4,8 +4,8 @@ import (
 	"bufio"
 	"context"
 	"encoding/hex"
-	"github.com/MoeForge/moego/json"
 	"errors"
+	"github.com/MoeForge/moego/json"
 	"golang.org/x/sys/unix"
 	"net"
 	"os"
@@ -147,7 +147,7 @@ func launchBundledDesktop(ctx context.Context, version, root string, authorize b
 // Desktop tools never resolve a second installation or an executable on PATH.
 func packageToolCommand(ctx context.Context, action string) (*exec.Cmd, error) {
 	switch action {
-	case "installed-apps", "default-apps", "evaluate-update", "preview-theme":
+	case "installed-apps", "running-paste-apps", "default-apps", "evaluate-update", "preview-theme":
 		helper, err := bundledHelper()
 		if err != nil {
 			return nil, err

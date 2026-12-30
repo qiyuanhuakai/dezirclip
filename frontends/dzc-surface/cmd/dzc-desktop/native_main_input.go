@@ -15,6 +15,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 func (n *nativeMain) selectedEntry() (protocol.DesktopEntry, bool) {
@@ -333,6 +334,37 @@ func (n *nativeMain) closeMenus() bool {
 	return active
 }
 
+func (n *nativeMain) glassContextMenu() bool {
+	return n.windowFrame().Kind == windowappearance.LiquidGlass &&
+		(n.importedTheme == nil || n.importedTheme.skin != nil)
+}
+
+// A popup covers text, not just the window's backdrop. Give it its own
+// opacity instead of passing the reduced card tint to both popup levels.
+func (n *nativeMain) glassMenuAppearance(opaque bool) theme.ContextMenuAppearance {
+	look := nativerecipes.ContextMenu(n.themeBase(), n.mode)
+	if active := n.importedTheme; active != nil && active.skin != nil {
+		if appearance, err := active.skin.Appearance(n.mode); err == nil {
+			look = appearance.ContextMenu()
+		}
+	}
+	opacity := nativeContextMenuOpacity.value(n.preferences)
+	if opaque {
+		opacity = 100
+	}
+	for _, panel := range []*theme.WidgetStyle{&look.Root.Panel, &look.Submenu.Panel} {
+		panel.Fill[3] = uint8((255*opacity + 50) / 100)
+		panel.FillRange = nil
+		panel.LiquidGlass = opacity > 0 && opacity < 100
+		// The full glass lens uses a fixed 38% tint. Menus always use the
+		// host-glass rim and the exact selected alpha, even over an opaque
+		// custom background. Never re-sample text below the popup.
+		panel.TransparentCanvas = func() bool { return true }
+		panel.BackdropBlur, panel.BackdropBlurOpacity = 0, nil
+	}
+	return look
+}
+
 func (n *nativeMain) entryMenu(c *ui.Context, card ui.Element, row protocol.DesktopEntry, generation uint64) {
 	menu := &nativeEntryMenu{open: ui.NewSignal(false)}
 	clear := func() {
@@ -361,6 +393,16 @@ func (n *nativeMain) entryMenu(c *ui.Context, card ui.Element, row protocol.Desk
 	}
 	if scoped := n.portableOnlyKit(); scoped != nil {
 		scoped.AttachContextMenu(c, card, menu.open, actions)
+		return
+	}
+	if n.glassContextMenu() {
+		controls.AttachStyledContextMenu(c, card, menu.open, controls.ContextMenuOptions{
+			InterfaceFont: nativeInterfaceFont(n.preferences),
+			Appearance: func() theme.ContextMenuAppearance {
+				prefs := c.Preferences()
+				return n.glassMenuAppearance(prefs.ReduceTransparency || prefs.HighContrast)
+			},
+		}, actions)
 		return
 	}
 	n.desktopStyles().AttachContextMenu(c, card, menu.open, actions)

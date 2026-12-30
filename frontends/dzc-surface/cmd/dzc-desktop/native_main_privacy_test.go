@@ -23,8 +23,22 @@ func TestNativePrivacyRuleConfirmationStaysInItsCard(t *testing.T) {
 	}
 	seedPrivacyRules(t, &n, protocol.PolicyRuleValue{Id: id, Kind: "ignore_source", SourceApp: &source, CreatedAtMs: 1795040000000},
 		protocol.PolicyRuleValue{Id: "ae82023b-test", Kind: "exact_exception", SourceApp: &source})
-	view := ui.NewTester(func() { n.drawPrivacyRules(ui.Current()) }, 740, 420)
+	view := ui.NewTester(func() { n.drawPrivacyRules(ui.Current()) }, 900, 600)
 	removeLabel := n.text("privacy_rule_remove")
+	firstHeader := source + " · " + n.text("privacy_rule_ignore_source")
+	secondHeader := source + " · " + n.text("privacy_rule_exact_exception")
+	if _, found := view.Find(removeLabel); found || view.HasText(n.text("privacy_rule_scope_ignore_source")) {
+		t.Fatal("a fresh rule card should only show a summary")
+	}
+	if err := view.Click(firstHeader); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := view.Find(n.text("privacy_rule_revoke_exception")); found {
+		t.Fatal("opening a source rule expanded a different rule")
+	}
+	if err := view.Click(secondHeader); err != nil {
+		t.Fatal(err)
+	}
 	first, firstOK := view.Find(removeLabel)
 	second, secondOK := view.Find(n.text("privacy_rule_revoke_exception"))
 	if !firstOK || !secondOK || first.X+first.W > second.X {
@@ -50,6 +64,51 @@ func TestNativePrivacyRuleConfirmationStaysInItsCard(t *testing.T) {
 	}
 	if state := n.privacyRules.View(); state.Confirmation != "" || len(state.Rules) != 2 {
 		t.Fatal("cancel should leave the rule in the list")
+	}
+	if err := view.Click(removeLabel); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.Click(firstHeader); err != nil {
+		t.Fatal(err)
+	}
+	if n.privacyRules.View().Confirmation != "" {
+		t.Fatal("a hidden rule retained a destructive confirmation")
+	}
+}
+
+func TestRetiringPrivacyRulesClearsPendingActionsBeforeReadingANewEpoch(t *testing.T) {
+	source := "Test Application"
+	rule := protocol.PolicyRuleValue{Id: "demo-1", Kind: "ignore_source", SourceApp: &source}
+	n := nativeMain{showSettings: true, settingsWide: true, settingsSection: "privacy", preferences: map[string]string{"app.language": "en"}}
+	seedPrivacyRules(t, &n, rule)
+	view := ui.NewTester(func() { n.drawPrivacyRules(ui.Current()) }, 410, 500)
+	header := source + " · " + n.text("privacy_rule_ignore_source")
+	for _, label := range []string{header, n.text("privacy_rule_remove")} {
+		if err := view.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &n.privacyRules
+	revision := p.changed.Peek()
+	request, ok := p.BeginRemoval(n.privacyRuleScope(), rule.Id)
+	if !ok {
+		t.Fatal("could not start removal")
+	}
+	p.syncConfirmation()
+	view.Frame()
+	if !p.removing.Peek() || p.changed.Peek() != revision || !view.HasText(n.text("privacy_rule_delete_title")) && !view.HasText(n.text("cancel")) {
+		t.Fatal("submitting a removal rebuilt or dismissed the confirmation")
+	}
+	n.retireSession(true)
+	view.Frame()
+	if p.removing.Peek() || p.confirmation.Peek() != "" || p.View().Started || view.HasText(header) {
+		t.Fatal("old privacy actions survived an epoch change")
+	}
+	seedPrivacyRules(t, &n, protocol.PolicyRuleValue{Id: "demo-2", Kind: "protect_source", SourceApp: &source})
+	p.publish()
+	view.Frame()
+	if p.FinishRemoval(request, n.privacyRuleScope(), nil) || !view.HasText(source+" · "+n.text("privacy_rule_protect_source")) {
+		t.Fatal("late removal interfered with freshly authorized rules")
 	}
 }
 

@@ -53,6 +53,21 @@ char *dzc_application_catalog(bool defaults) {
     return NULL;
 }
 
+char *dzc_running_paste_apps(void) {
+    @autoreleasepool {
+        @try {
+            NSMutableArray *rows = [NSMutableArray array];
+            for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications) {
+                if (app.terminated || app.activationPolicy != NSApplicationActivationPolicyRegular) continue;
+                NSString *bundle = app.bundleIdentifier;
+                if (!bundle.length || [bundle isEqualToString:@"io.github.qiyuanhuakai.dezirclip.mygo"]) continue;
+                [rows addObject:@{@"id":bundle, @"name":app.localizedName ?: bundle}];
+            }
+            return jsonCopy(rows);
+        } @catch (NSException *exception) { return NULL; }
+    }
+}
+
 #import <ApplicationServices/ApplicationServices.h>
 
 static id attribute(AXUIElementRef node, CFStringRef key) {

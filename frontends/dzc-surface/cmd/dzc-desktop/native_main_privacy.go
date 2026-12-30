@@ -133,15 +133,28 @@ type nativePrivacyRules struct {
 	height        float32
 	changed       *ui.Signal[uint64]
 	confirmation  *ui.Signal[string]
+	removing      *ui.Signal[bool]
 	privateActive *ui.Signal[bool]
 	focus         *ui.Signal[bool]
 	texts         map[string]*nativePrivacyText
 }
 
-func (r *nativePrivacyRules) publish() {
+func (r *nativePrivacyRules) syncConfirmation() {
+	if r.removing != nil {
+		r.removing.Set(r.View().Removing)
+	}
 	if r.confirmation != nil {
 		r.confirmation.Set(r.View().Confirmation)
 	}
+}
+
+func (r *nativePrivacyRules) Retire() {
+	r.Controller.Retire()
+	r.syncConfirmation()
+}
+
+func (r *nativePrivacyRules) publish() {
+	r.syncConfirmation()
 	if r.changed != nil {
 		r.changed.Set(r.changed.Peek() + 1)
 	}
@@ -566,6 +579,7 @@ func (n *nativeMain) drawPrivacyRules(c *ui.Context) {
 	if rules.changed == nil {
 		rules.changed = ui.NewSignal(uint64(0))
 		rules.confirmation = ui.NewSignal(rules.View().Confirmation)
+		rules.removing = ui.NewSignal(false)
 		rules.focus = ui.NewSignal(false)
 	}
 	if !rules.View().Started {
@@ -610,14 +624,7 @@ func (n *nativeMain) drawPrivacyRules(c *ui.Context) {
 			columns  int
 		}
 		ui.DynamicOn(func() ruleLayout {
-			width := c.Size().Get().Width
-			columns := 1
-			if width >= 1000 {
-				columns = 3
-			} else if width >= 700 {
-				columns = 2
-			}
-			return ruleLayout{revision: rules.changed.Get(), columns: columns}
+			return ruleLayout{revision: rules.changed.Get(), columns: settingsColumns(c.Size().Get().Width)}
 		}, func(layout ruleLayout) {
 			n.drawPrivacyRuleList(c, layout.columns)
 		})
@@ -647,10 +654,11 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context, columns int) {
 			ui.Text(n.text("privacy_rules_empty")).Style(style.TextColor(c.Theme().TextMuted))
 		}
 	default:
+		cards := n.accordionForm()
 		form.CardGrid(c, columns, func() {
 			for _, rule := range rules.Rules {
 				ui.Column().Key(rule.Id).Style(style.Width(style.Fill)).Children(func() {
-					n.drawPrivacyRule(c, form, rule)
+					n.drawPrivacyRule(c, cards, rule)
 				})
 			}
 		})
@@ -683,30 +691,40 @@ func (n *nativeMain) drawPrivacyRule(c *ui.Context, form *patterns.Form, rule pr
 	} else if runtime.GOOS == "darwin" {
 		scope, prompt = n.text("mac_legacy_rule_paused"), n.text("mac_legacy_rule_confirm")
 	}
-	stamp := time.UnixMilli(rule.CreatedAtMs).Local().Format("2006-01-02 15:04")
 	authority := n.privacyRuleScope()
 	confirm := func(id string) {
 		if n.privacyRules.Confirm(authority, id) {
 			n.privacyRules.confirmation.Set(n.privacyRules.View().Confirmation)
 		}
 	}
-	form.InformationCard(c, patterns.InformationCardOptions{
-		Title: name, Detail: source, Description: scope,
-		Metadata: []string{
-			n.text("privacy_rule_identifier") + " " + rule.Id[:min(8, len(rule.Id))],
-			n.text("privacy_rule_created") + " " + stamp,
-		},
-		Actions: func() {
-			form.InlineConfirmation(c, controls.InlineConfirmationOptions{
+	// Keep the summary legible on clear canvases. Only mount the metadata
+	// and confirmation controls for rows the user actually inspected.
+	open := ui.NewSignal(false)
+	ui.Watch(open.Get, func(now, previous bool) {
+		if previous && !now && n.privacyRules.View().Confirmation == rule.Id {
+			confirm("")
+		}
+	})
+	form.Section(c, source+" · "+name, open, nil, func() {
+		stamp := time.UnixMilli(rule.CreatedAtMs).Local().Format("2006-01-02 15:04")
+		ui.Column().Style(style.Width(style.Fill), style.Gap(5)).Children(func() {
+			ui.Text(scope).Style(style.TextColor(style.Palette.Text), style.Wrap(true))
+			for _, line := range []string{
+				n.text("privacy_rule_identifier") + " " + rule.Id[:min(8, len(rule.Id))],
+				n.text("privacy_rule_created") + " " + stamp,
+			} {
+				ui.Text(line).Style(style.TextColor(style.Palette.TextMuted), style.Wrap(true))
+			}
+			n.settingsForm().InlineConfirmation(c, controls.InlineConfirmationOptions{
 				Open: func() bool { return n.privacyRules.confirmation.Get() == rule.Id }, Label: n.text("privacy_rule_delete_title"),
 				Prompt:       strings.ReplaceAll(prompt, "{source}", source),
 				TriggerLabel: remove, OnRequest: func() { confirm(rule.Id) },
 				DialogActionsOptions: controls.DialogActionsOptions{
-					CancelLabel: n.text("cancel"), ConfirmLabel: remove, Busy: func() bool { return n.mutating || n.privacyDialog != nil },
+					CancelLabel: n.text("cancel"), ConfirmLabel: remove, Busy: func() bool { return n.privacyRules.removing.Get() || n.mutating || n.privacyDialog != nil },
 					OnCancel: func() { confirm("") }, OnConfirm: func() { n.removePrivacyRule(rule.Id) },
 				},
 			})
-		},
+		})
 	})
 }
 
@@ -719,7 +737,9 @@ func (n *nativeMain) removePrivacyRule(id string) {
 		return
 	}
 	n.mutating = true
-	n.privacyRules.publish()
+	// Busy state is local to the confirmation. Publishing a new list here
+	// would rebuild every card before the request has even left the UI.
+	n.privacyRules.syncConfirmation()
 	session, library := n.session, n.library
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 8*time.Second)
@@ -728,12 +748,20 @@ func (n *nativeMain) removePrivacyRule(id string) {
 		n.updateDialog(session, func() {
 			n.mutating = false
 			accepted := n.privacyRules.FinishRemoval(request, n.privacyRuleScope(), err)
-			n.privacyRules.publish()
-			if err == nil {
-				n.refreshPrivacyPresentation(result.State)
+			n.privacyRules.syncConfirmation()
+			if err != nil {
 				if accepted {
-					n.notice = n.text("privacy_feedback_done")
+					n.privacyRules.publish()
 				}
+				return
+			}
+			if accepted {
+				n.notice = n.text("privacy_feedback_done")
+			}
+			if current := n.history.State(); current.ServiceInstanceId != result.State.ServiceInstanceId || current.PrivacyEpoch != result.State.PrivacyEpoch {
+				n.refreshPrivacyPresentation(result.State)
+			} else if accepted && n.settingsPaneVisible("privacy") {
+				n.loadPrivacyRules()
 			}
 		})
 	}()

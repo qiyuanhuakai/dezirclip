@@ -239,7 +239,7 @@ impl HistoryService {
                 && value.parse::<u16>().is_ok_and(|v| v <= 500),
             "app.clipboard_tag_font_size" => value.parse::<u8>().is_ok_and(|v| (8..=14).contains(&v)),
             "app.custom_background" => value.is_empty() || (value.len() <= 32_768 && !value.contains('\0') && std::path::Path::new(value).is_absolute()),
-            "app.sound_volume" | "app.custom_background_opacity" | "app.surface_opacity" | "app.preview_opacity" => value.parse::<u8>().is_ok_and(|v| v <= 100),
+            "app.sound_volume" | "app.custom_background_opacity" | "app.surface_opacity" | "app.preview_opacity" | "app.context_menu_opacity" => value.parse::<u8>().is_ok_and(|v| v <= 100),
             _ => Self::is_view_setting(key) && matches!(value, "true" | "false"),
         };
         if !valid { return Err(super::CoreError::validation("ViewSettingInvalid")); }
@@ -300,6 +300,32 @@ impl HistoryService {
 #[cfg(test)]
 mod tests {
     use super::{HistoryService, QuickPastePresentation};
+
+    #[test]
+    fn menu_opacity_persists_independently_of_surface_and_preview() {
+        let dir = std::env::temp_dir().join(format!("dzc-menu-setting-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("history.db");
+        let key = "app.context_menu_opacity";
+        let history = HistoryService::open(&path).unwrap();
+        let epoch = history.runtime_snapshot(0).unwrap().privacy_epoch;
+        history.update_view_setting("app.surface_opacity", "11", epoch).unwrap();
+        history.update_view_setting("app.preview_opacity", "32", epoch).unwrap();
+        for value in ["96", "100", "0"] {
+            history.update_view_setting(key, value, epoch).unwrap();
+            assert_eq!(history.desktop_setting(key).unwrap().as_deref(), Some(value));
+        }
+        for invalid in ["", "foo", "101", "-1", "1.5"] {
+            assert!(history.update_view_setting(key, invalid, epoch).is_err());
+        }
+        drop(history);
+        let reopened = HistoryService::open(&path).unwrap();
+        for (setting, expected) in [(key, "0"), ("app.surface_opacity", "11"), ("app.preview_opacity", "32")] {
+            assert_eq!(reopened.desktop_setting(setting).unwrap().as_deref(), Some(expected));
+        }
+        drop(reopened);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn language_defaults_to_system_and_round_trips_explicit_choices() {

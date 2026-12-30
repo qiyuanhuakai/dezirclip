@@ -17,7 +17,7 @@ func PackageTool(ctx context.Context, action string) (json.RawMessage, error) {
 	switch action {
 	case "gnome-clipboard-status", "gnome-clipboard-enable", "gnome-clipboard-disable",
 		"info", "add-to-path", "open-cli-guide", "open-theme-guide", "open-install-folder",
-		"login-status", "enable-login", "disable-login", "installed-apps", "default-apps", "update-support":
+		"login-status", "enable-login", "disable-login", "installed-apps", "running-paste-apps", "default-apps", "update-support":
 	default:
 		return nil, ErrProtocol
 	}

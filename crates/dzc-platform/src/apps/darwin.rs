@@ -7,6 +7,7 @@ use std::{
 
 unsafe extern "C" {
     fn dzc_application_catalog(defaults: bool) -> *mut c_char;
+    fn dzc_running_paste_apps() -> *mut c_char;
 }
 
 // The application catalog transfers a strndup result or null.
@@ -47,6 +48,14 @@ pub fn scan_installed_apps() -> io::Result<Vec<AppInfo>> {
     apps.retain(|a| bundle_identifier(&a.path));
     apps.sort_by(|a, b| a.name.cmp(&b.name).then(a.path.cmp(&b.path)));
     Ok(apps)
+}
+
+pub(super) fn running() -> io::Result<Vec<super::PasteApp>> {
+    let json = take_string(unsafe { dzc_running_paste_apps() })
+        .ok_or_else(|| io::Error::other("ApplicationCatalogUnavailable"))?;
+    let mut rows: Vec<super::PasteApp> = serde_json::from_str(&json).map_err(io::Error::other)?;
+    rows.retain(|row| bundle_identifier(&row.id));
+    Ok(rows)
 }
 
 pub fn system_default_apps() -> io::Result<std::collections::BTreeMap<String, String>> {

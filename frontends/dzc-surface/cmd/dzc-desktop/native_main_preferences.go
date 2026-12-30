@@ -299,7 +299,7 @@ func (n *nativeMain) preferenceVisible(key string) bool {
 		return n.settingsPaneVisible("tools") && n.nativePanelDetailsVisible("app.screenshot_enabled")
 	case "app.compact_mode", "app.clipboard_item_font_size", "app.clipboard_tag_font_size":
 		return !n.historyCovered() || n.settingsPaneVisible("appearance")
-	case "app.preview_opacity":
+	case "app.preview_opacity", nativeContextMenuOpacity.key:
 		return n.settingsPaneVisible("appearance")
 	case protocol.SettingUpdateChannel, protocol.SettingUpdateAutoCheck:
 		_, confirming := n.updater.Confirmation()

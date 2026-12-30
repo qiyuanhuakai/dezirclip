@@ -221,6 +221,7 @@ func DesktopSettingMethod(key string) Method {
 		"app.clipboard_tag_font_size",
 		"app.color_mode",
 		"app.compact_mode",
+		"app.context_menu_opacity",
 		"app.custom_background",
 		"app.custom_background_opacity",
 		"app.edge_docking",

@@ -1,3 +1,6 @@
+mod running;
+pub use running::{running_paste_apps, PasteApp};
+
 #[cfg(target_os = "macos")]
 mod darwin;
 #[cfg(target_os = "macos")]

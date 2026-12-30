@@ -6536,6 +6536,7 @@
             "app.clipboard_tag_font_size",
             "app.surface_opacity",
             "app.preview_opacity",
+            "app.context_menu_opacity",
             "app.emoji_panel_enabled",
             "app.emoji_panel_tab",
             "app.emoji_favorites",

@@ -18,6 +18,27 @@ const MAX_NODES: usize = 640;
 
 type Accessible = (String, dbus::Path<'static>);
 
+/// Query application roots only. A registered accessibility client without
+/// a window (e.g. a portal backend) isn't an application the user can select.
+pub(super) fn application_pids() -> Vec<u32> {
+    let Some(bus) = WaylandPasteTarget::bus() else { return vec![] };
+    let root = bus.with_proxy("org.a11y.atspi.Registry", "/org/a11y/atspi/accessible/root", RPC_LIMIT);
+    let Ok((apps,)) = root.method_call::<(Vec<Accessible>,), _, _, _>(ACCESSIBLE, "GetChildren", ()) else {
+        return vec![];
+    };
+    let deadline = Instant::now() + DISCOVERY_LIMIT;
+    let daemon = bus.with_proxy(DBUS, "/org/freedesktop/DBus", RPC_LIMIT);
+    apps.into_iter().take(256).take_while(|_| Instant::now() < deadline)
+        .filter(|(owner, _)| owner.starts_with(':'))
+        .filter_map(|app| {
+            let windows: i32 = proxy(&bus, &app).get(ACCESSIBLE, "ChildCount").ok()?;
+            if windows <= 0 { return None; }
+            let owner = app.0;
+            let (pid,): (u32,) = daemon.method_call(DBUS, "GetConnectionUnixProcessID", (owner,)).ok()?;
+            (pid != 0).then_some(pid)
+        }).collect()
+}
+
 pub struct WaylandPasteTarget {
     bus: SyncConnection,
     frame: Accessible,

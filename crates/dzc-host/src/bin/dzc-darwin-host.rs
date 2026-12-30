@@ -60,6 +60,9 @@ fn main() -> std::io::Result<()> {
             Some("installed-apps") => {
                 serde_json::to_writer(io::stdout(), &dzc_platform::apps::scan_installed_apps()?)?
             }
+            Some("running-paste-apps") => {
+                serde_json::to_writer(io::stdout(), &dzc_platform::apps::running_paste_apps()?)?
+            }
             Some("default-apps") => {
                 serde_json::to_writer(io::stdout(), &dzc_platform::apps::system_default_apps()?)?
             }
