@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 )
 
 type terminalTest struct {
@@ -93,6 +94,23 @@ func (t *terminalTest) saw(word string) {
 func (t *terminalTest) paste(text string) {
 	t.send("\x1b[200~" + text + "\x1b[201~")
 	time.Sleep(250 * time.Millisecond)
+}
+
+// On some ConPTY versions the host's own VT parser consumes an unfinished
+// CSI, OSC or DCS before the tested program can observe it. If the console
+// requested Win32 input, send these deliberately incomplete sequences as
+// literal UTF-16 key events. Keep ordinary keyboard and paste tests on VT.
+func (t *terminalTest) literal(text string) {
+	raw, _ := t.content()
+	if strings.LastIndex(raw, "\x1b[?9001h") <= strings.LastIndex(raw, "\x1b[?9001l") {
+		t.send(text)
+		return
+	}
+	var keys strings.Builder
+	for _, unit := range utf16.Encode([]rune(text)) {
+		fmt.Fprintf(&keys, "\x1b[0;0;%d;1;0;1_", unit)
+	}
+	t.send(keys.String())
 }
 func (t *terminalTest) exists(name string) {
 	t.wait(filepath.Base(name), func(_, _ string) bool { info, err := os.Stat(name); return err == nil && info.Size() > 0 })
@@ -194,9 +212,9 @@ func windowsTerminal(c *cliCheck) {
 				c.check(c.db("count", id) == "0", "delete did not apply")
 				t.send("q")
 			case "fragmented":
-				t.send("\x1b[999~\x1b]dyes\r\x07\x1bPdyes\r\x1b\\")
+				t.literal("\x1b[999~\x1b]dyes\r\x07\x1bPdyes\r\x1b\\")
 				for _, piece := range []string{"\x1b[", "200", "~", "pdyes\r中文🙂\x03\x1b[A", "\x1b[20", "1~"} {
-					t.send(piece)
+					t.literal(piece)
 					time.Sleep(150 * time.Millisecond)
 				}
 				original()
@@ -208,7 +226,7 @@ func windowsTerminal(c *cliCheck) {
 				diag = "paste was discarded"
 			case "invalid":
 				search()
-				t.send("\x1b[" + strings.Repeat("0", 65))
+				t.literal("\x1b[" + strings.Repeat("0", 65))
 				time.Sleep(200 * time.Millisecond)
 				if code, _ := windows.WaitForSingleObject(t.process, 0); code != windows.WAIT_OBJECT_0 {
 					t.send("dyes\r")
@@ -227,12 +245,12 @@ func windowsTerminal(c *cliCheck) {
 				if strings.HasPrefix(name, "prompt-") {
 					search()
 				}
-				t.send("\x1b" + name[len(name)-1:])
+				t.literal("\x1b" + name[len(name)-1:])
 				time.Sleep(150 * time.Millisecond)
-				t.send("q\x1b")
+				t.literal("q\x1b")
 				time.Sleep(150 * time.Millisecond)
 				original()
-				t.send("\x03")
+				t.literal("\x03")
 				diag = "cancelled an incomplete terminal control sequence"
 			}
 			t.saw("DZC_TUI_DONE_" + strconv.Itoa(code))
