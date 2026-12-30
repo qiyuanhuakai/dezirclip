@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 	"golang.org/x/sys/windows"
@@ -13,6 +14,70 @@ func TestWinVRecoveryTargetsOnlyVerifiedWindows(t *testing.T) {
 		winVRecoveryTarget(26200, 1, 0x8664) || winVRecoveryTarget(26200, 3, 0xaa64) ||
 		winVRecoveryTarget(26100, 1, 0xaa64) || winVRecoveryTarget(26201, 1, 0xaa64) {
 		t.Fatal("unexpected Windows build, edition or architecture")
+	}
+}
+
+func TestWinVRecoveryWaitsForTheSameResponsiveTaskbar(t *testing.T) {
+	var gate winVShellGate
+	now := time.Now()
+	probes, responds := 0, false
+	check := func(bar uintptr, elapsed, want time.Duration) {
+		t.Helper()
+		got := gate.delay(bar, now.Add(elapsed), func(bar uintptr) bool { return bar == 9 },
+			func(uintptr) bool { probes++; return responds })
+		if got != want {
+			t.Fatalf("bar %d at %v: retry = %v, want %v", bar, elapsed, got, want)
+		}
+	}
+	const ms = time.Millisecond
+	check(0, 0, 200*ms)
+	check(1, 0, 1600*ms)
+	check(1, 1500*ms, 100*ms)
+	check(2, 1500*ms, 1600*ms)
+	check(2, 3100*ms, 200*ms)
+	responds = true
+	check(2, 3300*ms, 0)
+	check(2, 3400*ms, 0)
+	check(0, 3500*ms, 200*ms)
+	check(2, 3500*ms, 1600*ms)
+	check(9, 3600*ms, 0) // An established shell needs no startup wait.
+	if probes != 3 {
+		t.Fatalf("unexpected taskbar polling: %d", probes)
+	}
+}
+
+func TestWinVRecoveryPendingDoesNotClaimSuccessOrReinstallOnOrdinaryReads(t *testing.T) {
+	bar, delay := uintptr(1), time.Second
+	starts, stops, checks := 0, 0, 0
+	values := map[string]string{mainShortcutSetting: winv.Binding, winv.Setting: "true"}
+	keys := residentMainShortcuts{
+		registered:    map[string]bool{winv.Binding: true},
+		read:          func() (map[string]string, error) { return values, nil },
+		recoveryShell: func() (uintptr, time.Duration) { checks++; return bar, delay },
+		startRecovery: func() (func(), error) {
+			starts++
+			return func() { stops++ }, nil
+		},
+	}
+	check := func(want bool, pending time.Duration) {
+		t.Helper()
+		if ok, err := keys.winVStatus(true); err != nil || ok != want || keys.recoveryDelay != pending {
+			t.Fatalf("status = %t, %v retry %v", ok, err, keys.recoveryDelay)
+		}
+	}
+	check(false, time.Second)
+	delay = 0
+	check(true, 0)
+	check(true, 0)
+	bar, delay = 2, time.Second
+	check(false, time.Second)
+	if starts != 1 || stops != 1 {
+		t.Fatalf("replacement: starts %d stops %d", starts, stops)
+	}
+	values[winv.Setting] = "false"
+	keys.refresh()
+	if checks != 4 || keys.recoveryDelay != 0 || starts != 1 {
+		t.Fatal("opt-out kept probing or restarted a pending hook")
 	}
 }
 

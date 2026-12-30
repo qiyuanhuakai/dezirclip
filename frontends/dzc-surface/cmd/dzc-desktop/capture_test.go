@@ -139,6 +139,64 @@ func TestWinVResidentRepliesDistinguishRepairAndRegistration(t *testing.T) {
 	}
 }
 
+func TestWinVStatusWaitsOnlyForReadinessAndHonorsCancellation(t *testing.T) {
+	for _, mode := range []string{"ready", "cancel", "claim"} {
+		t.Run(mode, func(t *testing.T) {
+			child, resident := net.Pipe()
+			defer child.Close()
+			defer resident.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			deadline, _ := ctx.Deadline()
+			if err := resident.SetReadDeadline(deadline); err != nil {
+				t.Fatal(err)
+			}
+			bridge := residentBridge{output: child}
+			decoder := json.NewDecoder(resident)
+			done := make(chan error, 1)
+			go func() {
+				enabled, err := bridge.winVStatus(ctx, "fixture", true)
+				if enabled != (mode == "ready") {
+					err = errors.New("unexpected Win+V status")
+				}
+				done <- err
+			}()
+			send := func(response residentReply) {
+				t.Helper()
+				var request residentRequest
+				if err := decoder.Decode(&request); err != nil {
+					t.Fatal(err)
+				}
+				if request.Operation != "win-v-status" || !request.Disabled || request.Instance != "fixture" {
+					t.Fatal("expected only a status read for the original claim")
+				}
+				response.ID = request.ID
+				data, err := json.Marshal(response)
+				if err != nil {
+					t.Fatal(err)
+				}
+				bridge.accept(string(data))
+			}
+			var want error
+			switch mode {
+			case "claim":
+				want = winv.ErrClaim
+				send(residentReply{Error: want.Error()})
+			case "cancel":
+				want = context.Canceled
+				send(residentReply{Success: true, WinVRetryAfter: time.Minute})
+				cancel()
+			default:
+				send(residentReply{Success: true, WinVRetryAfter: time.Millisecond})
+				send(residentReply{Success: true, WinVEnabled: true})
+			}
+			if err := <-done; !errors.Is(err, want) {
+				t.Fatalf("got %v, want %v", err, want)
+			}
+		})
+	}
+}
+
 func TestResidentBackgroundRequestDoesNotRejectForegroundAction(t *testing.T) {
 	for _, pair := range [][2]string{
 		{"win-v-status", "main-hotkeys"}, {"main-hotkeys", "win-v-status"},

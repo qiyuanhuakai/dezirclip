@@ -2,6 +2,7 @@ package main
 
 import (
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -24,6 +25,77 @@ func winVRecoveryTarget(build uint32, product byte, native uint16) bool {
 	const workstation = 1 // VER_NT_WORKSTATION
 	const machineARM64 = 0xaa64
 	return build == 26200 && product == workstation && native == machineARM64
+}
+
+// The desktop and taskbar can both be visible and responsive before
+// Explorer finishes registering its shortcuts. The registration remains
+// owned throughout. The resident's bounded startup timer (or a settings
+// status request) checks again, without a permanent polling goroutine.
+func winVDesktopReady() func() (uintptr, time.Duration) {
+	class := windows.StringToUTF16Ptr("Shell_TrayWnd")
+	find := user32.NewProc("FindWindowW")
+	visible := user32.NewProc("IsWindowVisible")
+	var gate winVShellGate
+	return func() (uintptr, time.Duration) {
+		bar, _, _ := find.Call(uintptr(unsafe.Pointer(class)), 0)
+		if bar != 0 {
+			if shown, _, _ := visible.Call(bar); shown == 0 {
+				bar = 0
+			}
+		}
+		return bar, gate.delay(bar, time.Now(), establishedTaskbar, responsiveTaskbar)
+	}
+}
+
+type winVShellGate struct {
+	bar   uintptr
+	after time.Time
+	ready bool
+}
+
+func (g *winVShellGate) delay(bar uintptr, now time.Time, established, responds func(uintptr) bool) time.Duration {
+	const retry = 200 * time.Millisecond
+	if bar == 0 {
+		*g = winVShellGate{}
+		return retry
+	}
+	if bar != g.bar {
+		*g = winVShellGate{bar: bar}
+		if !established(bar) {
+			g.after = now.Add(1600 * time.Millisecond)
+		}
+	}
+	if now.Before(g.after) {
+		return g.after.Sub(now)
+	}
+	if !g.ready {
+		if !responds(bar) {
+			return retry
+		}
+		g.ready = true
+	}
+	return 0
+}
+
+// Do not delay a saved binding on ordinary startup. If the shell's age
+// cannot be queried, use the short settling period for a new taskbar.
+func establishedTaskbar(bar uintptr) bool {
+	var pid uint32
+	user32.NewProc("GetWindowThreadProcessId").Call(bar, uintptr(unsafe.Pointer(&pid)))
+	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseHandle(process)
+	var created, exit, kernel, user windows.Filetime
+	return windows.GetProcessTimes(process, &created, &exit, &kernel, &user) == nil &&
+		time.Since(time.Unix(0, created.Nanoseconds())) >= 10*time.Second
+}
+
+func responsiveTaskbar(bar uintptr) bool {
+	// WM_NULL, SMTO_BLOCK | SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT.
+	ok, _, _ := user32.NewProc("SendMessageTimeoutW").Call(bar, 0, 0, 0, 0x23, 80, 0)
+	return ok != 0
 }
 
 func startWinVRecovery(pressed func()) (func(), error) {

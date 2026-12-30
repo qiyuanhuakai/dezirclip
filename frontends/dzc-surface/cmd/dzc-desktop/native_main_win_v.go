@@ -95,6 +95,28 @@ func (n *nativeMain) winVSettings(c *ui.Context) {
 	})
 }
 
+// Only re-read the claim while a replacement shell settles. Never
+// repeat a settings write or an Explorer restart, or block the UI thread.
+func (c *residentBridge) winVStatus(ctx context.Context, instance string, released bool) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	request := residentRequest{Operation: "win-v-status", Instance: instance, Disabled: released}
+	for {
+		var status residentReply
+		if err := c.exchange(ctx, request, 3*time.Second, &status); err != nil {
+			return false, err
+		}
+		if status.WinVRetryAfter <= 0 {
+			return status.WinVEnabled, nil
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(max(100*time.Millisecond, status.WinVRetryAfter)):
+		}
+	}
+}
+
 func (n *nativeMain) loadWinVStatus() {
 	if n.session == nil || n.system == nil {
 		return
@@ -111,12 +133,11 @@ func (n *nativeMain) loadWinVStatus() {
 		released, err := system.WinVStatus(ctx)
 		enabled := released
 		if err == nil && (released || saved) && shell != nil {
-			var status residentReply
-			err = shell.resident.exchange(ctx, residentRequest{Operation: "win-v-status", Instance: scope.ServiceInstanceId, Disabled: released}, 3*time.Second, &status)
-			switch {
-			case err == nil:
-				enabled = status.WinVEnabled
-			case errors.Is(err, winv.ErrClaim), errors.Is(err, winv.ErrSystemChanged):
+			var claimed bool
+			claimed, err = shell.resident.winVStatus(ctx, scope.ServiceInstanceId, released)
+			if err == nil {
+				enabled = claimed
+			} else if errors.Is(err, winv.ErrClaim) || errors.Is(err, winv.ErrSystemChanged) {
 				enabled = true
 			}
 		}
@@ -154,9 +175,8 @@ func (n *nativeMain) confirmWinV() {
 				}
 				// Activate only after persistence. A failed acquisition must
 				// use the same rollback as any other failed Win+V claim.
-				var status residentReply
-				err := shell.resident.exchange(ctx, residentRequest{Operation: "win-v-status", Instance: scope.ServiceInstanceId, Disabled: value == "true"}, 3*time.Second, &status)
-				if err == nil && value == "true" && !status.WinVEnabled {
+				enabled, err := shell.resident.winVStatus(ctx, scope.ServiceInstanceId, value == "true")
+				if err == nil && value == "true" && !enabled {
 					return winv.ErrClaim
 				}
 				return err

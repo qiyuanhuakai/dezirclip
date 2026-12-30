@@ -9,6 +9,12 @@
 - X11 negotiates XKB detectable autorepeat and XKB grab state, resolves the actual modifier map and group-one base symbol, then checks every `GrabKey` request. Caps/Num/Scroll lock combinations are registered explicitly. Held keys are not activated again until release; a key-release event never activates the shortcut. Other groups, ambiguous modifier maps and an already-held target key are rejected. A keyboard mapping change ends the registration rather than silently rebinding it. The worker blocks on its native connection and private cancellation socket, without idle polling.
 - Native Wayland returns Unsupported before any X11 connection or global grab, including when DISPLAY is also present. No portal grant is inferred or requested.
 
+### Win+V after an Explorer restart
+
+On the affected Windows build, the [first taskbar response](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52789643301) can precede the shell's own shortcut setup. The resident keeps the normal registration and waits for the same new taskbar to remain visible for 1.6 seconds and answer a bounded `WM_NULL` probe. The [isolated timing experiment](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52790127167) delivered 20 of 20 presses across ten Explorer restarts on two ARM64 runners. The settling interval is a compatibility heuristic. An established taskbar process at least ten seconds old skips the interval.
+
+Settings recheck only the claim, for up to eight seconds, before committing or rolling back the change. Startup uses the bounded registration retry timer. The resident does not continuously poll the taskbar.
+
 Linux also honors `DEZIRCLIP_DISABLE_LINUX_SERVICES=global_shortcut` (or `all`), with the existing `TIEZ_DISABLE_LINUX_SERVICES` alias. Capability probing and registration both report DisabledByConfiguration without connecting to a display.
 
 Registration returns only after native success; callbacks remain disarmed until the caller receives success. Failed startup closes the callback gate and attempts cancellation. If exit is not confirmed, the provider retains the worker in a failed-startup collection; Host must call `drain_failed_registrations()` successfully before releasing its shortcut ownership lease. This is distinct from a successful registration, which remains owned by its returned handle.

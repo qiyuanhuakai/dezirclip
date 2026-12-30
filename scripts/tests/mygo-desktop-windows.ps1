@@ -286,21 +286,22 @@ function Wait-Until([scriptblock]$Check, [string]$Failure, [int]$Seconds = 30) {
     throw $Failure
 }
 
-function Move-HostedWelcomeAside([IntPtr]$Window) {
+function Move-HostedOverlayAside([IntPtr]$Window) {
     # Only on the disposable ARM64 runner. Each Explorer restart can
-    # create another welcome surface and another backdrop. Never accept
-    # prompts, close shell processes or click through an unknown window.
+    # create another welcome surface, backdrop or WSL console. Never
+    # accept prompts, close processes or click through an unknown window.
     if ($env:RUNNER_ARCH -ne 'ARM64' -or $Window -eq [IntPtr]::Zero -or
         [MyGoInput]::IsIconic($Window) -or ![MyGoInput]::IsWindowVisible($Window)) { return $false }
     $class = [MyGoInput]::WindowClass($Window)
-    if ($class -notin @('Windows.UI.Core.CoreWindow', 'UserOOBEWindowClass')) { return $false }
+    if ($class -notin @('Windows.UI.Core.CoreWindow', 'UserOOBEWindowClass', 'ConsoleWindowClass')) { return $false }
     [uint32]$shellOwner = 0
     $null = [MyGoInput]::GetWindowThreadProcessId($Window, [ref]$shellOwner)
     $overlay = Get-Process -Id $shellOwner -ErrorAction SilentlyContinue
     if (!$overlay -or $overlay.SessionId -ne (Get-Process -Id $PID).SessionId) { return $false }
     $welcome = $class -eq 'Windows.UI.Core.CoreWindow' -and $overlay.ProcessName -eq 'WWAHost'
     $backdrop = $class -eq 'UserOOBEWindowClass' -and $overlay.ProcessName -eq 'explorer'
-    if (!$welcome -and !$backdrop) { return $false }
+    $console = $class -eq 'ConsoleWindowClass' -and $overlay.Path -eq (Join-Path $env:SystemRoot 'System32\wsl.exe')
+    if (!$welcome -and !$backdrop -and !$console) { return $false }
     if (!$minimized.ContainsKey($Window) -or $minimized[$Window] -ne $shellOwner) {
         Write-Host "Minimizing the hosted ARM64 $class overlay (handle=$Window)"
     }
@@ -328,11 +329,18 @@ function Get-AccessibleCenter($root, $row) {
     $window = [IntPtr]$parent.Current.NativeWindowHandle
     $bounds = [MyGoInput+Rect]::new()
     if ($window -eq [IntPtr]::Zero -or ![MyGoInput]::GetWindowRect($window, [ref]$bounds)) { return }
+    # FromPoint resolves the covering window even when the expected row
+    # is present in the accessibility tree. Retry after a hosted overlay.
+    $foreground = [MyGoInput]::GetForegroundWindow()
+    if ($foreground -ne $window -and (Move-HostedOverlayAside $foreground)) { return }
     $names = @{}
     function Test-RowHit([int]$px, [int]$py) {
         $target = [Windows.Automation.AutomationElement]::FromPoint([Windows.Point]::new($px, $py))
         while ($target -and $target.Current.ProcessId -eq $owner -and ![Windows.Automation.Automation]::Compare($target, $root)) {
-            $names[$target.Current.ControlType.ProgrammaticName] = $true
+            # A transient UIA node can lose its type between queries.
+            # A diagnostic name must never substitute for the runtime ID.
+            $kind = $target.Current.ControlType
+            if ($kind -and $kind.ProgrammaticName) { $names[$kind.ProgrammaticName] = $true }
             if ([Windows.Automation.Automation]::Compare($target, $row)) { return $true }
             $target = $walker.GetParent($target)
         }
@@ -537,7 +545,7 @@ function Enter-FixtureEditor($Form, $Editor) {
         $null = Wait-Until {
             $cover = [MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2)
             if ($cover -eq $Form.Handle) { return $true }
-            $null = Move-HostedWelcomeAside $cover
+            $null = Move-HostedOverlayAside $cover
         } 'Hosted shell obscured the isolated editor' 12
         Click-WindowPoint $Form.Handle $point
         $null = Wait-Until {
@@ -736,17 +744,10 @@ function Test-IdleShortcut([IntPtr]$Window, $Resident, $Editor, $Form) {
         # during the quiet period. Restore only the verified test editor
         # before sending any input. Never repair focus after a wake.
         $foreground = [MyGoInput]::GetForegroundWindow()
-        if ($env:RUNNER_ARCH -eq 'ARM64' -and $foreground -ne $Form.Handle) {
-            [uint32]$ownerId = 0
-            $null = [MyGoInput]::GetWindowThreadProcessId($foreground, [ref]$ownerId)
-            $owner = if ($ownerId) { Get-Process -Id $ownerId -ErrorAction SilentlyContinue }
-            $console = $owner -and $owner.Path -eq (Join-Path $env:SystemRoot 'System32\wsl.exe') -and
-                [MyGoInput]::WindowClass($foreground) -eq 'ConsoleWindowClass'
-            if ($console -or (Move-HostedWelcomeAside $foreground)) {
-                if ([MyGoInput]::IsWindowVisible($Window)) { throw 'Unexpected wake during idle wait' }
-                Write-Host "Restoring editor before first idle chord after hosted foreground change (pid=$ownerId)"
-                Enter-FixtureEditor $Form $Editor
-            }
+        if ($foreground -ne $Form.Handle -and (Move-HostedOverlayAside $foreground)) {
+            if ([MyGoInput]::IsWindowVisible($Window)) { throw 'Unexpected wake during idle wait' }
+            Write-Host 'Restoring editor before first idle chord after hosted foreground change'
+            Enter-FixtureEditor $Form $Editor
         }
         foreach ($trim in @($false, $true)) {
             if ($target.HasExited -or [MyGoInput]::IsWindowVisible($Window)) { throw 'Lost isolated background state' }
@@ -949,7 +950,7 @@ function Test-WinVTakeover($Main, $Form, $Editor) {
         $foreground = [MyGoInput]::GetForegroundWindow()
         if ($foreground -ne $window -or ![MyGoInput]::WinVReleased()) {
             $steady.Restart()
-            if ($foreground -ne $window -and (Move-HostedWelcomeAside $foreground)) {
+            if ($foreground -ne $window -and (Move-HostedOverlayAside $foreground)) {
                 Enter-FixtureEditor $Form $Editor
                 $null = [MyGoInput]::SetForegroundWindow($window)
             }
@@ -1194,7 +1195,7 @@ function Test-ScreenshotShortcutPreservesMain($Main, $Resident, [string]$Cli, [s
         if (![MyGoInput]::IsWindowVisible($selector)) { throw 'Screenshot selector closed during the idle wait' }
         $foreground = [MyGoInput]::GetForegroundWindow()
         if ($foreground -ne $selector) {
-            $null = Move-HostedWelcomeAside $foreground
+            $null = Move-HostedOverlayAside $foreground
         }
         Start-Sleep -Milliseconds 100
     }

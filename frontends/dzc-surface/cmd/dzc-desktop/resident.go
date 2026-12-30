@@ -97,6 +97,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			}
 		}
 		if needsWinVRecovery() {
+			mainKeys.recoveryShell = winVDesktopReady()
 			mainKeys.startRecovery = func() (func(), error) {
 				return startWinVRecovery(func() { mainPressed(winv.Binding) })
 			}
@@ -770,7 +771,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 										reply(err)
 										break
 									}
-									_ = json.NewEncoder(input).Encode(residentReply{ID: request.ID, Success: true, WinVEnabled: enabled})
+									_ = json.NewEncoder(input).Encode(residentReply{ID: request.ID, Success: true, WinVEnabled: enabled, WinVRetryAfter: mainKeys.recoveryDelay})
 								case "main-hotkeys":
 									if len(request.Hotkey) > maxMainHotkeyBytes {
 										reply(fmt.Errorf("InvalidShortcut"))

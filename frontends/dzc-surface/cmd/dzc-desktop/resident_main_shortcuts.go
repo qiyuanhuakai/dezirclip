@@ -72,11 +72,15 @@ type residentMainShortcuts struct {
 	post          func(func())
 	timer         *time.Timer
 	generation    uint64
+	recoveryShell func() (uintptr, time.Duration)
+	recoveryBar   uintptr
+	recoveryDelay time.Duration
 	startRecovery func() (func(), error)
 	stopRecovery  func()
 }
 
 func (s *residentMainShortcuts) endRecovery() {
+	s.recoveryBar, s.recoveryDelay = 0, 0
 	if s.stopRecovery != nil {
 		s.stopRecovery()
 		s.stopRecovery = nil
@@ -93,9 +97,26 @@ func (s *residentMainShortcuts) release(key string) {
 // A binding alone, a successful hotkey test or an unowned Explorer
 // setting does not grant permission to install the compatibility hook.
 func (s *residentMainShortcuts) syncRecovery(optedIn bool) error {
-	if !optedIn || !s.registered[winv.Binding] {
+	if !optedIn || !s.registered[winv.Binding] || s.startRecovery == nil {
 		s.endRecovery()
-	} else if s.startRecovery != nil && s.stopRecovery == nil {
+		return nil
+	}
+	if s.recoveryShell != nil {
+		bar, delay := s.recoveryShell()
+		if s.recoveryBar != bar {
+			// The replacement shell may install a handler ahead of the
+			// original one. Retire the old registration only on replacement.
+			s.endRecovery()
+			s.recoveryBar = bar
+		}
+		if s.stopRecovery == nil {
+			s.recoveryDelay = delay
+			if delay > 0 {
+				return nil
+			}
+		}
+	}
+	if s.stopRecovery == nil {
 		stop, err := s.startRecovery()
 		if err != nil {
 			return err
@@ -139,6 +160,9 @@ func (s *residentMainShortcuts) winVStatus(released bool) (bool, error) {
 		}
 		return wanted, nil
 	}
+	if s.recoveryDelay > 0 {
+		return false, nil // The reply carries a bounded retry delay.
+	}
 	if values[winv.Setting] == "true" && s.startRecovery != nil && s.stopRecovery == nil {
 		return true, winv.ErrClaim
 	}
@@ -179,6 +203,7 @@ func (s *residentMainShortcuts) apply(values map[string]string, readErr error, a
 			log.Printf("Win+V compatibility unavailable: %v", err)
 			retry = true
 		}
+		retry = retry || s.recoveryDelay > 0
 	}
 	// Explorer and the outgoing instance may still own the chord at
 	// startup. A hidden renderer cannot supply a focus event to retry it.
@@ -186,7 +211,7 @@ func (s *residentMainShortcuts) apply(values map[string]string, readErr error, a
 		return
 	}
 	generation := s.generation
-	s.timer = time.AfterFunc((150*time.Millisecond)<<attempt, func() {
+	s.timer = time.AfterFunc(max((150*time.Millisecond)<<attempt, s.recoveryDelay), func() {
 		next, err := s.read()
 		s.post(func() {
 			if generation == s.generation {

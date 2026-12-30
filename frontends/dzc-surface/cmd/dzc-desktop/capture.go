@@ -36,6 +36,7 @@ type residentReply struct {
 	RegionLayer      *bool                `json:"region_layer,omitempty"`
 	ShortcutBindings *map[string]string   `json:"shortcut_bindings,omitempty"`
 	WinVEnabled      bool                 `json:"win_v_enabled,omitempty"`
+	WinVRetryAfter   time.Duration        `json:"win_v_retry_after,omitempty"`
 	ActionFailure    desktopActionFailure `json:"action_failure,omitempty"`
 	Success          bool                 `json:"success"`
 	Error            string               `json:"error,omitempty"`
