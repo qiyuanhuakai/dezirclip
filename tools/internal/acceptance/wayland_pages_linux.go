@@ -54,11 +54,12 @@ func (v *waylandView) press(labels ...string) error {
 			// Collapsing a settings section and inertial scrolling can carry
 			// another button through the fixed header. Do not treat its
 			// transient y-coordinate as evidence of a title-bar control.
-			if label == "Hide" || label == "Back" || label == "Settings" || label == "Tags" {
+			switch label {
+			case "Hide", "Back", "Settings", "Tags", "Emoji", "Favorites":
 				if pt.In(rect) && v.state(target.ref)&showing != 0 {
 					return settled(r.Add(rect.Min))
 				}
-			} else {
+			default:
 				top += 68
 			}
 			if pt.Y >= top && pt.Y < rect.Max.Y-5 && pt.In(rect) && v.state(target.ref)&showing != 0 {
