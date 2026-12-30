@@ -153,16 +153,28 @@ func windowsViewer(s *suite) (err error) {
 		windowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
 		return r.Right - r.Left, r.Bottom - r.Top
 	}
+	// The first visible frame may still have the system's creation size.
+	// Let the viewer finish applying its initial DPI and minimum bounds.
 	w, h := size()
-	if w < 100 || h < 100 {
-		return errors.New("missing initial preview bounds")
+	stable := time.Now()
+	if err = until(s, 5*time.Second, "initial viewer layout", func() bool {
+		if a, b := size(); a != w || b != h {
+			w, h, stable = a, b, time.Now()
+		}
+		return w > 100 && h > 100 && time.Since(stable) >= 250*time.Millisecond
+	}); err != nil {
+		return fmt.Errorf("%w (last size %dx%d)", err, w, h)
 	}
+	// Never require more room than the work area provides. A 970x790
+	// preview on a hosted desktop can be at its full available height.
+	wantW, wantH := w-24, h-48
 	// SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE | SWP_ASYNCWINDOWPOS
-	if ok, _, e := setWindowPos.Call(hwnd, 0, 0, 0, uintptr(w+20), uintptr(h+15), 0x4016); ok == 0 {
+	if ok, _, e := setWindowPos.Call(hwnd, 0, 0, 0, uintptr(wantW), uintptr(wantH), 0x4016); ok == 0 {
 		return e
 	}
-	if err = until(s, 4*time.Second, "viewer resize", func() bool { a, b := size(); return a == w+20 && b == h+15 }); err != nil {
-		return err
+	if err = until(s, 4*time.Second, "viewer resize", func() bool { a, b := size(); return a == wantW && b == wantH }); err != nil {
+		a, b := size()
+		return fmt.Errorf("%w (start %dx%d, requested %dx%d, observed %dx%d)", err, w, h, wantW, wantH, a, b)
 	}
 	if owner.on(desk) != hwnd {
 		return errors.New("preview window replaced on resize")

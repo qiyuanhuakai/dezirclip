@@ -711,6 +711,9 @@ function Test-WinVTakeover($Main) {
         Click-Control $Main $point
     }
     function Wait-WinVToggle([Windows.Automation.ToggleState]$Expected, [string]$Failure) {
+        # Removing the last binding changes the scroll range. Resolve the
+        # toggle in the post-layout tree before querying or invoking it.
+        $observed = @{ State = '' }
         return Wait-Until {
             # The modal can retire the current UIA tree during this lookup.
             # Reacquire the tree in the next poll if that frame was replaced.
@@ -718,10 +721,24 @@ function Test-WinVTakeover($Main) {
                 $ui = [Windows.Automation.AutomationElement]::FromHandle($Main.MainWindowHandle)
                 if ($ui.FindFirst([Windows.Automation.TreeScope]::Descendants, $title)) { return }
                 $box = Get-SettingsCheckbox $ui 'Use Win+V Shortcut'
-                if ($box -and $box.Current.IsEnabled) {
-                    $toggle = $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
-                    if ($toggle.Current.ToggleState -eq $Expected) { return $toggle }
+                if (!$box) { return }
+                $toggle = $null
+                if (!$box.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$toggle)) { return }
+                $state = $toggle.Current.ToggleState
+                $info = $box.Current
+                $summary = "enabled=$($info.IsEnabled) offscreen=$($info.IsOffscreen) state=$state"
+                if ($summary -ne $observed.State) {
+                    Write-Host "Win+V switch: $summary (expected $Expected)"
+                    $observed.State = $summary
                 }
+                if ($info.IsOffscreen) {
+                    $scroll = $null
+                    if ($box.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) {
+                        $scroll.ScrollIntoView()
+                        return
+                    }
+                }
+                if ($info.IsEnabled -and $state -eq $Expected) { return $toggle }
             } catch [Windows.Automation.ElementNotAvailableException] {}
         } $Failure
     }
@@ -1965,7 +1982,7 @@ public class FixtureEditor {
         Write-Host ("Synthetic main-window accessibility tree: " + ($names -join ' | '))
         foreach ($controlItem in $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)) {
             $item = $controlItem.Current
-            if ($item.Name -eq $marker -or $item.Name -eq 'Settings') {
+            if ($item.Name -eq $marker -or $item.Name -in @('Settings', 'Use Win+V Shortcut')) {
                 Write-Host "Fixture $($item.ControlType.ProgrammaticName) bounds=$($item.BoundingRectangle) offscreen=$($item.IsOffscreen) enabled=$($item.IsEnabled)"
             }
         }
