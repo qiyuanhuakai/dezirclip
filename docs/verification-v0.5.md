@@ -1,14 +1,16 @@
 # 0.5 迁移与验收记录
 
+按实施时间保留开发机、托管运行器与公开包的不同证据。基线表中的路径对应 [0.4.4 源码树](https://github.com/qiyuanhuakai/dezirclip/tree/v0.4.4)。复跑现行检查请用 [Go 工具和平台环境说明](ci.md)，交互与内存数据见[合成样本](evidence/v0.5/README.md)。
+
 ## M0 基线
 
 [v0.4.4 源码](https://github.com/qiyuanhuakai/dezirclip/tree/8f73703a6de21cdb4dae2457a0b2f0e796660eac) · [发行运行 52519931503，第一轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52519931503) · [历史平台记录](verification-v0.4.md)
 
-盘点以标签的 Git 跟踪文件为准，包含 106 个 Python、48 个 Node 模块和 3 个语言源。历史平台结果只作参照。下表按能力共用验收条件，文件表列出静态引用线索。测试发现、脚本拼接、间接导入和手工工具仍需运行时核实，未找到字面引用不能作为删除依据。
+按 Git 跟踪文件统计，基线有 106 个 Python 文件、48 个 Node 模块和 3 个语言源。下表按能力合并验收条件，文件表保留静态引用线索。测试自动发现、动态拼接路径和手工入口由分组用例、运行时检查与历史复核补充。
 
 - 合成输入固定使用该标签的 `protocol/fixtures/messages.json`、`scripts/tests/fixtures/`、`crates/dzc-service/tests/fixtures/manual-ocr.json` 与 `scripts/sqlite_history_fixture.py`。数据恢复和升级只使用隔离资料。
 - 原更新公钥见 `packaging/desktop.json`。签名步骤引用 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，Apple 身份另见 `macos-mygo.yml`。这里只记录标识，演练使用一次性密钥。
-- `integrations/gnome-shell/dezirclip@qiyuanhuakai.github.io/extension.js` 由 GJS 运行，保留。`scripts/native-updater-fixture/`、WebView2 策略及旧升级脚本待 Native 等价验收后退役。`package.json`、pnpm 锁和工作区配置待最后一处版本及签名消费者切换后一起退出。
+- GNOME 扩展由 GJS 运行并保留。`190b01f8` 退役旧更新夹具、开发入口、`package.json`、pnpm 锁和工作区文件。过往客户端的读回和拒绝用例见下文。没有在新客户端重新发行旧桌面。
 
 ## 工作分组
 
@@ -248,9 +250,9 @@ git status --porcelain
 
 Windows 通过 `go -C tools test -mod=readonly ./...`、`go -C tools vet ./...`、`go -C clients/go test -mod=readonly ./...` 和 `cargo test --locked --offline -p dzc-protocol --features wire`（13 项）。Ubuntu WSL x64 执行由 Windows 交叉编译的七组工具测试、版本与生成检查，包含 POSIX 可执行位验收。未在 Linux 实际装配或启动桌面。另用 Python 3.13 运行旧 portable 合同 329 项、Node 运行构建、版本、补丁和 Windows Surface 合同 32 项，均通过。
 
-### 后续范围
+### 本阶段边界
 
-M1 仍需迁移表情字形预览源、复核平台打包版本派生、补齐其他系统实机构建并替换发行调用方。M2–M5 的 Rofi、平台自动化、旧桌面清理、签名与恢复、运行时 MoeGo 与 MyGo FFI、跨版本验收和发布仍待推进。新工具使用 MoeGo JSON 读取有序协议与生成资源，版本编辑使用标准库 Decoder 的字节偏移保留原文件格式。桌面运行时依赖与 RPC 保持原状。
+上述检查针对新生成器切换时的中间提交。此时仅开发工具使用 MoeGo JSON。平台打包、签名、运行时代码和跨版本测试的证据分别记录在后续各节。
 
 ## 0.5 开发检出的首轮跨平台验证
 
@@ -302,3 +304,34 @@ M1 仍需迁移表情字形预览源、复核平台打包版本派生、补齐�
 - `dzc-dev test integration --scenario cli-history,cli-backup,cli-capabilities,cli-mcp,cli-picker,cli-shell` 在 Windows 和 Linux 运行。测试四种搜索的分页、稀疏 ID 和长 HTML 恢复、未来格式回滚、无会话能力探测、只读 MCP、敏感标签与旧密文、伪造选择行和拒绝不安全的外部参数。旧 Python 入口本身的参数解析测试随入口退役。脚本模式改测 Rust Rofi 回调，外部菜单按 fzf、dmenu 和 Rofi 三种协议逐字节检查。
 - Windows x64 还执行 `cli-tui,cli-nu`。系统 ConPTY 驱动 19 个独立终端场景，检查 VT 输入、模式恢复、重定向、确认删除前的粘贴边界、超长和截断输入。PowerShell 与 Nushell 0.116.0 另有 13 组交互，覆盖 Ctrl-G、取消、内置 TUI、Vi 模式和缺失程序。八组 Windows CLI 验收在同一次运行中通过。
 - Linux x64 的 Bash 真 PTY 进行中英文输入、光标、CRLF、取消和 C locale 复核。Bash 4.4 按已公布的 Bash 5 最低版本要求，验证明确拒绝且不改变输入。Zsh、Fish 测试自动加载配置与下发的脚本。以上是开发机的合成资料记录，候选制品的运行另计。
+
+## M3 发行切换与历史复核
+
+- `0cee4a79`、`0c2c2532` 将平台归档、封存、独立复核和恢复交给 Go 工具。离线 `release rehearse` 使用临时密钥。分别检查缺少平台、上传中断、封存中断、已公开而通道未同步、替换索引后响应丢失与重复执行。缺件不能封存。其余情形重读已有内容，拒绝同名异内容的附件。
+- [v0.3.3 只读复核](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52667308786) 绑定 [51934303561](https://github.com/qiyuanhuakai/dezirclip/actions/runs/51934303561/attempts/1)，比对 52 个附件和 18 份签名。[v0.4.4 恢复演练](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52667307382) 绑定 [52519931503](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52519931503/attempts/1)，比对 32 个附件和 10 份签名。两次均在 `1f1e3706` 读回，未修改已有发行或通道。
+- `adfb5b34` 将禁止调用已退役工具的检查扩展到容器子进程。Windows 和 Linux 上测试外层命令忽略子进程非零退出码，仍能检出调用。隔离构建及安装容器内也分别触发过拒绝样例。此检查覆盖项目自己的命令链，仍需审阅外部工具本身的依赖。
+- [Windows x64 旧包复演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52669460866) 使用已发行的 0.3.3 与 0.4.4，验证安装、资料保留、注册、拖动、粘贴、重启和快贴。新候选还须检查新模块和两条独立的直升路径。
+
+## M4 兼容与实现取舍
+
+### 编解码和调用边界
+
+- `clients/go`、`frontends/dzc-surface`、`tools` 均在各自模块锁定 MoeGo `v0.1.0-alpha.6`。JSON、Base64 用于生产请求、快照、资源和开发数据。标准库在互通测试里作参照，`codec_compat_test.go` 包括 10,024 个同级字段、大小写和重复字段、Unicode 与数字边界、Base64 截断及部分结果。仅在帧生命周期内使用 ojson 借用视图，不让 DTO 持有可擦除缓冲区。保留预览附件的标准 PNG 解码注册，测试使用独立解码器核对像素。没有转换已有原图、系统剪贴板、主题包或备份格式。
+- [交互、内存与并发样本](evidence/v0.5/README.md)按同一设备、操作顺序及编译负载分别给出对照。`7acde3b6` 让基础历史请求免做无关的平台能力探测，保留连接认证。暂停编译时首页建连及握手 P50 为 0.445 ms。没有增加全局连接池，取消搜索、长轮询、快照及粘贴继续彼此隔离，不重放结果不明的操作。
+- `desktop.screen.read` 已有有界分块，`desktop.snapshot.read` 的小首页已有内联返回，保持现有客户端可读。`desktop.capture.write` 协商后省掉 PNG 内层编码，不新增二进制帧或第二套协议。未协商时走原 JSON，单次快照仍绑定连接和授权。FFI 仅覆盖离线主题预览。历史正文、编辑、粘贴、备份、更新和权限仍由原 Host 负责。
+
+### 升级与故障恢复
+
+所有修改均在临时资料目录完成。`5a466af8` 的升级夹具用对应历史版本写入资料，再核对五条混合记录、置顶、标签、HTML、OCR、PNG、文件引用和设置。Windows、Linux、macOS 的包型、可用系统密钥和旧版本覆盖分别记录，不跨平台外推。
+
+| 条件 | 结果与范围 |
+| --- | --- |
+| Linux x64 旧版本直升 | 用已核验的 0.3.3、0.4.4 DEB 命令行程序分别直升 `7acde3b6`，另测空库及 0.3.3 → 0.4.4。格式 24 先保存快照，25 不重复迁移。旧程序拒绝直接打开升级后的库，能读回单独恢复的旧库。 |
+| 升级故障 | 在隔离命名空间仅留 4 MiB 可用空间、拒绝读取附件目录、发现暂存数据库后强制终止正在复制附件的测试进程。每次均由 0.3.3 重新打开原库并核对完整性。再次升级后只有一份完整的格式 24 快照。恢复到新目录后旧程序可读，24 MiB 的附件逐字节一致。 |
+| 加密恢复 | Linux 私有 D-Bus 与临时密钥环内执行 `cli-encrypted-restore`，受保护资料加密备份恢复后再导出比对。错误口令、截断文件均被拒绝。另在 WSL 跑过 `profile_upgrade::tests` 两项和 `backup::tests` 15 项。未用真实用户密钥或私人记录。 |
+
+### 桌面环境
+
+- X11 在独立会话实测窗口唤醒、主界面与快贴焦点、快捷键、设置、文件拖动、鼠标中键、保护、预览、空闲回收和独立画布。Sway 在 `e5e4c464` 调整设置滚动等待后通过全部 15 项，覆盖无权限降级、剪贴板所有权、连续唤醒、隐私、条目、搜索、编辑、贴边与环形面板、拖放、截图、二维码和 OCR。
+- GNOME Shell 在 Debian 13 的 48.7 和 Fedora 44 的 50.0 隔离会话验证扩展及剪贴板，KWin 6.3.6 在单独会话验证数据控制协议和多种 MIME。无权自动记录时仍提供手动入口。这里没有把一次合成器测试当作其他桌面的授权结果。
+- 托管及虚拟会话无法代表物理多屏热拔插、休眠和真实授权弹窗。Windows 中文输入法完整组合与 Narrator 播报、不同显卡的桌面材质、GNOME 与 KDE 实机门户、Intel 与 Apple Silicon 更新后的辅助功能及录屏授权、macOS 13 真机验证仍需独立记录。临时签名不提供 Apple 公证。0.5 RC → 0.5 正式版、跳版升级至 1.0 需要对应未来发布包。
