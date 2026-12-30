@@ -640,7 +640,7 @@ function Get-SavedMainHotkeys {
     return ($value | ConvertFrom-Json)
 }
 
-function Test-IdleShortcut([IntPtr]$Window, $Editor, $Form) {
+function Test-IdleShortcut([IntPtr]$Window, $Resident, $Editor, $Form) {
     $endpoint = & $cli service desktop-endpoint | ConvertFrom-Json
     if ($LASTEXITCODE -or !$endpoint.pid) { throw 'Cannot identify the isolated idle Service' }
     $target = Get-Process -Id $endpoint.pid
@@ -649,7 +649,8 @@ function Test-IdleShortcut([IntPtr]$Window, $Editor, $Form) {
         # Pass both the 10s idle collection and 30s pipe expiry. Pump only
         # the editor, without querying the Service or activating the tray.
         $quiet = [Diagnostics.Stopwatch]::StartNew()
-        $null = Wait-Until { $quiet.Elapsed.TotalSeconds -ge 32 } 'Idle wait did not complete' 40
+        $seconds = if ($env:DZC_CI_MODE -eq 'full') { 67 } else { 32 }
+        $null = Wait-Until { $quiet.Elapsed.TotalSeconds -ge $seconds } 'Idle wait did not complete' ($seconds + 10)
         foreach ($trim in @($false, $true)) {
             if ($target.HasExited -or [MyGoInput]::IsWindowVisible($Window)) { throw 'Lost isolated background state' }
             if ($trim) {
@@ -660,14 +661,26 @@ function Test-IdleShortcut([IntPtr]$Window, $Editor, $Form) {
                 Write-Host "Isolated Service working set: $before -> $($target.WorkingSet64) bytes"
             }
             if ([MyGoInput]::MainTestShortcutAvailable()) { throw 'Idle resident lost the registered shortcut' }
-            [Windows.Forms.SendKeys]::SendWait('^+{F9}')
-            $null = Wait-Until { [MyGoInput]::IsWindowVisible($Window) -and $Editor.Focused -and
-                [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } "One main hotkey did not restore the passive window (trim=$trim)" 15
-            if ($target.HasExited) { throw 'Wake replaced the Service' }
-            Write-Host "One hotkey restored the same window and kept the editor focused (trim=$trim)"
-            [Windows.Forms.SendKeys]::SendWait('^+{F9}')
-            $null = Wait-Until { ![MyGoInput]::IsWindowVisible($Window) } 'Idle shortcut did not hide the window again'
+            # Exercise the original binding and the one added at runtime,
+            # both before any tray interaction. Alternate which wakes first.
+            $keys = if ($trim) { @('F9', 'F8') } else { @('F8', 'F9') }
+            foreach ($key in $keys) {
+                [Windows.Forms.SendKeys]::SendWait("^+{$key}")
+                $null = Wait-Until { [MyGoInput]::IsWindowVisible($Window) -and $Editor.Focused -and
+                    [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } "One main hotkey did not restore the passive window (key=$key trim=$trim)" 15
+                if ($target.HasExited) { throw 'Wake replaced the Service' }
+                Write-Host "One hotkey restored the same window and kept the editor focused (key=$key idle=$seconds trim=$trim)"
+                [Windows.Forms.SendKeys]::SendWait("^+{$key}")
+                $null = Wait-Until { ![MyGoInput]::IsWindowVisible($Window) } "Idle shortcut $key did not hide the window again"
+            }
         }
+        if (![MyGoInput]::ClickResidentTray($Resident.Id)) { throw 'Cannot invoke the tray after idle wake' }
+        $null = Wait-Until { [MyGoInput]::IsWindowVisible($Window) } 'Tray did not show the original renderer'
+        if (![MyGoInput]::ClickResidentTray($Resident.Id)) { throw 'Cannot dismiss through the tray after idle wake' }
+        $null = Wait-Until { ![MyGoInput]::IsWindowVisible($Window) } 'Tray did not hide the original renderer'
+        $Form.Activate()
+        $null = $Editor.Focus()
+        $null = Wait-Until { $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'External editor did not regain focus'
     } finally {
         $target.Dispose()
     }
@@ -721,7 +734,7 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
     $handle = $Main.MainWindowHandle
     $null = Wait-Until { ![MyGoInput]::IsWindowVisible($handle) } 'New main shortcut did not hide the foreground renderer'
     if ($Main.HasExited) { throw 'Main shortcut destroyed the foreground renderer' }
-    if ($Lifecycle) { Test-IdleShortcut $handle $Editor $Form }
+    if ($Lifecycle) { Test-IdleShortcut $handle $Resident $Editor $Form }
     [Windows.Forms.SendKeys]::SendWait('^+{F9}')
     $reopened = Wait-Until {
         if ($Resident.HasExited) { throw 'Main shortcut closed the resident' }

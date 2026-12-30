@@ -60,6 +60,24 @@ func TestAcceptedWakeInvalidatesQueuedDestructionBeforeHostRead(t *testing.T) {
 	}
 }
 
+func TestNewWakeRetiresPendingResumeBeforeTargetCapture(t *testing.T) {
+	var lifecycle WindowLifecycle
+	old := lifecycle.BeginResume(true, false)
+	next := lifecycle.AcceptWake(func(run func()) { run() })
+	// A previous Health reply can arrive during the new wake's Host read.
+	// It must neither reveal its old frame nor put the newer request to sleep.
+	if lifecycle.PendingResume() == old {
+		lifecycle.BeginIdle()
+	}
+	if _, ok := lifecycle.CompleteResume(old); ok || !lifecycle.AcceptsWake(next) {
+		t.Fatal("a late reply consumed the next hotkey")
+	}
+	current := lifecycle.BeginResume(true, false)
+	if _, ok := lifecycle.CompleteResume(current); !ok {
+		t.Fatal("newest wake did not reach presentation")
+	}
+}
+
 func TestWindowResumeBelongsToOneRequest(t *testing.T) {
 	var lifecycle WindowLifecycle
 	old := lifecycle.BeginResume(true, false)

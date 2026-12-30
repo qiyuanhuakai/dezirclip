@@ -60,12 +60,16 @@ func (w *WindowLifecycle) CompleteResume(request uint64) (docked, accepted bool)
 	return w.docked, true
 }
 
-// AcceptWake invalidates a queued destruction before a foreground Host
-// request can block. Its token expires if another UI action takes precedence.
+// AcceptWake supersedes both a queued destruction and a previous reveal
+// before a foreground Host request can block. Otherwise an old Health
+// reply could show the previous frame or cancel this wake while it waits.
 func (w *WindowLifecycle) AcceptWake(dispatch func(func())) uint64 {
 	accepted := make(chan uint64, 1)
 	dispatch(func() {
 		w.CancelIdle()
+		if w.PendingResume() != 0 {
+			w.CancelResume()
+		}
 		accepted <- w.idleGeneration
 	})
 	return <-accepted

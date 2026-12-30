@@ -626,7 +626,8 @@ func (n *nativeMain) reveal(session context.Context, request uint64, state proto
 			n.shell.lifecycle.CancelResume()
 			n.resume = 0
 			if !n.window.IsVisible() {
-				n.stopSession()
+				n.shell.dock.history.target.Invalidate()
+				n.shell.enterMainIdle(n.window, n.stopSession)
 			}
 		}
 	})

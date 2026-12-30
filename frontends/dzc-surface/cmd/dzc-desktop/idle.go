@@ -43,14 +43,21 @@ func (s *DesktopShell) hideMain(w *mygo.Window) {
 	s.dock.hidden = false
 	s.dock.closeTab()
 	s.dock.history.target.Invalidate()
+	s.enterMainIdle(w, w.Hide)
+}
+
+// An unsuccessful background wake has already cancelled the idle timer
+// and raised memory priority. Restore both without sending a second Hide
+// to the OS, and keep the activation strip of a docked window alive.
+func (s *DesktopShell) enterMainIdle(w *mygo.Window, endPresentation func()) {
 	period := s.lifecycle.BeginIdle()
 	var delay time.Duration
-	var known bool
-	if s.idleCloseDelay != nil {
+	known := s.dock.hidden
+	if !known && s.idleCloseDelay != nil {
 		// Hiding ends the visible session, including any in-flight settings refresh.
 		delay, known = s.idleCloseDelay()
 	}
-	w.Hide()
+	endPresentation()
 	if s.refreshMemory != nil {
 		s.refreshMemory()
 	}

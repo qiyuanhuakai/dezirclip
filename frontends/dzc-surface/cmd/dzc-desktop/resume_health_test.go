@@ -106,3 +106,33 @@ func TestWakeHealthNeverPublishesAnExpiredFrame(t *testing.T) {
 		})
 	}
 }
+
+func TestHiddenMainReturnsToIdleAfterRejectedWake(t *testing.T) {
+	for _, docked := range []bool{false, true} {
+		var s DesktopShell
+		s.dock.hidden = docked
+		retired, readDelay, background := false, false, false
+		s.idleCloseDelay = func() (time.Duration, bool) {
+			if retired || docked {
+				t.Fatal("read settings after retirement or armed destruction for a docked window")
+			}
+			readDelay = true
+			return 0, true
+		}
+		s.refreshMemory = func() {
+			background = retired && s.lifecycle.PendingResume() == 0
+		}
+		token := s.lifecycle.AcceptWake(func(run func()) { run() })
+		s.lifecycle.BeginResume(false, docked)
+		s.lifecycle.CancelResume()
+		s.enterMainIdle(nil, func() { retired = true })
+		wantDelay := !docked
+		if !background || readDelay != wantDelay || s.lifecycle.AcceptsWake(token) || s.dock.hidden != docked {
+			t.Fatalf("docked=%t background=%t readDelay=%t", docked, background, readDelay)
+		}
+		next := s.lifecycle.BeginResume(false, docked)
+		if fromDock, accepted := s.lifecycle.CompleteResume(next); !accepted || fromDock != docked {
+			t.Fatal("failed wake prevented the next shortcut")
+		}
+	}
+}
