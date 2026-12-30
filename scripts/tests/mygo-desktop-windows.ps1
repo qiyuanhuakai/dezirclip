@@ -46,6 +46,11 @@ public sealed class MyGoPasteTargetTextBox : System.Windows.Forms.TextBox {
     public string InputDiagnostics() { return String.Join(Environment.NewLine, messages.ToArray()); }
 }
 public static class MyGoInput {
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int length);
+    public static string WindowClass(IntPtr window) {
+        var name = new System.Text.StringBuilder(128);
+        return GetClassName(window, name, name.Capacity) == 0 ? "(none)" : name.ToString();
+    }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
     [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
@@ -376,7 +381,8 @@ function Click-WindowPoint([IntPtr]$Window, $point) {
     $hit = New-Object MyGoInput+Point
     $hit.x, $hit.y = $point.X, $point.Y
     if ([MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2) -ne $Window) {
-        throw 'Control coordinates do not belong to the expected MyGo window'
+        $actual = [MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2)
+        throw ("Control coordinates do not belong to the expected window. Session {0}, point {1},{2}, hit {3}, expected {4}" -f (Get-Process -Id $PID).SessionId, $hit.x, $hit.y, [MyGoInput]::WindowClass($actual), [MyGoInput]::WindowClass($Window))
     }
     [MyGoInput]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 120
@@ -1064,7 +1070,11 @@ if ($InstalledElevation) { $Elevation = $true }
 $marker = 'MyGo desktop fixture ' + [guid]::NewGuid().ToString('N')
 $form = New-Object Windows.Forms.Form
 $form.Text = 'Independent MyGo paste target'
+$form.StartPosition = [Windows.Forms.FormStartPosition]::Manual
+$workspace = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$form.Location = [Drawing.Point]::new(($workspace.Left + 48), ($workspace.Top + 96))
 $edit = New-Object MyGoPasteTargetTextBox
+$edit.Width = 235
 $form.Controls.Add($edit)
 $resident = $null
 $update = $null
@@ -1221,8 +1231,19 @@ public class FixtureEditor {
         # desktop. All subsequent checks still observe raw focus transitions.
         $form.TopMost = $true
         try {
-            [Windows.Forms.Application]::DoEvents()
-            $point = $edit.PointToScreen([Drawing.Point]::new(6, 6))
+            $form.BringToFront()
+            $form.Update()
+            $point = $edit.PointToScreen([Drawing.Point]::new(105, 10))
+            $hit = New-Object MyGoInput+Point
+            $hit.x, $hit.y = $point.X, $point.Y
+            # Wait for DWM to present the fixture before generating input.
+            # Never click through another window or force activation.
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            while ($clock.Elapsed.TotalSeconds -lt 12) {
+                [Windows.Forms.Application]::DoEvents()
+                if ([MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2) -eq $form.Handle) { break }
+                Start-Sleep -Milliseconds 80
+            }
             Click-WindowPoint $form.Handle $point
             [Windows.Forms.Application]::DoEvents()
         } finally {

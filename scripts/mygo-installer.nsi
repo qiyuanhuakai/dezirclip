@@ -193,6 +193,25 @@ empty:
   SetErrorLevel 0
 SectionEnd
 
+; A scanner may briefly open a payload between the preflight and deletion.
+; Retry only this file, never the installer or the updater transaction.
+!macro RemoveMember FILE
+  StrCpy $R5 0
+  ${Do}
+    ClearErrors
+    Delete "$INSTDIR\${FILE}"
+    ${IfNot} ${Errors}
+      ${ExitDo}
+    ${EndIf}
+    ${If} $R5 >= 20
+      SetErrorLevel 5
+      Abort "Could not remove ${FILE}. Close the application and retry."
+    ${EndIf}
+    IntOp $R5 $R5 + 1
+    Sleep 100
+  ${Loop}
+!macroend
+
 Section "Uninstall"
   ReadRegStr $1 HKCU "${KEY}" "InstallLocation"
   ${If} $1 != $INSTDIR

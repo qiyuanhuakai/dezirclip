@@ -56,7 +56,10 @@ func (s *suite) setup(exe string, reject bool, options ...string) error {
 		}
 		return nil
 	}
-	return err
+	if err != nil {
+		return fmt.Errorf("%s: %w", filepath.Base(exe), err)
+	}
+	return nil
 }
 func (s *suite) heldFile(root, setup, filename string) error {
 	handle, err := windows.CreateFile(windows.StringToUTF16Ptr(filepath.Join(root, filename)), windows.GENERIC_READ, 0, nil, windows.OPEN_EXISTING, 0, 0)

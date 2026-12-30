@@ -120,11 +120,7 @@ func (j job) installer() error {
 			}
 		}
 		fmt.Fprintf(&install, "SetOutPath \"$INSTDIR\\%s\"\nFile \"%s\"\n", strings.ReplaceAll(d, "/", "\\"), nsisLiteral(filepath.Join(j.stage, n)))
-		fmt.Fprintf(&remove, "Delete \"$INSTDIR\\%s\"\n", member)
-		remove.WriteString(`$` + "{If} $" + `{Errors}
-SetErrorLevel 5
-Abort "Could not remove a MyGo file. Close the application and retry."
-` + "$" + "{EndIf}\n")
+		fmt.Fprintf(&remove, "!insertmacro RemoveMember \"%s\"\n", member)
 	}
 	slices.Sort(dirs)
 	for _, d := range slices.Backward(dirs) {

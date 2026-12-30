@@ -60,7 +60,7 @@ func (job *packageTest) upgrade(setup, root string, old Packages) error {
 		return c.first
 	}
 	if err = job.setup(archive, false); err != nil {
-		return err
+		return fmt.Errorf("install stable baseline: %w", err)
 	}
 	if err = verify(previous, old); err != nil {
 		return err
@@ -75,7 +75,7 @@ func (job *packageTest) upgrade(setup, root string, old Packages) error {
 	}
 	for i := 0; i < 2; i++ {
 		if err = job.setup(setup, false); err != nil {
-			return err
+			return fmt.Errorf("candidate installation %d: %w", i+1, err)
 		}
 		if err = verify(job.bin, job.current); err != nil {
 			return err
@@ -98,7 +98,7 @@ func (job *packageTest) upgrade(setup, root string, old Packages) error {
 		}
 	}
 	if err = job.setup(filepath.Join(root, "uninstall.exe"), false, "_?="+root); err != nil {
-		return err
+		return fmt.Errorf("uninstall repaired candidate: %w", err)
 	}
 	if err = registration("", ""); err != nil {
 		return err
