@@ -1,10 +1,11 @@
 package acceptance
 
 import (
-	"golang.org/x/text/width"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/text/width"
 )
 
 // Enough VT for inspecting visible prompts across ConPTY differential draws.
@@ -14,6 +15,7 @@ type vtScreen struct {
 	cells                        [30][110]rune
 	row, col, savedRow, savedCol int
 	pending                      string
+	wrapNext, noWrap             bool
 }
 
 func (s *vtScreen) text() string {
@@ -31,9 +33,21 @@ func (s *vtScreen) text() string {
 	return out.String()
 }
 func (s *vtScreen) move(row, col int) {
+	s.wrapNext = false
 	s.row = min(29, max(0, row))
 	s.col = min(109, max(0, col))
 }
+
+func (s *vtScreen) lineFeed() {
+	s.wrapNext = false
+	if s.row == len(s.cells)-1 {
+		copy(s.cells[:], s.cells[1:])
+		clear(s.cells[s.row][:])
+	} else {
+		s.row++
+	}
+}
+
 func (s *vtScreen) csi(code string, op byte) {
 	args := strings.Split(code, ";")
 	get := func(i int) int {
@@ -92,8 +106,12 @@ func (s *vtScreen) csi(code string, op byte) {
 		}
 	case 'X':
 		clear(s.cells[s.row][s.col:min(110, s.col+n)])
-	case 'h':
-		if code == "?1049" {
+	case 'h', 'l':
+		if code == "?7" {
+			s.noWrap = op == 'l'
+			s.wrapNext = false
+		}
+		if code == "?1049" && op == 'h' {
 			clear(s.cells[:])
 			s.move(0, 0)
 		}
@@ -140,14 +158,21 @@ func (s *vtScreen) feed(b []byte) (query bool) {
 		source = source[n:]
 		switch r {
 		case '\r':
-			s.col = 0
+			s.move(s.row, 0)
 		case '\n':
-			s.move(s.row+1, s.col)
+			s.lineFeed()
 		case '\b':
 			s.move(s.row, s.col-1)
 		default:
 			if r < 32 {
 				continue
+			}
+			// ConPTY may stream rows back-to-back, including their trailing
+			// spaces. At the right margin only the next printable character
+			// wraps. SGR and chunk boundaries must not cancel pending wrap.
+			if s.wrapNext {
+				s.lineFeed()
+				s.col = 0
 			}
 			s.cells[s.row][s.col] = r
 			w := width.LookupRune(r).Kind()
@@ -155,7 +180,11 @@ func (s *vtScreen) feed(b []byte) (query bool) {
 				s.col++
 				s.cells[s.row][s.col] = -1
 			}
-			s.move(s.row, s.col+1)
+			if s.col == len(s.cells[0])-1 {
+				s.wrapNext = !s.noWrap
+			} else {
+				s.col++
+			}
 		}
 	}
 	if len(source) < 8192 {
