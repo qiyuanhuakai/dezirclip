@@ -282,7 +282,11 @@ function Find-AccessiblePoint($root, $row) {
             }
         }
     }
-    throw "No UIA point for $($row.Current.Name) on $env:PROCESSOR_ARCHITECTURE. Controls hit: $($names.Keys -join ', ')"
+    # Name enumeration can precede hit testing (only the pane and its
+    # list have bounds), or the list item can be replaced mid-scan.
+    # Let the caller reacquire the control under the same timeout.
+    Write-Host "Waiting for UIA hit testing on $env:PROCESSOR_ARCHITECTURE. Controls hit: $($names.Keys -join ', ')"
+    return $null
 }
 
 function Get-ControlPoint($root, [string]$Name, [Windows.Automation.ControlType]$Type = $null, [switch]$RequireEnabled) {
@@ -311,7 +315,10 @@ function Get-ControlPoint($root, [string]$Name, [Windows.Automation.ControlType]
                 if (!$bounds.IsEmpty -and $bounds.Width -gt 0 -and $bounds.Height -gt 0) {
                     return [System.Drawing.Point]::new([int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
                 }
-                if ($env:RUNNER_ARCH -eq 'ARM64') { return Find-AccessiblePoint $root $row }
+                if ($env:RUNNER_ARCH -eq 'ARM64') {
+                    $point = Find-AccessiblePoint $root $row
+                    if ($point) { return $point }
+                }
             }
             if ($scroll) { $scroll.ScrollIntoView() }
         } catch [Windows.Automation.ElementNotAvailableException] {
