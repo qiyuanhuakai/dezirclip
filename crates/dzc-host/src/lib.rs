@@ -5,6 +5,7 @@ mod events;
 mod fixtures;
 pub mod external;
 mod router;
+mod idle_memory;
 mod server;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod capture;

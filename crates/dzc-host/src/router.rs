@@ -60,6 +60,7 @@ pub struct HostOptions {
 }
 
 pub struct Host {
+    pub(crate) idle_memory: crate::idle_memory::IdleMemory,
     pub(crate) history: HistoryService,
     pub(crate) directory: PathBuf,
     pub(crate) session: Arc<api::SessionHistoryStore>,
@@ -132,6 +133,7 @@ impl Host {
     pub fn with_session(options: HostOptions, session: Arc<api::SessionHistoryStore>) -> Result<Arc<Self>, WireErrorCode> {
         let epoch = options.history.runtime_snapshot(now_ms()?).map_err(unavailable)?.privacy_epoch;
         let host = Arc::new_cyclic(|_owner| Self {
+            idle_memory: Default::default(),
             history: options.history, directory: options.directory, session, mode: options.mode, actions: options.actions,
             grants: GrantAuthority::default(), instance: uuid::Uuid::new_v4().to_string(), events: Events::new(),
             #[cfg(test)] after_backup_ticket: Mutex::new(None),
@@ -344,6 +346,8 @@ impl Host {
         Ok(true)
     }
     pub fn publish(&self, event: EventKind, data: EventData) -> Result<(), WireErrorCode> {
+        // Captures and OCR can allocate large buffers without an IPC request.
+        self.idle_memory.changed();
         self.synchronize_privacy()?;
         result("EventData", &data)?;
         self.events.push(event, self.snapshot()?, data).map_err(unavailable)

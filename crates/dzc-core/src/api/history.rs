@@ -76,6 +76,12 @@ pub struct HistoryService {
 }
 
 impl HistoryService {
+    /// Release only derived data. Session-only entries have no backing store
+    /// and must remain available to the next clipboard or quick-paste request.
+    pub fn release_idle_memory(&self) -> bool {
+        self.repository.release_idle_memory()
+    }
+
     /// A one-time local maintenance task for historical protected entries and their search index.
     pub fn align_legacy_sensitive_history(&self) -> CoreResult<()> {
         self.repository.align_legacy_sensitive_history().map_err(Into::into)

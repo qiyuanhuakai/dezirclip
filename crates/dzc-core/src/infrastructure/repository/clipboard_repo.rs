@@ -159,6 +159,11 @@ impl<T: Clone> SimpleLruCache<T> {
         self.weight = 0;
     }
 
+    fn drain_idle(&mut self) -> (HashMap<String, T>, VecDeque<String>) {
+        self.weight = 0;
+        (std::mem::take(&mut self.map), std::mem::take(&mut self.order))
+    }
+
     fn touch(&mut self, key: &str) {
         if let Some(pos) = self.order.iter().position(|k| k == key) {
             self.order.remove(pos);
@@ -459,6 +464,23 @@ impl SqliteClipboardRepository {
                 content_triple_weight,
             ))),
         }
+    }
+
+    /// A capture or export may hold the connection outside of IPC dispatch.
+    /// Skip that turn instead of queuing behind it. Never checkpoint the WAL
+    /// or change the page cache budget for subsequent foreground queries.
+    pub(crate) fn release_idle_memory(&self) -> bool {
+        let Ok(conn) = self.conn.try_lock() else { return false };
+        let retired = {
+            let Ok(mut history) = self.history_cache.try_lock() else { return false };
+            let Ok(mut search) = self.search_cache.try_lock() else { return false };
+            let Ok(mut content) = self.content_cache.try_lock() else { return false };
+            (history.drain_idle(), search.drain_idle(), content.drain_idle())
+        };
+        let _ = conn.execute_batch("PRAGMA shrink_memory");
+        drop(conn);
+        drop(retired);
+        true
     }
 
     /// Notify the shared repository after a legacy adapter performs a direct database write.
@@ -3760,6 +3782,40 @@ mod tests {
             "an entry that also carries HTML and OCR text must weigh what it holds, \
              not just its content column"
         );
+    }
+
+    #[test]
+    fn idle_release_skips_a_busy_database_and_only_evicts_disposable_data() {
+        let db = setup_fts_db();
+        {
+            let conn = db.lock().unwrap();
+            insert_entry(&conn, "retained text", "Editor", 1_700_000_001);
+        }
+        let repo = SqliteClipboardRepository::new(db.clone());
+        let page = repo.get_history(5, 0, None).unwrap();
+        assert_eq!(page.len(), 1);
+        assert!(repo.history_cache.lock().unwrap().weight > 0);
+        {
+            let _writer = db.lock().unwrap();
+            assert!(!repo.release_idle_memory());
+        }
+        {
+            let _reader = repo.content_cache.lock().unwrap();
+            assert!(!repo.release_idle_memory());
+            assert!(repo.history_cache.lock().unwrap().weight > 0);
+        }
+        assert!(repo.release_idle_memory());
+        {
+            let history = repo.history_cache.lock().unwrap();
+            assert_eq!(history.weight, 0);
+            assert_eq!(history.map.capacity(), 0);
+            assert_eq!(history.order.capacity(), 0);
+        }
+        assert!(repo.release_idle_memory());
+        let again = repo.get_history(5, 0, None).unwrap();
+        assert_eq!(again[0].id, page[0].id);
+        assert_eq!(again[0].content, page[0].content);
+        assert!(repo.history_cache.lock().unwrap().weight > 0);
     }
 
     #[test]

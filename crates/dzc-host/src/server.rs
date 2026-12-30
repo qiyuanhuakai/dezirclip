@@ -35,7 +35,10 @@ pub async fn serve(host: Arc<Host>, endpoint: Endpoint, shutdown: watch::Receive
     serve_listener(host, endpoint.bind()?, shutdown).await
 }
 pub async fn serve_listener(host: Arc<Host>, listener: ipc::Listener, shutdown: watch::Receiver<bool>) -> io::Result<()> {
-    serve_connections(host, listener, shutdown, Connections::new()).await
+    tokio::select! {
+        result = serve_connections(host.clone(), listener, shutdown, Connections::new()) => result,
+        never = crate::idle_memory::reclaim_when_idle(&host) => match never {},
+    }
 }
 async fn serve_connections(host: Arc<Host>, mut listener: ipc::Listener, mut shutdown: watch::Receiver<bool>, state: Arc<Connections>) -> io::Result<()> {
     // NamedPipe reserves an additional listening instance below its kernel cap.
@@ -137,6 +140,8 @@ async fn requests(host: Arc<Host>, session: Session, mut stream: Stream, state: 
         let bytes = read_request(&mut stream, &mut stopped, timeout).await?;
         let request: Request = wire::decode("Request", &bytes).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
         let method = request.method;
+        // Include queueing, response serialization and delivery in a burst.
+        let _activity = host.idle_memory.request(method);
         let permit = if method == Method::EventsSubscribe || Host::independent_dispatch(method) { None } else {
             match tokio::time::timeout(Duration::from_secs(5), state.dispatch_slots.clone().acquire_owned()).await {
                 Ok(Ok(permit)) => Some(permit),
