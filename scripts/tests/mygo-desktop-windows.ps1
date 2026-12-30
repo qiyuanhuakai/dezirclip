@@ -1926,8 +1926,8 @@ public class FixtureEditor {
         $names = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
             ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Last 40
         Write-Host ("Synthetic main-window accessibility tree: " + ($names -join ' | '))
-        foreach ($node in $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)) {
-            $item = $node.Current
+        foreach ($controlItem in $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)) {
+            $item = $controlItem.Current
             if ($item.Name -eq $marker -or $item.Name -eq 'Settings') {
                 Write-Host "Fixture $($item.ControlType.ProgrammaticName) bounds=$($item.BoundingRectangle) offscreen=$($item.IsOffscreen) enabled=$($item.IsEnabled)"
             }
