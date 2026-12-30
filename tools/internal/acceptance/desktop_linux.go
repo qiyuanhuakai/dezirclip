@@ -327,10 +327,13 @@ func (n *nativeSession) focusTests() error {
 		return e
 	}
 	defer first.stop()
+	started := time.Now()
 	pt, e := n.openPicker(0)
 	if e != nil {
 		return e
 	}
+	opened := time.Since(started)
+	started = time.Now()
 	if e = n.click(1, pt); e != nil {
 		return e
 	}
@@ -342,6 +345,7 @@ func (n *nativeSession) focusTests() error {
 	if e = delivered("editor1", 0, decoy); e != nil {
 		return e
 	}
+	fmt.Fprintf(os.Stderr, "Picker ready_us=%d confirmed_us=%d\n", opened.Microseconds(), time.Since(started).Microseconds())
 	fmt.Fprintln(os.Stderr, "Passive paste: no focus loss")
 	var last string
 	for i := 0; i < 2; i++ {

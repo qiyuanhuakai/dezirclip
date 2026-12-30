@@ -65,7 +65,13 @@ func (n *nativeSession) observe() error {
 	owner := n.resident.cmd.Process.Pid
 	for round := 1; round <= 3; round++ {
 		var renderer int
-		for trial := 0; trial < 6; trial++ {
+		// The first renderer gives one cold activation, five warm-ups and 30
+		// observations. The next two catch leaks across idle destruction.
+		trials := 6
+		if round == 1 {
+			trials += 30
+		}
+		for trial := range trials {
 			start := time.Now()
 			if e := n.chord(controlKey, shiftKey, f8Key); e != nil {
 				return e
@@ -83,7 +89,7 @@ func (n *nativeSession) observe() error {
 			if trial == 0 {
 				stage = "new"
 			}
-			if trial == 0 || trial == 5 {
+			if trial == 0 || trial == trials-1 {
 				if e := sampleResident(round, stage, owner, host.PID, pid); e != nil {
 					return e
 				}
@@ -128,6 +134,29 @@ func (n *nativeSession) observe() error {
 			}
 			if _, e = n.row(mainTitle, decoy); e != nil {
 				return e
+			}
+			if trial == trials-1 {
+				// The empty search can still have tag suggestions immediately
+				// below it. Wheel over the unobstructed lower list.
+				view := n.bounds(n.viewable(mainTitle))
+				target := view.Min.Add(view.Size().Div(2))
+				target.Y += view.Dy() / 4
+				for _, direction := range []byte{5, 4} {
+					for range 12 {
+						if e = n.click(direction, target); e != nil {
+							return e
+						}
+						if _, shown := n.area(mainTitle, decoy); shown == (direction == 4) {
+							break
+						}
+					}
+					if e = n.wait(fmt.Sprintf("first row visibility after wheel %d", direction), func() bool {
+						_, shown := n.area(mainTitle, decoy)
+						return shown == (direction == 4)
+					}); e != nil {
+						return e
+					}
+				}
 			}
 			if e = n.hide(); e != nil {
 				return e
