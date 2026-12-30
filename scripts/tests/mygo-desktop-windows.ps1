@@ -252,6 +252,29 @@ function Wait-Until([scriptblock]$Check, [string]$Failure, [int]$Seconds = 30) {
     throw $Failure
 }
 
+function Move-HostedWelcomeAside([IntPtr]$Window) {
+    # Only on the disposable ARM64 runner. Each Explorer restart can
+    # create another welcome surface and another backdrop. Never accept
+    # prompts, close shell processes or click through an unknown window.
+    if ($env:RUNNER_ARCH -ne 'ARM64' -or $Window -eq [IntPtr]::Zero -or
+        [MyGoInput]::IsIconic($Window) -or ![MyGoInput]::IsWindowVisible($Window)) { return $false }
+    $class = [MyGoInput]::WindowClass($Window)
+    if ($class -notin @('Windows.UI.Core.CoreWindow', 'UserOOBEWindowClass')) { return $false }
+    [uint32]$shellOwner = 0
+    $null = [MyGoInput]::GetWindowThreadProcessId($Window, [ref]$shellOwner)
+    $overlay = Get-Process -Id $shellOwner -ErrorAction SilentlyContinue
+    if (!$overlay -or $overlay.SessionId -ne (Get-Process -Id $PID).SessionId) { return $false }
+    $welcome = $class -eq 'Windows.UI.Core.CoreWindow' -and $overlay.ProcessName -eq 'WWAHost'
+    $backdrop = $class -eq 'UserOOBEWindowClass' -and $overlay.ProcessName -eq 'explorer'
+    if (!$welcome -and !$backdrop) { return $false }
+    if (!$minimized.ContainsKey($Window) -or $minimized[$Window] -ne $shellOwner) {
+        Write-Host "Minimizing the hosted ARM64 $class overlay (handle=$Window)"
+    }
+    $minimized[$Window] = $shellOwner
+    $null = [MyGoInput]::ShowWindowAsync($Window, 6)
+    return $true
+}
+
 function Get-AccessibleCenter($root, $row) {
     $rect = $row.GetCurrentPropertyValue([Windows.Automation.AutomationElement]::BoundingRectangleProperty)
     if (!$rect.IsEmpty -and $rect.Width -gt 0 -and $rect.Height -gt 0) {
@@ -830,8 +853,22 @@ function Test-WinVTakeover($Main) {
     $null = Wait-WinVToggle $on 'Win+V takeover did not finish'
     Write-Output 'Verified confirmed Win+V takeover registered successfully'
     $window = $Main.MainWindowHandle
-    $null = [MyGoInput]::SetForegroundWindow($window)
-    $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $window } 'Win+V fixture lost foreground'
+    $null = Wait-Until {
+        if ($env:RUNNER_ARCH -eq 'ARM64') {
+            $rect = [MyGoInput+Rect]::new()
+            if (![MyGoInput]::GetWindowRect($window, [ref]$rect)) { return }
+            $center = [MyGoInput+Point]::new()
+            $center.x = ($rect.left + $rect.right) / 2
+            $center.y = ($rect.top + $rect.bottom) / 2
+            $cover = [MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($center), 2)
+            if (Move-HostedWelcomeAside $cover) { return }
+            if (Move-HostedWelcomeAside ([MyGoInput]::GetForegroundWindow())) { return }
+        }
+        if ([MyGoInput]::GetForegroundWindow() -ne $window) {
+            $null = [MyGoInput]::SetForegroundWindow($window)
+        }
+        [MyGoInput]::GetForegroundWindow() -eq $window
+    } 'Win+V fixture lost foreground'
     [MyGoInput]::WinV()
     $null = Wait-Until { ![MyGoInput]::IsWindowVisible($window) } 'Win+V did not hide the window'
     if ($Main.HasExited) { throw 'Win+V destroyed the main window' }
@@ -1221,7 +1258,6 @@ $startedServiceProcess = $null
 $serviceCrashReceipt = $null
 $quitVerified = $false
 $minimized = @{}
-[uint32]$shellOwner = 0
 try {
     & $profileTool $fixtureDatabase init
     if ($LASTEXITCODE) { throw 'Failed to reserve a synthetic profile' }
@@ -1388,24 +1424,7 @@ public class FixtureEditor {
                 [Windows.Forms.Application]::DoEvents()
                 $cover = [MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2)
                 if ($cover -eq $form.Handle) { break }
-                # The hosted ARM64 welcome screen has two surfaces. Only
-                # minimize the identified pair for this test. Never interact
-                # with prompts or terminate any shell processes.
-                if ($env:RUNNER_ARCH -eq 'ARM64' -and $cover -ne [IntPtr]::Zero -and
-                    !$minimized.ContainsKey($cover) -and $minimized.Count -lt 2) {
-                    $class = [MyGoInput]::WindowClass($cover)
-                    $null = [MyGoInput]::GetWindowThreadProcessId($cover, [ref]$shellOwner)
-                    $overlay = Get-Process -Id $shellOwner -ErrorAction SilentlyContinue
-                    # A restored welcome screen can cover the next editor
-                    # without being foreground. Trust the actual hit test.
-                    $welcome = $class -eq 'Windows.UI.Core.CoreWindow' -and $overlay.ProcessName -eq 'WWAHost'
-                    $backdrop = $class -eq 'UserOOBEWindowClass' -and $overlay.ProcessName -eq 'explorer'
-                    if (($welcome -or $backdrop) -and $overlay.SessionId -eq (Get-Process -Id $PID).SessionId) {
-                        $minimized[$cover] = $shellOwner
-                        Write-Host "Minimizing the hosted ARM64 $class overlay before editor hit testing"
-                        $null = [MyGoInput]::ShowWindowAsync($cover, 6)
-                    }
-                }
+                $null = Move-HostedWelcomeAside $cover
                 Start-Sleep -Milliseconds 80
             }
             Click-WindowPoint $form.Handle $point
