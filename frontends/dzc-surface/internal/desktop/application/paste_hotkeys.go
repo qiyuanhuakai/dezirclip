@@ -26,7 +26,7 @@ func ReadQueueStatus(ctx context.Context, call func(context.Context, protocol.Me
 }
 
 // Capture the foreground editor on the shortcut callback before scheduling work.
-// Each action owns one connection; its target cannot be replaced by the WebView.
+// Each action owns its connection so another window cannot replace its target.
 func PrepareShortcutPaste(owner *client.Client, rich bool) (func() error, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	host, err := owner.DesktopConnection(ctx)

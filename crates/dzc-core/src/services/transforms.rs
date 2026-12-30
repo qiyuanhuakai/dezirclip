@@ -6,8 +6,7 @@
 //!
 //! Errors are returned only when the caller asks the transform to *decode* something that is
 //! not well-formed (URL percent-decoding, base64 decoding, invalid UTF-8 inside base64). The
-//! dispatcher [`apply_transform`] is the single public entry point the Tauri command layer
-//! (`app/commands/transform_cmd.rs`) will eventually wrap in `spawn_blocking`.
+//! dispatcher [`apply_transform`] is the shared entry point for text transformations.
 
 use std::fmt;
 
@@ -314,9 +313,8 @@ pub fn decode_base64(input: &str) -> Result<String, TransformError> {
 // Central dispatcher
 // ---------------------------------------------------------------------------
 
-/// Apply the chosen transform. This is the only function the command layer
-/// needs to import — Tauri commands wrap this in `spawn_blocking` because it
-/// may do non-trivial work (e.g. sorting a 100k-line paste).
+/// Apply the chosen transform. Keep large transforms such as sorting a long
+/// history entry off the UI and Host I/O threads.
 pub fn apply_transform(input: &str, kind: TransformKind) -> Result<String, TransformError> {
     match kind {
         TransformKind::ToUppercase => to_uppercase(input),

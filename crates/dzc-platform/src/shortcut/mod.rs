@@ -1,4 +1,4 @@
-//! Native registrations belong to one worker, independent of Tauri's global handler.
+//! Each provider owns its registrations on a dedicated worker. The caller retains the handles.
 use dzc_core::ports::PlatformResult;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use dzc_core::ports::{Shortcut, ShortcutProvider, ShortcutRegistration};

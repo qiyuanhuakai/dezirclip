@@ -78,9 +78,8 @@ func saveSkinView(t *testing.T, path, name string, frame image.Image) {
 	}
 }
 
-// The app needs offline snapshots for Rust and Tauri. Compare their decoded
-// values with the pinned Go module so that a dependency bump cannot silently
-// leave the other frontends on an older design.
+// Compare the offline theme snapshots with the pinned Go module so the
+// Rust tools and Native renderer use the same recipes after an upgrade.
 func TestNativeThemeSnapshotsMatchPresets(t *testing.T) {
 	decode := func(raw []byte) map[string]any {
 		t.Helper()

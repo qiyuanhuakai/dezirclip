@@ -74,7 +74,7 @@ fn text(path: &Path) -> Result<String> {
 }
 
 // Only these product paths have a matching receiver in the extension.
-const SYSTEM_TAURI: &str = "/usr/bin/dezirclip";
+const LEGACY_DESKTOP: &str = "/usr/bin/dezirclip";
 const SYSTEM_SERVICE: &str = "/usr/bin/dzc-service";
 const MYGO_SERVICE: &str = "/usr/lib/DezirClip-MyGo/dzc-service";
 const PIN_ID: &str = "dezirclip-build";
@@ -86,7 +86,7 @@ fn client_pin(exe: &Path) -> Result<Option<(&'static str, String)>> {
     let (suffix, client) = if exe.ends_with("usr/lib/DezirClip-MyGo/dzc") {
         (MYGO_SERVICE, exe.with_file_name("dzc-service"))
     } else if exe.ends_with("usr/bin/dezirclip") {
-        (SYSTEM_TAURI, exe.to_owned())
+        (LEGACY_DESKTOP, exe.to_owned())
     } else if exe.ends_with("usr/bin/dzc") {
         (SYSTEM_SERVICE, exe.with_file_name("dzc-service"))
     } else {
@@ -139,7 +139,7 @@ impl Files {
         if let Some(pins) = pins {
             let valid = pins.as_object().is_some_and(|clients| {
                 clients.iter().all(|(key, value)| {
-                    matches!(key.as_str(), SYSTEM_TAURI | SYSTEM_SERVICE | MYGO_SERVICE)
+                    matches!(key.as_str(), LEGACY_DESKTOP | SYSTEM_SERVICE | MYGO_SERVICE)
                         && value.as_str().is_some_and(|s| {
                             s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit())
                         })
@@ -435,7 +435,7 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     fn inspect(path: &Path) -> Result<Bundle> {
-        Bundle::inspect(path.to_owned(), Path::new(SYSTEM_TAURI), "51.0")
+        Bundle::inspect(path.to_owned(), Path::new(LEGACY_DESKTOP), "51.0")
     }
 
     #[test]
@@ -444,13 +444,13 @@ mod tests {
         let directory = root.path().join("extensions").join(UUID);
         for version in ["46", "47.2", "48.1", "49", "50.0", "51.1"] {
             let bundle =
-                Bundle::inspect(directory.clone(), Path::new(SYSTEM_TAURI), version).unwrap();
+                Bundle::inspect(directory.clone(), Path::new(LEGACY_DESKTOP), version).unwrap();
             assert_eq!(bundle.change(), Some(State::Install));
             assert!(bundle.files.metadata[PINS].is_null());
         }
         for version in ["", "GNOME 51", "45", "52.0"] {
             assert!(matches!(
-                Bundle::inspect(directory.clone(), Path::new(SYSTEM_TAURI), version),
+                Bundle::inspect(directory.clone(), Path::new(LEGACY_DESKTOP), version),
                 Err(State::Unsupported)
             ));
         }
@@ -461,7 +461,7 @@ mod tests {
         );
         assert_eq!(client_pin(Path::new("/usr/bin/dzc")), Ok(None));
         assert_eq!(client_pin(Path::new("/tmp/dzc")), Err(State::Unavailable));
-        for path in [SYSTEM_SERVICE, SYSTEM_TAURI, MYGO_SERVICE] {
+        for path in [SYSTEM_SERVICE, LEGACY_DESKTOP, MYGO_SERVICE] {
             assert!(JS.contains(&format!("'{path}'")));
         }
     }
@@ -512,17 +512,17 @@ mod tests {
     }
 
     #[test]
-    fn portable_pins_survive_switching_editions_and_reject_stale_writes() {
+    fn portable_pins_keep_legacy_desktop_and_mygo_service_distinct_and_reject_stale_writes() {
         let root = tempfile::tempdir().unwrap();
         let directory = root.path().join(UUID);
         let mygo = root.path().join("bundle/usr/lib/DezirClip-MyGo/dzc");
-        let tauri = root.path().join("mount/usr/bin/dezirclip");
+        let legacy = root.path().join("mount/usr/bin/dezirclip");
         let service = mygo.with_file_name("dzc-service");
-        for exe in [&service, &tauri] {
+        for exe in [&service, &legacy] {
             fs::create_dir_all(exe.parent().unwrap()).unwrap();
         }
         fs::write(&service, b"service").unwrap();
-        fs::write(&tauri, b"tauri").unwrap();
+        fs::write(&legacy, b"legacy-desktop").unwrap();
         let plan = |exe: &Path| Bundle::inspect(directory.clone(), exe, "46.0").unwrap();
         plan(&mygo).install().unwrap();
         let first = plan(&mygo);
@@ -532,8 +532,8 @@ mod tests {
             pins[MYGO_SERVICE],
             format!("{:x}", Sha256::digest(b"service"))
         );
-        assert!(pins[SYSTEM_TAURI].is_null());
-        let update = plan(&tauri);
+        assert!(pins[LEGACY_DESKTOP].is_null());
+        let update = plan(&legacy);
         assert_eq!(update.change(), Some(State::Update));
         assert_eq!(plan(&mygo).files.metadata, first.files.metadata);
         update.install().unwrap();
@@ -543,12 +543,12 @@ mod tests {
         assert_eq!(both.files.metadata[PINS][MYGO_SERVICE], pins[MYGO_SERVICE]);
         assert_ne!(both.files.metadata[PIN_ID], first.files.metadata[PIN_ID]);
         assert_eq!(
-            both.files.metadata[PINS][SYSTEM_TAURI],
-            format!("{:x}", Sha256::digest(b"tauri"))
+            both.files.metadata[PINS][LEGACY_DESKTOP],
+            format!("{:x}", Sha256::digest(b"legacy-desktop"))
         );
         fs::write(service, b"updated").unwrap();
         assert_eq!(plan(&mygo).change(), Some(State::Update));
-        assert_eq!(plan(&tauri).change(), None);
+        assert_eq!(plan(&legacy).change(), None);
     }
 
     #[test]

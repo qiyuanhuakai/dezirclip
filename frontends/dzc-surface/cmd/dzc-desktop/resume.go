@@ -97,7 +97,7 @@ func (s *DesktopShell) completeResume(ctx context.Context, w *mygo.Window, reque
 		if active {
 			w.Focus()
 		}
-		stage := "React preparation and show"
+		stage := "Desktop preparation and show"
 		if s.nativePrepare != nil {
 			stage = "Native preparation and show"
 		}

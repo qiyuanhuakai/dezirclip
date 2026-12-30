@@ -92,7 +92,7 @@ func TestPreviewVisualFixture(t *testing.T) {
 		p := &pinnedPreview{ticket: pinPreviewRequest{Appearance: previewAppearance{Title: "Content preview", Dark: dark, Opacity: 85, Close: "Close preview", OpacityLabel: "Opacity"}},
 			opacity: previewOpacityControl{value: 85},
 			body: &previewBody{source: "DezirClip", kind: "rich_text", timestamp: 1794222000000,
-				formatted: previewDocument(richtext.ParseHTML("<h2>Native content preview</h2><p>Clipboard notes keep <b>bold text</b>, <i>emphasis</i> and paragraph spacing.</p><p>The compact toolbar shares the same visual hierarchy as the main WebView.</p><p>A second paragraph stays readable in both light and dark themes.</p>"))}}
+				formatted: previewDocument(richtext.ParseHTML("<h2>Native content preview</h2><p>Clipboard notes keep <b>bold text</b>, <i>emphasis</i> and paragraph spacing.</p><p>The compact toolbar shares the same visual hierarchy as the main window.</p><p>A second paragraph stays readable in both light and dark themes.</p>"))}}
 		frame := ui.NewTester(p.view, 480, 320).Image()
 		if frame.RGBAAt(0, 0).A != 0 {
 			t.Fatal("preview corners must be transparent")

@@ -1,6 +1,6 @@
 # Native shortcut provider
 
-`dzc_platform::shortcut::NativeShortcutProvider` implements Core's existing `ShortcutProvider` and returns caller-owned `ShortcutRegistration` handles. It has no Tauri dependency, database access, IPC listener or process-global callback. Host remains responsible for unique ownership, settings transactions and deciding when an action may run.
+`dzc_platform::shortcut::NativeShortcutProvider` implements Core's existing `ShortcutProvider` and returns caller-owned `ShortcutRegistration` handles. A dedicated worker owns the platform registrations. The Host coordinates ownership, settings transactions and action permissions. The MyGo resident separately registers desktop shortcuts for the main window and quick paste. A Service cache trim does not release those registrations.
 
 `normalize_shortcut()` validates and canonicalizes a supported chord without registering it. Ctrl/Control, Alt, Shift and Super/Win/Meta modifiers are supported with letters, digits, F1–F24 and common navigation keys. Duplicate modifiers, multiple keys, control characters and unknown keys are rejected. Empty settings are a Host-level disable operation. Windows F12 is reserved by the native debugger contract and is rejected when registering.
 

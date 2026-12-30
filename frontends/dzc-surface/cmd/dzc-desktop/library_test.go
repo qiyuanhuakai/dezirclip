@@ -519,7 +519,7 @@ func TestNativeLibraryWithService(t *testing.T) {
 	watcher, disconnectWatcher := newEventWatcher(t)
 	baseline, err := watcher.Changes(ctx, nil)
 	if err != nil || baseline.State.ServiceInstanceId != instance || len(baseline.Events) != 0 {
-		t.Fatalf("new WebView event baseline: %+v %v", baseline, err)
+		t.Fatalf("new desktop session event baseline: %+v %v", baseline, err)
 	}
 	t.Run("privacy protection preferences", func(t *testing.T) {
 		for _, change := range []struct{ key, value string }{

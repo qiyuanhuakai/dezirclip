@@ -65,7 +65,7 @@ func (c *Client) DesktopDatabase() (string, error) {
 }
 
 // StopDesktopService stops only the authenticated standalone Host for this
-// profile. Embedded Tauri Hosts and replacement Service instances are retained.
+// profile. Embedded Hosts and replacement Service instances are retained.
 func (c *Client) StopDesktopService(ctx context.Context) error {
 	database, err := c.DesktopDatabase()
 	if err != nil {

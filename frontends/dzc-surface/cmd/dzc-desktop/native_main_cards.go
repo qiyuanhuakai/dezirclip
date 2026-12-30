@@ -479,7 +479,7 @@ func (n *nativeMain) loadCardTagColors() {
 	}()
 }
 
-// Match the palette used by WebView for tags without a saved color.
+// Keep the historical UTF-16 color assignment for tags without a saved color.
 func nativeTagColor(name string, retro bool) style.Color {
 	var hash int64
 	for _, code := range utf16.Encode([]rune(name)) {

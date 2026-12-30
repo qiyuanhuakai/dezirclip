@@ -16,7 +16,7 @@ import (
 )
 
 // Only the selection and its authority cross the pipe. Each pinned native window
-// reads its own body and follows the Service even after the main WebView exits.
+// reads its own body and follows the Service even after the main renderer exits.
 type pinPreviewRequest struct {
 	Params     protocol.DesktopEntryParams
 	Appearance previewAppearance

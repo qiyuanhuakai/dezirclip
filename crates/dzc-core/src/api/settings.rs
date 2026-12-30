@@ -90,7 +90,7 @@ impl UpdateAttemptChannel {
 }
 
 impl HistoryService {
-    /// Read an existing preference for the local Tauri settings adapter.
+    /// Read a stored preference for the desktop Host.
     pub fn desktop_setting(&self, key: &str) -> CoreResult<Option<String>> {
         use crate::infrastructure::repository::settings_repo::SettingsRepository;
 

@@ -139,8 +139,8 @@ impl Host {
         crate::capture::record_desktop_capture(self, frame, "DezirClip File Drop", ticket, now, false)
     }
 
-    // Only the authenticated native Desktop consumes these paths. They are
-    // never returned by the WebView binding or made available to Surface/MCP.
+    // Only the authorized native desktop drag operation receives these
+    // temporary paths. Surface and MCP clients cannot request them.
     pub(crate) fn drag_files(&self, session: &Session, request: FileDragParams) -> Result<FileDragResult, WireErrorCode> {
         let (paths, lease) = self.prepare_file_transfer(
             session, &request, dzc_platform::file_exports::private_attachment_export,

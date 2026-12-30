@@ -7,7 +7,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The resident created the pipe before starting this foreground WebView.
+// The resident created the pipe before starting the foreground renderer.
 func grantResidentFocus() error {
 	var pid uint32
 	if err := windows.GetNamedPipeServerProcessId(windows.Handle(os.Stdout.Fd()), &pid); err != nil {
@@ -23,8 +23,8 @@ func grantResidentFocus() error {
 	return nil
 }
 
-// WM_HOTKEY grants activation to the resident; the existing WebView is a
-// separate process and needs that right before handling the show request.
+// WM_HOTKEY grants activation to the resident. Pass that right to the
+// separate main renderer before sending the show request.
 func grantMainFocus(pid int) error {
 	if pid <= 0 {
 		return errors.New("MainWindowUnavailable")

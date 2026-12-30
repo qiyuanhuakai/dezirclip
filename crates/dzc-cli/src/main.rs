@@ -1162,7 +1162,7 @@ mod tests {
     }
 
     #[test]
-    fn test_data_dir_uses_tauri_identifier() {
+    fn test_data_dir_uses_application_identifier() {
         assert_eq!(
             app_data_dir(PathBuf::from("/tmp/dezirclip-xdg")),
             PathBuf::from("/tmp/dezirclip-xdg").join(APP_IDENTIFIER)

@@ -18,7 +18,7 @@ func (l *Library) Background(ctx context.Context, epoch uint64, expected string)
 	return l.reader().Background(ctx, epoch, expected)
 }
 
-// Reauthorize a background already held by this WebView without transferring its pixels again.
+// Reauthorize a background already held by the renderer without transferring its pixels again.
 func (l *Library) BackgroundSelected(ctx context.Context, epoch uint64, expected string) (bool, error) {
 	return l.reader().BackgroundSelected(ctx, epoch, expected)
 }

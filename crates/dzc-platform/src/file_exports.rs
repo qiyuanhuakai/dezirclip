@@ -13,7 +13,7 @@ pub fn revoke() -> PlatformResult<()> {
     crate::private_files::revoke().map_err(|_| PlatformError::failed(Capability::Write))
 }
 
-/// Native-only export handles; paths never belong to a WebView or external Surface response.
+/// Local export handles for the native platform. External Surface responses exclude these paths.
 pub struct PrivateFileExport(crate::private_files::BoundExport);
 impl PrivateFileExport {
     pub fn close(&mut self) -> PlatformResult<()> {

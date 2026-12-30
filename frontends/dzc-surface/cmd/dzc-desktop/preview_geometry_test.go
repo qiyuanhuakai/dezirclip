@@ -222,7 +222,7 @@ func TestPinnedVideoFirstFrameUsesFullPortraitViewport(t *testing.T) {
 	}
 }
 
-func TestNativePreviewTimeMatchesWebviewThresholds(t *testing.T) {
+func TestNativePreviewRelativeTimeThresholds(t *testing.T) {
 	now := time.Unix(1700000000, 0)
 	for _, c := range []struct {
 		seconds int64

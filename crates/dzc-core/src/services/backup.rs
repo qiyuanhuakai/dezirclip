@@ -116,8 +116,7 @@ pub struct ExportFile {
 }
 
 /// 导入策略。`Merge` 保留已有行并跳过冲突 ID。`Replace` 先清空再写入。
-/// 序列化大小写与 Tauri IPC 兼容（snake_case 由 `#[serde(rename_all)]`
-/// 控制；此处直接用 PascalCase 以保持 Rust 端 enum 命名习惯）。
+/// 保留既有序列化拼写 `Merge` 和 `Replace`，确保旧备份调用方可继续使用。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ImportMode {
     Merge,

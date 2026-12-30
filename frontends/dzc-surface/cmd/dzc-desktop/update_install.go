@@ -21,7 +21,7 @@ import (
 	"golang.org/x/crypto/blake2b"
 )
 
-// Populated from the same public key as Tauri by the release build.
+// The release build embeds the updater public key from packaging/desktop.json.
 var nativeUpdaterPublicKey string
 var updateVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$`)
 var errUpdateVerification = errors.New("update_download_or_signature_failed")

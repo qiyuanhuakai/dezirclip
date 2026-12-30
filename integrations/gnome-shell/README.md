@@ -2,7 +2,7 @@
 
 [中文说明](../../docs/wayland-experimental.md#gnome-扩展)
 
-On Wayland, the [core clipboard protocol](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_data_device) follows keyboard focus. DezirClip uses ext or wlr Data Control when the compositor offers it. On GNOME Shell 46–51 without Data Control, this optional extension lets DezirClip record **new** copies from other applications. Both MyGo Native and Tauri use the same extension.
+On Wayland, the [core clipboard protocol](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_data_device) follows keyboard focus. DezirClip uses ext or wlr Data Control when the compositor offers it. On GNOME Shell 46–51 without Data Control, this optional extension lets DezirClip record **new** copies from other applications. The current MyGo Native desktop receives copies through its bundled `dzc-service`.
 
 Enabling it lets code running in GNOME Shell read your clipboard. Leave it disabled if you prefer **Save current clipboard** in the focused window. Copying out of DezirClip still needs focus. The extension grants no shortcut, input injection, or screen capture permissions.
 
@@ -10,7 +10,7 @@ Enabling it lets code running in GNOME Shell read your clipboard. Leave it disab
 
 **Check your application exclusions first.** Wayland does not reliably identify the owner of a copy. From v0.3.0-beta.15, DezirClip pauses automatic capture while the excluded applications list is nonempty, even with this extension connected. Keep the list if you need the exclusions. Skipped copies are not imported later. See [optional Wayland dependencies](../../README.md#what-do-i-need-to-install-on-wayland).
 
-Use a build with **Auto-record** in the main window. Older releases such as v0.3.0-beta.14 lack the receiver. MyGo Native and Tauri both include the extension. Setup is offline and uses your desktop account. No terminal, Python or administrator access is required.
+Use a build with **Auto-record** in the main window. Older releases such as v0.3.0-beta.14 lack the receiver. MyGo Native includes the extension. The receiver still checks the legacy `/usr/bin/dezirclip` identity separately from `/usr/bin/dzc-service` and `/usr/lib/DezirClip-MyGo/dzc-service`. Portable installations pin a digest for each allowed path. Setup is offline and uses your desktop account. No terminal, Python or administrator access is required.
 
 1. Choose **Auto-record** next to **Save current clipboard**. You can also use **Settings → Clipboard → GNOME background capture**.
 2. Review the clipboard permission and choose **Install and enable**. Cancelling the prompt leaves your account unchanged.
