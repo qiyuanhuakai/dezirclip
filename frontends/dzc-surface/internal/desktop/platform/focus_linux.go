@@ -2,7 +2,6 @@ package platform
 
 import (
 	"sync"
-	"unsafe"
 
 	"github.com/egoist/mygo"
 )
@@ -47,8 +46,8 @@ var x11MainActive = sync.OnceValue(func() func(uintptr) (bool, bool) {
 		return nil
 	}
 	var atom func(uintptr, string, int32) uint64
-	var property func(uintptr, uint64, uint64, int64, int64, int32, uint64, *uint64, *int32, *uint64, *uint64, *uintptr) int32
-	var free func(uintptr) int32
+	var property func(uintptr, uint64, uint64, int64, int64, int32, uint64, *uint64, *int32, *uint64, *uint64, **uint64) int32
+	var free func(*uint64) int32
 	if !bindNativeSymbols(x11Library(),
 		nativeBinding{"XInternAtom", &atom},
 		nativeBinding{"XGetWindowProperty", &property},
@@ -75,16 +74,16 @@ var x11MainActive = sync.OnceValue(func() func(uintptr) (bool, bool) {
 		const windowType = 33
 		var actualType, count, remaining uint64
 		var format int32
-		var value uintptr
+		var value *uint64
 		status := property(connection, root, propertyName, 0, 1, 0, windowType, &actualType, &format, &count, &remaining, &value)
-		if value != 0 {
+		if value != nil {
 			defer free(value)
 		}
-		if status != 0 || actualType != windowType || format != 32 || count != 1 || value == 0 {
+		if status != 0 || actualType != windowType || format != 32 || count != 1 || value == nil {
 			return false, false
 		}
 		// The format-32 property uses native unsigned long slots in Xlib.
-		return *(*uint64)(unsafe.Pointer(value)) == x11.xid(surface), true
+		return *value == x11.xid(surface), true
 	}
 })
 

@@ -14,7 +14,7 @@ import (
 
 type mouseCookie struct{ Sequence uint32 }
 type mouseScreens struct {
-	Data             uintptr
+	Data             *uint32 // The first field of xcb_screen_t is its root XID.
 	Remaining, Index int32
 }
 type mouseXCB struct {
@@ -25,10 +25,10 @@ type mouseXCB struct {
 	screens    func(uintptr) mouseScreens
 	nextScreen func(*mouseScreens)
 	grab       func(uintptr, uint8, uint32, uint16, uint8, uint8, uint32, uint32, uint8, uint16) mouseCookie
-	check      func(uintptr, mouseCookie) uintptr
+	check      func(uintptr, mouseCookie) unsafe.Pointer
 	fd         func(uintptr) int32
-	event      func(uintptr) uintptr
-	free       func(uintptr)
+	event      func(uintptr) unsafe.Pointer
+	free       func(unsafe.Pointer)
 }
 
 var mouseXCBOnce sync.Once
@@ -107,13 +107,13 @@ func registerMiddleShortcut(pressed func()) error {
 		x.nextScreen(&screens)
 		screen--
 	}
-	if screens.Remaining <= 0 || screens.Data == 0 {
+	if screens.Remaining <= 0 || screens.Data == nil {
 		return errors.New("MouseScreenUnavailable")
 	}
-	root := *(*uint32)(unsafe.Pointer(screens.Data))
+	root := *screens.Data
 	// Checked grabs report conflicts without a process-wide Xlib error handler.
 	cookie := x.grab(connection, 0, root, 4|8, 1, 1, 0, 0, 2, 32768)
-	if nativeError := x.check(connection, cookie); nativeError != 0 {
+	if nativeError := x.check(connection, cookie); nativeError != nil {
 		x.free(nativeError)
 		return errors.New("MiddleShortcutUnavailable")
 	}
@@ -131,8 +131,8 @@ func registerMiddleShortcut(pressed func()) error {
 		defer x.disconnect(connection)
 		poll := []unix.PollFd{{Fd: x.fd(connection), Events: unix.POLLIN}, {Fd: int32(fds[0]), Events: unix.POLLIN}}
 		for {
-			for event := x.event(connection); event != 0; event = x.event(connection) {
-				header := (*[2]byte)(unsafe.Pointer(event))
+			for event := x.event(connection); event != nil; event = x.event(connection) {
+				header := (*[2]byte)(event)
 				button := middleButtonReleased(header[0], header[1])
 				x.free(event)
 				if button {
