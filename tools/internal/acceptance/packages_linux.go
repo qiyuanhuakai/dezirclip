@@ -96,7 +96,7 @@ func (job *packageTest) isolate(name string, old Packages) error {
 		image := "dzc-upgrade-" + name + legacy + ":local"
 		args := []string{"docker", "run", "--rm", "--network=none", "--security-opt=no-new-privileges", "--env", "LC_ALL=C",
 			"-v", tools + ":/tools:ro", "-v", exe + ":/tools/check:ro", "-v", job.fixture + ":" + profileHelper + ":ro",
-			"-v", job.current.Dir + ":/candidate:ro", "-v", old.Dir + ":/baseline:ro", image, "/tools/check", "package-sandbox", name}
+			"-v", job.current.Dir + ":/candidate:ro", "-v", old.Dir + ":/baseline:ro", image, "/tools/check", "guard", "run", "/tools/check", "package-sandbox", name}
 		// Mount nested files only on existing paths under the read-only directory.
 		for _, n := range []string{"check", "profile_fixture"} {
 			if err = os.WriteFile(filepath.Join(tools, n), nil, 0600); err != nil {
@@ -117,7 +117,7 @@ func (job *packageTest) isolate(name string, old Packages) error {
 		"--ro-bind", job.current.Dir, "/candidate", "--ro-bind", exe, "/tools/check", "--ro-bind", bsdtar, "/tools/bsdtar",
 		"--ro-bind", job.fixture, profileHelper, "--chdir", "/tmp", "--setenv", "PATH", "/tools:/usr/bin:/bin",
 		"--setenv", "LC_ALL", "C.UTF-8", "--setenv", "HOME", "/tmp", "--setenv", "XDG_RUNTIME_DIR", "/tmp/runtime",
-		"/bin/sh", "-ec", `mkdir -m700 "$XDG_RUNTIME_DIR"; exec xvfb-run -a -s "-screen 0 1280x900x24 -nolisten tcp" dbus-run-session -- /tools/check package-sandbox "$1"`, "worker", name}
+		"/tools/check", "guard", "run", "/bin/sh", "-ec", `mkdir -m700 "$XDG_RUNTIME_DIR"; exec xvfb-run -a -s "-screen 0 1280x900x24 -nolisten tcp" dbus-run-session -- /tools/check package-sandbox "$1"`, "worker", name}
 	if old.Version != "" {
 		args = slices.Insert(args, 1, "--ro-bind", old.Dir, "/baseline")
 	}

@@ -15,9 +15,10 @@ case "$1" in
       version=$(dist/dzc-dev version check | jq -er '.Version')
       install -d "$RUNNER_TEMP/arch-release"
       docker run --rm --network none --user "$(id -u):$(id -g)" \
+        -v "$GITHUB_WORKSPACE/dist/dzc-dev:/dzc-dev:ro" \
         -v "$GITHUB_WORKSPACE/scripts/bundle-archlinux.sh:/bundle.sh:ro" \
         -v "$packages:/mygo:ro" -v "$RUNNER_TEMP/arch-release:/output" \
-        "$DZC_ARCH_BUILDER_IMAGE" bash /bundle.sh "v$version" \
+        "$DZC_ARCH_BUILDER_IMAGE" /dzc-dev guard run bash /bundle.sh "v$version" \
         "/mygo/DezirClip-MyGo_${version}_amd64.deb" /output
       cp "$RUNNER_TEMP/arch-release/"*.pkg.tar.zst "$RUNNER_TEMP/arch-release/"*.src.tar.gz "$packages/"
     fi
@@ -40,7 +41,8 @@ case "$1" in
   stage)
     if [[ $RUNNER_OS == Linux ]]; then
       docker build --target smoke -t dzc-appimage:smoke -f scripts/compat/appimage-jammy.Dockerfile scripts
-      docker run --rm --network=none --cap-drop ALL -v "$packages:/packages:ro" dzc-appimage:smoke
+      docker run --rm --network=none --cap-drop ALL -v "$packages:/packages:ro" \
+        -v "$PWD/dist/dzc-dev:/dzc-dev:ro" --entrypoint /dzc-dev dzc-appimage:smoke guard run bash /test-appimages.sh
     fi
     flags=(--tag "$GITHUB_REF_NAME")
     if [[ $GITHUB_EVENT_NAME != push ]]; then

@@ -73,6 +73,10 @@ func build(root string, t artifact.Target, packageOnly bool) (string, error) {
 }
 
 func linuxBuild(root, dir string, t artifact.Target, packageOnly bool) error {
+	driver, err := os.Executable()
+	if err != nil {
+		return err
+	}
 	active, err := exec.Command("rustup", "show", "active-toolchain").Output()
 	if err != nil || len(strings.Fields(string(active))) == 0 {
 		return errors.New("rustup toolchain required")
@@ -113,7 +117,7 @@ func linuxBuild(root, dir string, t artifact.Target, packageOnly bool) error {
 		}
 		args = append(args, "-e", "DZC_BUILD_REVISION="+revision, "-e", "GITHUB_SHA="+revision, "-e", "GITHUB_ACTIONS=true", "-e", "DZC_BUILD_SOURCE_ROOT=/source")
 	}
-	args = append(args, image, "bash", "/source/scripts/compat/build-standalone.sh")
+	args = append(args, "-v", driver+":/dzc-dev:ro", image, "/dzc-dev", "guard", "run", "bash", "/source/scripts/compat/build-standalone.sh")
 	return run(root, nil, "docker", args...)
 }
 

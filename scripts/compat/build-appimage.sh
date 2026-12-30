@@ -17,7 +17,7 @@ case "${1:-}" in
             -e PATH="$sysroot/bin:/usr/local/bin:/usr/bin:/bin" \
             -e CARGO_NET_OFFLINE -e CARGO_BUILD_JOBS -e CARGO_PROFILE_RELEASE_LTO -e CARGO_PROFILE_RELEASE_CODEGEN_UNITS \
             -e DZC_TARGET -e DZC_BUILD_REVISION -e CI=true \
-            "${DZC_APPIMAGE_BUILDER:?Missing Jammy SDK}" bash scripts/compat/build-appimage.sh inside-helpers
+            "${DZC_APPIMAGE_BUILDER:?Missing Jammy SDK}" dzc-dev guard run bash scripts/compat/build-appimage.sh inside-helpers
         ;;
     inside-helpers)
         mkdir -p "$HOME/.cargo"
@@ -29,9 +29,10 @@ case "${1:-}" in
         dest=$(realpath "$3")
         test -x "$tools/runtime" && test -f "$tools/appdir/usr/lib/libgtk-4.so.1"
         docker run "${common[@]}" --network=none -v "$deb:/tmp/mygo.deb:ro" \
+            -v "$PWD/dist/dzc-dev:/dzc-dev:ro" \
             -v "$dest:/output" \
             -v "$tools:/tools:ro" -v "$PWD/scripts/compat:/scripts:ro" \
-            "${DZC_APPIMAGE_BUILDER:?Missing Jammy SDK}" bash /scripts/build-appimage.sh inside-mygo
+            "${DZC_APPIMAGE_BUILDER:?Missing Jammy SDK}" /dzc-dev guard run bash /scripts/build-appimage.sh inside-mygo
         ;;
     inside-mygo)
         cd /tmp

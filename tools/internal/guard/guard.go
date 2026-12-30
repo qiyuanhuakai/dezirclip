@@ -5,8 +5,7 @@ package guard
 import (
 	"errors"
 	"fmt"
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/regexp"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +13,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/regexp"
 )
 
 var programs = []string{"node", "nodejs", "npm", "npx", "pnpm", "pnpx", "yarn", "corepack", "python", "python2", "python3", "py", "pip", "pip3", "pipx", "tauri", "deno", "bun"}
@@ -40,7 +42,7 @@ func Trap() bool {
 	fmt.Fprintln(os.Stderr, "retired project runtime invoked:", name)
 	return true
 }
-func install(dir string) error {
+func install(dir string, out io.Writer) error {
 	path, e := os.Executable()
 	if e != nil {
 		return e
@@ -85,9 +87,9 @@ func install(dir string) error {
 	if e = os.Truncate(file, 0); e != nil {
 		return e
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"sentinels": programs, "preinstalled": existing})
+	return json.NewEncoder(out).Encode(map[string]any{"sentinels": programs, "preinstalled": existing})
 }
-func check(dir string) error {
+func check(dir string, out io.Writer) error {
 	b, e := os.ReadFile(filepath.Join(dir, "attempts.log"))
 	if e != nil {
 		return e
@@ -109,7 +111,33 @@ func check(dir string) error {
 			return fmt.Errorf("sentinel for %s was shadowed by %s", n, got)
 		}
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]int{"protected": len(programs), "attempts": 0})
+	return json.NewEncoder(out).Encode(map[string]int{"protected": len(programs), "attempts": 0})
+}
+
+// Inside containers put the sentinels on the container's own filesystem.
+// Wrap the complete operation, including nested commands whose exit statuses
+// the caller may ignore. Diagnostics never enter the child's output stream.
+func runGuarded(args []string) error {
+	if len(args) == 0 || args[0] == "" {
+		return errors.New("guard run needs a command")
+	}
+	tmp, err := os.MkdirTemp("", "dzc-guard-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	dir := filepath.Join(tmp, "bin")
+	if err = install(dir, os.Stderr); err != nil {
+		return err
+	}
+	path := os.Getenv("PATH")
+	if err = os.Setenv("PATH", dir+string(os.PathListSeparator)+path); err != nil {
+		return err
+	}
+	defer os.Setenv("PATH", path)
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return errors.Join(cmd.Run(), check(dir, os.Stderr))
 }
 
 var removed = regexp.MustCompile(`(?i)(^|/)([^/]*\.(py|pyc|pyw|pyo|mjs|cjs|ts|tsx)|package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|yarn\.lock|requirements[^/]*\.txt|pyproject\.toml|Pipfile|\.npmrc)$`)
@@ -196,16 +224,19 @@ func audit(root string) error {
 	return json.NewEncoder(os.Stdout).Encode(map[string]int{"checked_sources": count, "retired_dependencies": 0})
 }
 func Command(root string, args []string) error {
+	if len(args) > 0 && args[0] == "run" {
+		return runGuarded(args[1:])
+	}
 	if len(args) == 1 && args[0] == "audit" {
 		return audit(root)
 	}
 	if len(args) == 2 {
 		switch args[0] {
 		case "install":
-			return install(args[1])
+			return install(args[1], os.Stdout)
 		case "check":
-			return check(args[1])
+			return check(args[1], os.Stdout)
 		}
 	}
-	return errors.New("guard install DIR | check DIR | audit")
+	return errors.New("guard install DIR | check DIR | audit | run COMMAND [ARGS...]")
 }

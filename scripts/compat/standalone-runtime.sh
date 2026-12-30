@@ -8,4 +8,4 @@ else
     install_runtime_apt_packages libdbus-1-3 libgcc-s1 >/dev/null
 fi
 getconf GNU_LIBC_VERSION
-/dzc-dev --root /source verify package "$1" --revision "$2"
+/dzc-dev guard run /dzc-dev --root /source verify package "$1" --revision "$2"

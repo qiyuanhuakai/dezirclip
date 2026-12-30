@@ -26,7 +26,7 @@ import (
 
 const usage = `dzc-dev [--root DIR] COMMAND
   ci plan | check
-  guard install DIR | check DIR | audit
+  guard install DIR | check DIR | audit | run COMMAND [ARGS...]
   version check [vX.Y.Z]    verify the workspace, mirrors and optional tag notes
   version set vX.Y.Z        stage and apply a forward release bump
   generate --check   verify all generated groups
@@ -72,6 +72,11 @@ func repository(dir string, explicit bool) (string, error) {
 }
 
 func run(args []string) error {
+	// A package-only sandbox has no checkout. It may guard a child process,
+	// but must not silently skip a source audit.
+	if len(args) > 1 && args[0] == "guard" && args[1] == "run" {
+		return guard.Command("", args[1:])
+	}
 	if len(args) == 2 && args[0] == "package-sandbox" {
 		return acceptance.PackageChild(args[1])
 	}
