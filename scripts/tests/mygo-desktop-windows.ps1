@@ -2015,6 +2015,21 @@ public class FixtureEditor {
     Write-Host ("Editor length={0}, exact={1}, focused={2}, foreground={3}, editor window={4}" -f
         $edit.Text.Length, ($edit.Text -ceq $marker), $edit.Focused, [MyGoInput]::GetForegroundWindow(), $form.Handle)
     Write-Host ("Synthetic editor input diagnostics:`n" + $edit.InputDiagnostics())
+    if ($NativeMain -and $UpdateInstaller) {
+        # Distinguish a missing synthetic entry from an unavailable UIA
+        # rectangle on ARM64. Never log the contents of the active profile.
+        try {
+            $latest = & $profileTool $fixtureDatabase latest | ConvertFrom-Json
+            Write-Host "Installed fixture lookup exit=$LASTEXITCODE latestMatches=$($latest.content -ceq $marker)"
+            if ($main -and !$main.HasExited) {
+                $main.Refresh()
+                $hwnd = $main.MainWindowHandle
+                $bounds = [MyGoInput+Rect]::new()
+                $found = [MyGoInput]::GetWindowRect($hwnd, [ref]$bounds)
+                Write-Host "Installed main visible=$([MyGoInput]::IsWindowVisible($hwnd)) rectAvailable=$found left=$($bounds.left) top=$($bounds.top) right=$($bounds.right) bottom=$($bounds.bottom)"
+            }
+        } catch { Write-Host 'Installed fixture diagnostics unavailable' }
+    }
     if ($Lifecycle) {
         $foreground = [Windows.Automation.AutomationElement]::FromHandle([MyGoInput]::GetForegroundWindow())
         Write-Host ("Lifecycle foreground: {0}, pid={1}" -f $foreground.Current.Name, $foreground.Current.ProcessId)

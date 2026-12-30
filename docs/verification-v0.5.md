@@ -1,5 +1,7 @@
 # 0.5 迁移与验收记录
 
+[原始过渡版规格](specs/spec-v0.5.md)按立项时的内容存档。已执行的检查、实际交付范围及未验证项以各候选版的记录为准。
+
 按实施时间保留开发机、托管运行器与公开包的不同证据。基线表中的路径对应 [0.4.4 源码树](https://github.com/qiyuanhuakai/dezirclip/tree/v0.4.4)。复跑现行检查请用 [Go 工具和平台环境说明](ci.md)，交互与内存数据见[合成样本](evidence/v0.5/README.md)。
 
 ## M0 基线
@@ -385,3 +387,16 @@ Windows 通过 `go -C tools test -mod=readonly ./...`、`go -C tools vet ./...`�
 ### 范围
 
 本次仅发布预览版。macOS 使用临时签名，未获 Apple 公证。这里的 DMG 安装、替换与回滚发生在托管环境，不能证明用户设备更新后的辅助功能或录屏授权仍有效。M4 列出的物理设备、系统授权与未来版本升级仍需单独验收。
+
+## M5 · v0.5.0-rc.2 发行验收
+
+- [提交 7399ef35](https://github.com/qiyuanhuakai/dezirclip/commit/7399ef35911d8a42bf90979613f51db637113ad0) 经[发布第 2 轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52710470601/attempts/2)上线。[独立封存复核](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52715386125)成功。
+- [首轮 Windows ARM64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52710470601/job/163136623348) 记录了从 0.4.4 升级后查找合成条目超时。失败时的 UIA 树中有 3 个同名节点。列表项、分组和文本的边界均为 `0,0,0,0`，均报告未离屏。按位置查找也未命中可用目标。当轮未保留对应数据库查询和窗口像素，无法据此断定画面缺项或记录丢失。
+- [第二轮补跑](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52710470601/job/163142472939)与[独立 ARM64 重放](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52741368135/job/163235692519)均通过。重放使用 `replay-windows-arm64`，标签 `v0.5.0-rc.2`，来源为运行 `52710470601` 第 2 轮。已覆盖 0.3.3 和 0.4.4 Native 升级、历史和设置、覆盖替换及重启。未复现首轮定位异常。
+- [公开附件](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0-rc.2)共 32 个产品文件，其中 10 份为桌面更新签名，另有 1 份 [封存清单](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.5.0-rc.2/dezirclip-candidate.json)。清单 SHA-256 为 `6b8a34cb276de31645c3364817d046d899cd17a795e72bcbe39aac66a1644c64`。发布时 Native Preview 指向 0.5.0-rc.2，索引 SHA-256 为 `186a4a86c385159f4cc4954bbb671154b1c14c33cd082fb62bd1e5e34b1585a8`。Preview 随后由更新的候选版接替。
+
+## M5 · v0.5.0-rc.3 发行验收
+
+- [提交 82722892](https://github.com/qiyuanhuakai/dezirclip/commit/8272289282d1343e10b999d170a3780f1a3a403f) 的[开发检查](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52730620475)和 [macOS 检查](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52730620410)通过。首轮发布中 Linux ARM64 的 0.3.3 AppImage 验收超时，Apple Silicon 构建排队后取消。[发布第 2 轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52731010570/attempts/2)补齐两项，两个 macOS 架构均有发布。
+- [公开版本](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0-rc.3)的 32 个产品文件共 305,399,536 字节。逐件下载并核对发行摘要、10 份桌面更新签名、4 份 CLI 校验文件和[封存清单](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.5.0-rc.3/dezirclip-candidate.json)，清单 SHA-256 为 `a3375aef687d41ee63a9a80932b9b887614bb488f725a7d97a320cfbc8ca95e4`。
+- 当时的 Native Preview 索引 SHA-256 为 `599643c7d24cc71ccdcf2ef6d931a6ec87271de8578177cd3f0f8408d4315e93`。六个平台的更新链接和签名、两种架构的 AppImage 预览别名均已读回。Native Stable 与 GitHub Latest 保持 0.4.4，两个旧桌面索引保持原样。
