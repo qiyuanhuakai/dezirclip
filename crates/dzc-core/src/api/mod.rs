@@ -31,7 +31,6 @@ pub const DATABASE_SCHEMA_VERSION: i32 = crate::infrastructure::repository::migr
 pub use crate::infrastructure::data_paths::cli_database_path as resolve_database_path;
 pub use crate::infrastructure::data_paths::{
     portable_data_dir as portable_desktop_data_dir, select_data_dir as resolve_desktop_data_dir,
-    startup_database_path as resolve_startup_database_path,
 };
 
 pub use crate::infrastructure::repository::{

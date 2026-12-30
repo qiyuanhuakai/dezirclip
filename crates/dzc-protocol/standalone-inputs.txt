@@ -1,7 +1,8 @@
 Cargo.toml
 Cargo.lock
 crates
-packaging/icons
+packaging/icons/icon.ico
+packaging/icons/tray-icon.png
 design/themes
 design/minimal.theme.json
 design/contract

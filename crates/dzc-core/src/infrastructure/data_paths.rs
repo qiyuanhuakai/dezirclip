@@ -14,29 +14,17 @@ pub fn select_data_dir(default_dir: &Path, executable_dir: Option<&Path>) -> Pat
     if let Some(portable) = portable_data_dir(executable_dir) {
         return portable;
     }
-    redirected_data_dir(default_dir, Path::is_dir)
-}
-
-fn redirected_data_dir(default_dir: &Path, usable: fn(&Path) -> bool) -> PathBuf {
     if let Ok(value) = std::fs::read_to_string(default_dir.join(REDIRECT_NAME)) {
         let custom = PathBuf::from(value.trim());
-        if !value.trim().is_empty() && usable(&custom) {
+        if !value.trim().is_empty() && custom.is_dir() {
             return custom;
         }
     }
     default_dir.to_path_buf()
 }
 
-fn profile_exists(directory: &Path, allow_redirect: bool) -> bool {
-    directory.join(DATABASE_NAME).exists()
-        || (allow_redirect && directory.join(REDIRECT_NAME).exists())
-}
-
-fn profile_base<'a>(current: &'a Path, legacy: Option<&'a Path>, current_redirect_counts: bool) -> &'a Path {
-    if profile_exists(current, current_redirect_counts) {
-        return current;
-    }
-    legacy.filter(|directory| profile_exists(directory, true)).unwrap_or(current)
+fn profile_exists(directory: &Path) -> bool {
+    directory.join(DATABASE_NAME).exists() || directory.join(REDIRECT_NAME).exists()
 }
 
 pub fn cli_database_path(
@@ -44,22 +32,12 @@ pub fn cli_database_path(
     legacy_dir: &Path,
     executable_dir: Option<&Path>,
 ) -> PathBuf {
-    let base = profile_base(default_dir, Some(legacy_dir), true);
+    let base = if !profile_exists(default_dir) && profile_exists(legacy_dir) {
+        legacy_dir
+    } else {
+        default_dir
+    };
     select_data_dir(base, executable_dir).join(DATABASE_NAME)
-}
-
-/// Resolve the pre-WebView probe path without creating or migrating a profile.
-pub fn startup_database_path(
-    default_dir: Option<&Path>,
-    legacy_dir: Option<&Path>,
-    executable_dir: Option<&Path>,
-) -> Option<PathBuf> {
-    // Desktop startup probes used the portable DB only when it already existed.
-    if let Some(portable_db) = executable_dir.map(|dir| dir.join("data").join(DATABASE_NAME)).filter(|path| path.exists()) {
-        return Some(portable_db);
-    }
-    let base = profile_base(default_dir?, legacy_dir, false);
-    Some(redirected_data_dir(base, Path::exists).join(DATABASE_NAME))
 }
 
 #[cfg(test)]
@@ -129,29 +107,28 @@ mod tests {
     }
 
     #[test]
-    fn startup_probe_preserves_portable_and_legacy_precedence() {
-        let base = std::env::temp_dir().join(format!("dzc-startup-paths-{}", uuid::Uuid::new_v4()));
+    fn cli_prefers_even_empty_portable_data_then_current_then_legacy() {
+        let base = std::env::temp_dir().join(format!("dzc-cli-paths-{}", uuid::Uuid::new_v4()));
         let current = base.join("current");
         let legacy = base.join("legacy");
         let data = base.join("data");
-        for directory in [&current, &legacy, &data] {
+        for directory in [&current, &legacy] {
             std::fs::create_dir_all(directory).unwrap();
         }
+        let legacy_db = legacy.join(DATABASE_NAME);
+        std::fs::write(&legacy_db, b"legacy database").unwrap();
+        let cli = || cli_database_path(&current, &legacy, Some(&base));
+        assert_eq!(cli(), legacy_db);
         let redirect = base.join("自定义");
         std::fs::write(&redirect, b"regular file").unwrap();
         std::fs::write(current.join(REDIRECT_NAME), redirect.to_str().unwrap()).unwrap();
-        let legacy_db = legacy.join(DATABASE_NAME);
-        std::fs::write(&legacy_db, b"legacy database").unwrap();
-        let early = || startup_database_path(Some(&current), Some(&legacy), Some(&base)).unwrap();
-
-        assert_eq!(early(), legacy_db);
-        assert_eq!(cli_database_path(&current, &legacy, Some(&base)), data.join(DATABASE_NAME));
-        let portable_db = data.join(DATABASE_NAME);
-        std::fs::write(&portable_db, b"portable database").unwrap();
-        assert_eq!(startup_database_path(None, None, Some(&base)), Some(portable_db.clone()));
-        std::fs::remove_file(portable_db).unwrap();
+        assert_eq!(cli(), current.join(DATABASE_NAME));
         std::fs::write(current.join(DATABASE_NAME), b"current database").unwrap();
-        assert_eq!(early(), redirect.join(DATABASE_NAME));
+        std::fs::create_dir(&data).unwrap();
+        let portable_db = data.join(DATABASE_NAME);
+        assert_eq!(cli(), portable_db);
+        std::fs::write(&portable_db, b"portable database").unwrap();
+        assert_eq!(cli(), portable_db);
         assert_eq!(cli_database_path(&current, &legacy, None), current.join(DATABASE_NAME));
         std::fs::remove_dir_all(base).unwrap();
     }
