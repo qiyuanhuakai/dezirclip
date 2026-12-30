@@ -310,7 +310,7 @@ Windows 通过 `go -C tools test -mod=readonly ./...`、`go -C tools vet ./...`�
 - `0cee4a79`、`0c2c2532` 将平台归档、封存、独立复核和恢复交给 Go 工具。离线 `release rehearse` 使用临时密钥。分别检查缺少平台、上传中断、封存中断、已公开而通道未同步、替换索引后响应丢失与重复执行。缺件不能封存。其余情形重读已有内容，拒绝同名异内容的附件。
 - [v0.3.3 只读复核](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52667308786) 绑定 [51934303561](https://github.com/qiyuanhuakai/dezirclip/actions/runs/51934303561/attempts/1)，比对 52 个附件和 18 份签名。[v0.4.4 恢复演练](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52667307382) 绑定 [52519931503](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52519931503/attempts/1)，比对 32 个附件和 10 份签名。两次均在 `1f1e3706` 读回，未修改已有发行或通道。
 - `adfb5b34` 将禁止调用已退役工具的检查扩展到容器子进程。Windows 和 Linux 上测试外层命令忽略子进程非零退出码，仍能检出调用。隔离构建及安装容器内也分别触发过拒绝样例。此检查覆盖项目自己的命令链，仍需审阅外部工具本身的依赖。
-- [Windows x64 旧包复演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52669460866) 使用已发行的 0.3.3 与 0.4.4，验证安装、资料保留、注册、拖动、粘贴、重启和快贴。新候选还须检查新模块和两条独立的直升路径。
+- [Windows x64 旧包复演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52669460866) 使用已发行的 0.3.3 与 0.4.4，验证安装、资料保留、注册、拖动、粘贴、重启和快贴。该记录仅覆盖旧包，RC.1 的证据见 M5。
 
 ## M4 兼容与实现取舍
 
@@ -336,3 +336,52 @@ Windows 通过 `go -C tools test -mod=readonly ./...`、`go -C tools vet ./...`�
 - X11 在独立会话实测窗口唤醒、主界面与快贴焦点、快捷键、设置、文件拖动、鼠标中键、保护、预览、空闲回收和独立画布。Sway 在 `e5e4c464` 调整设置滚动等待后通过全部 15 项，覆盖无权限降级、剪贴板所有权、连续唤醒、隐私、条目、搜索、编辑、贴边与环形面板、拖放、截图、二维码和 OCR。
 - GNOME Shell 在 Debian 13 的 48.7 和 Fedora 44 的 50.0 隔离会话验证扩展及剪贴板，KWin 6.3.6 在单独会话验证数据控制协议和多种 MIME。无权自动记录时仍提供手动入口。这里没有把一次合成器测试当作其他桌面的授权结果。
 - 托管及虚拟会话无法代表物理多屏热拔插、休眠和真实授权弹窗。Windows 中文输入法完整组合与 Narrator 播报、不同显卡的桌面材质、GNOME 与 KDE 实机门户、Intel 与 Apple Silicon 更新后的辅助功能及录屏授权、macOS 13 真机验证仍需独立记录。临时签名不提供 Apple 公证。0.5 RC → 0.5 正式版、跳版升级至 1.0 需要对应未来发布包。
+
+## M5 · v0.5.0-rc.1 发行验收
+
+### 发行前演练
+
+- [分支演练 #52681685122，第 2 轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52681685122/attempts/2) 使用临时签名测试 32 项产品文件和两个历史客户端。首轮 Windows x64 视频首帧解码失败，前一稳定版和本轮的解码实现、视频样本一致。保留原 3 秒上限与断言，在本机用相同 IPC 特性连续和并发各 18 次未复现。补跑用时 647 ms，无法单凭这次结果确定首轮失败的原因。
+- GitHub 保留 24 项已通过作业。独立读取第 2 轮报告，对照各轮作业和归档 ID、SHA-256 以及产生时间。10 份打包归档和 4 份安装验收报告均来自首轮，源码准入来自第 2 轮。Windows x64 通过 15 项集成及 25 项桌面测试，包含 Win+V 取消、接管、实际按键唤醒及还原。Intel Mac 实测搜索、粘贴回到 AppKit 编辑器、单环和双环唤出及关闭，已用票据再次提交被拒绝。
+- 另行下载演练用的 Linux x64 DEB 和两个系统的 CLI 压缩包。DEB 解包后使用隔离资料做旧版直升及旧主题往返，Windows x64 CLI 通过 6 项集成，Linux x64 CLI 通过 5 项集成及 glibc 2.28、2.35、2.36 检查。此处的 Windows ARM64 独立 CLI 为静态核查，桌面安装器另有原生运行证据。
+
+[独立复测 #52686697415，第 1 轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52686697415) 指定同一提交、原演练号和第 2 轮，在 Windows、Linux 的 x64 和 ARM64 上重新执行安装与升级验收。四项全部通过。
+
+### 标签与草稿恢复
+
+[RC.1](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0-rc.1) 对应提交 [`3e8eece7e9a9bd6191e6c6911a5bfb7d05f6d6ac`](https://github.com/qiyuanhuakai/dezirclip/commit/3e8eece7e9a9bd6191e6c6911a5bfb7d05f6d6ac)。该提交的 [master CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52687537647) 与 [macOS 双架构检查](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52687537674) 均独立通过。
+
+| 检查点 | 结果 |
+| --- | --- |
+| [标签运行 #52687575775，第 1 轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52687575775/attempts/1) | 源码、10 个打包任务和 4 个安装任务通过。两个旧客户端都接受本次 10 份正式更新签名。创建草稿后随即查询列表未读到草稿，上传作业停止。随后独立读到空草稿 `503500254`，未公开。 |
+| [同一运行第 2 轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52687575775/attempts/2) | 仅补跑上传及读回，使用首轮全部 15 份输入，保留同一标签与草稿。32 份产品附件共 305,612,059 字节。按标签注记 `review-before-seal` 停在上传完成处。 |
+| [独立复核和恢复发布 #52692401379，第 1 轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52692401379) | `resume-dual-draft` 以标签运行第 2 轮为原始凭据，先由独立作业只读重建和复核，另一个作业验证回执后封存、公开并同步。GitHub 记录的发布时间为 2026-12-30 06:11:57 UTC。 |
+| [公开复核 #52692743343](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52692743343) 与 [恢复复演 #52692742601](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52692742601) | 均在第 1 轮通过，指定标签运行第 2 轮。后者对真实公开制品只读复核，写入中断、切换及恢复通过隔离存储重演。没有人为中断在线通道。 |
+
+发布后在 [`b0c592d5`](https://github.com/qiyuanhuakai/dezirclip/commit/b0c592d5ffb90418d80afa7e45d08cb4e1860904) 为上述列表延迟增加有界重查。模拟延迟可见和创建响应丢失的回归测试在原实现上失败，修复后通过，始终只提交一次创建请求。该修改只影响后续发布工具，未改动 RC.1 的标签和程序。
+
+### 公开下载与版本选择
+
+- 独立下载 33 项附件，对照公开元数据、上传回执和[封存清单](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.5.0-rc.1/dezirclip-candidate.json)。32 个产品文件的 ID、长度、摘要与原草稿一致，六个桌面构建均绑定该提交和对应架构。清单 SHA-256 为 `d1cd26e48709a1826ffd8960f5252ef2e5f5868e9a6cb1bda94c6b22c5bfdb08`。
+- Windows 4 件、Linux 14 件、Arch 2 件、macOS 4 件、独立 CLI 8 件。Windows 桌面仅提供 NSIS，两个 Windows ZIP 为 CLI。未发布 Flatpak。用 0.3.3 和 0.4.4 源码分别编译原生更新验证器，各自验证公开的 10 份签名。此项验证签名和绑定，安装与重启由平台任务另测。
+- 从无需登录的下载地址读回 4 个索引、2 个 AppImage 预览别名和清单。[Native Preview](https://github.com/qiyuanhuakai/dezirclip/releases/download/updater-channels/native-preview.json) 的 SHA-256 为 `c87b2d1c3dd83e686adb68c6680228bca48900e8760fa7a65fcff5429305cbcf`，六个平台的链接和签名逐项匹配。两份旧索引和 Native Stable 的 ID 及摘要均未变。GitHub Latest 和 Native Stable 仍为 0.4.4。
+- 用已发布 Linux x64 客户端读取上述索引。0.3.3、0.4.4 Native 的 Preview 选择 RC.1，RC.1 认为自身已是最新，切回 Stable 不降级。0.3.3 使用旧桌面索引时不会跨端换装。错架构样本被拒绝。
+- 两份预览别名与该预览版附件中的对应 `.zsync` 逐字节一致。用 0.4.4 AppImage 作种子，校验公开地址后在临时副本只改下载地址，使用本机 Range 服务和 zsync 重建。amd64 复用 11,423,744 字节，aarch64 复用 11,071,488 字节。两个重建结果都与公开文件逐字节一致。本项不覆盖各网络环境的 GitHub CDN 分段传输。
+
+### 公开安装包复测
+
+- 从公开附件重新解包独立 CLI。Windows x64 通过 6 项集成，Windows ARM64 做静态检查。Linux x64 通过 5 项集成及 glibc 2.28、2.35、2.36 检查。
+- 解包公开的 Linux x64 DEB，核对 `dzc build-info` 中的源提交。在隔离资料上分别从已发行的 0.3.3 Native 和 0.4.4 Native 直升，复查加密备份还原、旧版主题校验、V1 与带资源主题包的字节往返。
+- 同一份 DEB 通过 2 项集成、离线预览、Sway 的 15 项及 X11 的 13 项桌面场景。按各自指定的场景清单统计，均无失败、无缺项。这里使用的是解包目录，系统安装和升级另见前述平台作业。
+
+### 0.3.3 Tauri 的手动迁移
+
+在 Ubuntu 24.04 的隔离 X11 会话中，按 0.3.3 封存清单核对 Tauri x64 DEB 与签名文件。使用随包 CLI 加入 1 条合成数据，另由旧图形应用自动捕获 2 条输入。测试资料启用持久化并关闭旧自启动。退出旧客户端后，确认没有启用的旧自启文件，导出加密备份，单独启动 Native。没有让两个桌面同时占用同一资料目录。
+
+- 直接启动时 3 条记录保留，校验格式 24 快照和格式 25 活动库，Native 捕获新内容后共 4 条。
+- 分别用两份副本制造 3 条与 1 条记录的目录冲突。桌面启动端点列出两个候选，拒绝列表外路径。分别选择各自目录，未选库的 SHA-256 保持不变。备份可导入独立新库，旧程序可以打开在其他目录恢复的格式 24 数据。
+- 空白资料另测默认行为。未启用持久化时，能在桌面看到本次复制的内容，退出后数据库的记录数仍为 0。单查落盘条数不能判断监听是否生效。
+
+### 范围
+
+本次仅发布预览版。macOS 使用临时签名，未获 Apple 公证。这里的 DMG 安装、替换与回滚发生在托管环境，不能证明用户设备更新后的辅助功能或录屏授权仍有效。M4 列出的物理设备、系统授权与未来版本升级仍需单独验收。

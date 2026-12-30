@@ -117,7 +117,7 @@ If you see **Sign-in needed**, save your work and sign out of GNOME, then sign b
 1. Open DezirClip and copy as usual. New profiles show the main window by default. Upgrades preserve your **Silent Start** setting.
 2. Open history from the tray or press `Ctrl+Alt+V` on Windows and Linux, or `⌘⇧V` on macOS. Search for an entry, pin it, or add a tag.
 3. Press `Alt+C` (`⌥C` on macOS) for Quick Paste. Use the arrow keys to select, `Enter` to confirm, and `Esc` to dismiss. Change the shortcut or switch between the list and ring layouts in Settings.
-4. Use Settings to change themes, configure privacy rules, or export a backup. History stays on your computer. Export a backup and import it on another computer to move your data.
+4. To keep new clipboard history after you quit, turn on **Settings → Clipboard → Persistent Storage**. Fresh profiles keep new captures in memory by default. Upgrades preserve your choice. To move saved history to another computer, export an encrypted backup and import it there.
 
 In **Quick Paste**, select a type below the search field to narrow the list. Select it again to clear the filter without losing the search text. The single ring previews the highlighted entry in the center. In the double ring, choose a type on the inner ring to see its most recent entries on the outside. **1** is the newest entry in the current ring. Drag the center to the left, right or top edge to dock the ring. Click the arrow to collapse it and hover over the handle to expand it.
 

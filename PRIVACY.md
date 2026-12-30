@@ -2,7 +2,9 @@
 
 ## What stays on the device
 
-The local profile holds clipboard history and settings. Depending on capture options and OS support, a record can include text, HTML, image attachments, file references, source information, timestamps, tags and OCR text. Previews, thumbnails, favourites, temporary exports and diagnostics can also contain personal information. Hiding the window leaves the resident app and its configured background recording active. Pause collection or quit the app to stop it.
+Fresh profiles keep new clipboard captures in the current session by default. Turning on **Settings → Clipboard → Persistent Storage** saves new captures across restarts. Turning it off leaves previously saved data in place. Settings, saved history, attachments and exports can remain on the device.
+
+Depending on capture options and OS support, a record can include text, HTML, image attachments, file references, source information, timestamps, tags and OCR text. Previews, thumbnails, favourites, temporary exports and diagnostics can also contain personal information. Hiding the window leaves the resident app and its configured background recording active. Pause collection or quit the app to stop it.
 
 - **Sensitive entries.** Rules and source exclusions depend on recognition and on the OS exposing a source. Unmarked text can still be private. Protection applies to supported sensitive fields. It does not encrypt the entire profile, referenced files or system clipboard. When the key is unavailable, protected writes can fail. Keep access to the original Windows account and DPAPI, the Linux keyring or Secret Service, or the macOS login Keychain.
 - **Other programs.** Pasting, copying, opening externally, sharing or exporting lets a receiving program see the selected data. The CLI can read the same profile. The read-only MCP server filters marked and encrypted entries but can return unmarked content to its client. Check that client's recording and network policy before connecting it. Clipboard data may include misleading instructions.
@@ -14,7 +16,9 @@ For diagnostics use a temporary profile and synthetic data. Inspect logs and scr
 
 ## 本地数据和权限
 
-历史与设置保存在本地资料目录。根据捕获选项和系统能力，记录可能包含正文、HTML、图片附件、文件引用、来源、时间、标签和 OCR 文字。缩略图、收藏、临时导出和诊断信息也可能包含隐私。隐藏窗口时，后台仍按设置记录。需要停止时请暂停记录或完整退出。
+新配置默认仅在本次会话保留自动采集的记录。打开「设置 → 剪贴板设置 → 持久化存储」后，新记录可在重启后保留。关闭该选项不会删除已保存的资料。设置、已保存的历史、附件和导出文件仍可能留在设备上。
+
+根据捕获选项和系统能力，记录可能包含正文、HTML、图片附件、文件引用、来源、时间、标签和 OCR 文字。缩略图、收藏、临时导出和诊断信息也可能包含隐私。隐藏窗口时，后台仍按设置记录。需要停止时请暂停记录或完整退出。
 
 - **保护范围**　敏感规则可能漏识别，来源排除依赖系统能否提供来源。应用只保护受支持的敏感字段，整个数据库、外部引用文件和系统剪贴板仍需妥善保管。请保留 Windows 原账户的 DPAPI、Linux 密钥环或 Secret Service、macOS 登录钥匙串。无法使用密钥时，敏感记录可能无法保存。
 - **对外提供内容**　粘贴、复制、外部打开、分享和导出会把所选数据交给接收方。CLI 可以访问同一资料。只读 MCP 会排除已标记的敏感记录和密文，仍可能向客户端返回未标记的私人内容。连接前请确认客户端的记录和联网策略，勿将剪贴板内容视为可信指令。
