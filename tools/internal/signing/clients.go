@@ -24,16 +24,25 @@ type Fixture struct {
 	Path, Version, Public, Signature string
 }
 
+func clientEnvironment(env []string) []string {
+	clean := make([]string, 0, len(env))
+	for _, item := range env {
+		key, _, _ := strings.Cut(item, "=")
+		if !signingVariable(key) {
+			clean = append(clean, item)
+		}
+	}
+	return clean
+}
+
 // TestClients builds the entire historical desktop test package with an
 // additional test file. The actual updater implementation stays unmodified.
 func TestClients(root string, fixtures []Fixture) error {
 	if len(fixtures) == 0 {
 		return errors.New("no updater compatibility fixtures")
 	}
-	for _, name := range []string{"TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"} {
-		if os.Getenv(name) != "" {
-			return errors.New("client verification must run without signing credentials")
-		}
+	if hasSigningCredentials() {
+		return errors.New("client verification must run without signing credentials")
 	}
 	public, err := Config(root)
 	if err != nil {
@@ -62,7 +71,7 @@ func TestClients(root string, fixtures []Fixture) error {
 		cmd := exec.Command(name, args...)
 		cmd.Dir = dir
 		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-		cmd.Env = append(os.Environ(), "GOWORK=off", "CGO_ENABLED=0", "DZC_SIGNED_FIXTURES="+filepath.Join(tmp, "fixtures.json"))
+		cmd.Env = append(clientEnvironment(os.Environ()), "GOWORK=off", "CGO_ENABLED=0", "DZC_SIGNED_FIXTURES="+filepath.Join(tmp, "fixtures.json"))
 		return cmd.Run()
 	}
 	for _, c := range clients {

@@ -60,7 +60,7 @@ func Command(root string, args []string, verify bool) error {
 	var signer Signer
 	if !verify {
 		if rehearsal != "" {
-			if os.Getenv("TAURI_SIGNING_PRIVATE_KEY") != "" || os.Getenv("TAURI_SIGNING_PRIVATE_KEY_PASSWORD") != "" {
+			if hasSigningCredentials() {
 				return errors.New("rehearsal must not receive release credentials")
 			}
 			signer, err = Disposable()

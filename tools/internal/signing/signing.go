@@ -94,16 +94,40 @@ func Disposable() (Signer, error) {
 	return Signer{Key{public}, private}, nil
 }
 
-// The names are retained so upgrading the release tools does not rotate keys.
+const (
+	privateKeyEnv = "DZC_SIGNING_PRIVATE_KEY"
+	passwordEnv   = "DZC_SIGNING_PRIVATE_KEY_PASSWORD"
+)
+
+// Only the workflow maps the existing repository secrets into DZC variables.
+// Also reject old names at verification boundaries during the migration.
+func signingVariable(name string) bool {
+	switch strings.ToUpper(name) {
+	case privateKeyEnv, passwordEnv, "TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD":
+		return true
+	}
+	return false
+}
+
+func hasSigningCredentials() bool {
+	for _, entry := range os.Environ() {
+		name, value, _ := strings.Cut(entry, "=")
+		if value != "" && signingVariable(name) {
+			return true
+		}
+	}
+	return false
+}
+
 // Never receive a password or private key in argv, invoke an external process
 // with them, or include the library's private-key parser errors in diagnostics.
 func FromEnvironment(expected Key) (Signer, error) {
-	data, err := decode(os.Getenv("TAURI_SIGNING_PRIVATE_KEY"))
+	data, err := decode(os.Getenv(privateKeyEnv))
 	if err != nil {
 		return Signer{}, errors.New("missing or malformed signing secret")
 	}
 	defer clear(data)
-	password := os.Getenv("TAURI_SIGNING_PRIVATE_KEY_PASSWORD")
+	password := os.Getenv(passwordEnv)
 	var key minisign.PrivateKey
 	if minisign.IsEncrypted(data) {
 		key, err = minisign.DecryptKey(password, data)

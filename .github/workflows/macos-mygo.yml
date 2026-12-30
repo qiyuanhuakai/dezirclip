@@ -7,9 +7,9 @@ on:
         type: boolean
         default: false
     secrets:
-      TAURI_SIGNING_PRIVATE_KEY:
+      DZC_SIGNING_PRIVATE_KEY:
         required: false
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+      DZC_SIGNING_PRIVATE_KEY_PASSWORD:
         required: false
       MACOS_DEVELOPER_ID_P12:
         required: false
@@ -110,8 +110,8 @@ jobs:
         run: bash scripts/bundle-macos.sh package
       - name: Sign the verified DMG for the updater
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.release && github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.release && github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          DZC_SIGNING_PRIVATE_KEY: ${{ inputs.release && github.ref_type == 'tag' && secrets.DZC_SIGNING_PRIVATE_KEY || '' }}
+          DZC_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.release && github.ref_type == 'tag' && secrets.DZC_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           set -euo pipefail
           if [[ "${{ inputs.release }}" == true ]]; then

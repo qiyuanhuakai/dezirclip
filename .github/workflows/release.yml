@@ -105,8 +105,8 @@ jobs:
     with:
       release: ${{ github.event_name == 'push' }}
     secrets:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+      DZC_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+      DZC_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
       MACOS_DEVELOPER_ID_P12: ${{ github.event_name == 'push' && secrets.MACOS_DEVELOPER_ID_P12 || '' }}
       MACOS_DEVELOPER_ID_PASSWORD: ${{ github.event_name == 'push' && secrets.MACOS_DEVELOPER_ID_PASSWORD || '' }}
       MACOS_TEAM_ID: ${{ github.event_name == 'push' && secrets.MACOS_TEAM_ID || '' }}
@@ -194,8 +194,8 @@ jobs:
       - name: Sign updater products
         shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          DZC_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          DZC_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: bash scripts/ci/desktop-release.sh sign
       - name: Verify final files and bind the producer, build identity and attempt
         shell: bash

@@ -90,16 +90,20 @@ func TestRehearsalCannotUseProductionCredentials(t *testing.T) {
 	}
 	pub := filepath.Join(dir, "public")
 	root := filepath.Join("..", "..", "..")
-	t.Setenv("TAURI_SIGNING_PRIVATE_KEY", "test-only-invalid-key")
-	t.Setenv("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "")
 	args := []string{"--rehearsal-public-key", pub, fixture}
-	if Command(root, args, false) == nil {
-		t.Fatal("credentials allowed during rehearsal")
+	for _, key := range []string{"DZC_SIGNING_PRIVATE_KEY", "DZC_SIGNING_PRIVATE_KEY_PASSWORD", "TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"} {
+		t.Setenv(key, "test-only-invalid-secret")
+		if Command(root, args, false) == nil {
+			t.Fatalf("%s allowed during rehearsal", key)
+		}
+		if err := TestClients(root, []Fixture{{}}); err == nil || !strings.Contains(err.Error(), "without signing credentials") {
+			t.Fatalf("verification accepted %s", key)
+		}
+		if _, err := os.Stat(pub); !os.IsNotExist(err) {
+			t.Fatal("partial public key")
+		}
+		t.Setenv(key, "")
 	}
-	if _, err := os.Stat(pub); !os.IsNotExist(err) {
-		t.Fatal("partial public key")
-	}
-	t.Setenv("TAURI_SIGNING_PRIVATE_KEY", "")
 	if err := Command(root, args, false); err != nil {
 		t.Fatal(err)
 	}
@@ -108,5 +112,35 @@ func TestRehearsalCannotUseProductionCredentials(t *testing.T) {
 	}
 	if err := Command(root, []string{fixture}, true); err == nil {
 		t.Fatal("rehearsal accepted as release")
+	}
+}
+
+func TestFrozenClientsNeverInheritSigningVariables(t *testing.T) {
+	env := []string{"PATH=example", "DZC_SIGNING_PRIVATE_KEY=test", "dzc_signing_private_key_password=a=b",
+		"TAURI_SIGNING_PRIVATE_KEY=old", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=", "OTHER=ok"}
+	if got := strings.Join(clientEnvironment(env), ","); got != "PATH=example,OTHER=ok" {
+		t.Fatal("verification environment includes a signing variable or lost unrelated values")
+	}
+}
+
+func TestReleaseSignerUsesDZCEnvironment(t *testing.T) {
+	fixture, err := Disposable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := fixture.private.MarshalText()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(key)
+	t.Setenv("TAURI_SIGNING_PRIVATE_KEY", "ignored-old-value")
+	t.Setenv("DZC_SIGNING_PRIVATE_KEY", base64.StdEncoding.EncodeToString(key))
+	t.Setenv("DZC_SIGNING_PRIVATE_KEY_PASSWORD", "")
+	if _, err = FromEnvironment(fixture.Public()); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DZC_SIGNING_PRIVATE_KEY_PASSWORD", "unexpected")
+	if _, err = FromEnvironment(fixture.Public()); err == nil {
+		t.Fatal("password was not read from the release environment")
 	}
 }
