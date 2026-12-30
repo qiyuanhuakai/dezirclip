@@ -27,10 +27,13 @@ until restoration is retried. The implementation does not depend on Windows
 registry transactions, which can be disabled or unavailable. Turning optimization off and uninstalling use the
 same restore operation. It restores a value only while its current type and
 bytes still match the application's expected value. A later change by the user,
-another application, or system policy is preserved. Repeated startup calls also
-leave such changes alone until the optimization is turned off; turning it on
-again establishes a fresh receipt. Existing settings that already match the
-requested setting are never claimed as DezirClip's changes.
+another application, or system policy is preserved. Repeated startup calls
+leave such changes alone. If the user confirms a Win+V repair after Explorer
+lost the V entry, the interactive journal takes the current hotkeys as the new
+restore point for that entry. Rollback restores the previous receipt. The
+repair does not replace stale clipboard history or cloud receipts. Existing
+settings that already match the requested setting are never claimed as
+DezirClip's changes.
 
 `set_windows_clipboard_history(true)` releases only DezirClip's two clipboard
 overrides by restoring owned originals; it leaves the Win+V optimization and its

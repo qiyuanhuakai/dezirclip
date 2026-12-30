@@ -178,9 +178,11 @@ mod tests {
             let reopened = crate::database::init_db(path.to_str().unwrap()).unwrap();
             assert_eq!(history.queue_preferences().unwrap().2, "keyboard:10");
             // Changing the defaults must never rebind an existing profile.
+            reopened.execute("UPDATE settings SET value='true' WHERE key='app.use_win_v_shortcut'", []).unwrap();
             for (main, quick) in [
                 ("Alt+C", "Ctrl+Shift+V"),
                 ("Ctrl+Shift+F8", "Alt+F9"),
+                ("Ctrl+Alt+V\nSuper+V", "Alt+C"),
                 ("", ""),
             ] {
                 reopened.execute("UPDATE settings SET value=?1 WHERE key='app.hotkey'", [main]).unwrap();
@@ -189,6 +191,7 @@ mod tests {
                 let saved = history.desktop_startup_preferences();
                 assert_eq!(saved.main_hotkey, main);
                 assert_eq!(saved.quick_paste_hotkey, quick);
+                assert_eq!(history.desktop_preferences().unwrap()["app.use_win_v_shortcut"], "true");
             }
             for value in ["ctrl_v", "shift_insert", "auto;terminal.exe=ctrl_shift_v"] {
                 reopened.execute("UPDATE settings SET value=?1 WHERE key='app.paste_method'", [value]).unwrap();

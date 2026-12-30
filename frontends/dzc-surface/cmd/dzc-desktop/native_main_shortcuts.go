@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/shortcutsettings"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
@@ -51,6 +52,14 @@ func (n *nativeMain) showShortcutRecorders(recorders func(), fallback ...func())
 }
 
 func (n *nativeMain) shortcutValue(key, fallback string) string {
+	if key == mainShortcutSetting && runtime.GOOS == "windows" && n.preferences[winv.Setting] == "true" {
+		// Keep the restored takeover visible (and in subsequent edits) even
+		// when upgrading from a client that only persisted the preference.
+		status := n.winV.View(n.winVScope())
+		if !status.Known || status.Enabled {
+			return winv.WithBinding(n.preferences[key], true, matchesWinV)
+		}
+	}
 	if value, stored := n.preferences[key]; stored {
 		return value
 	}

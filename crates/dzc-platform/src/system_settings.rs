@@ -260,6 +260,15 @@ fn apply_value(
         // startup never reasserts an override after a later user or policy change.
         return Ok(false);
     }
+    record_override(store, setting, current, value)
+}
+
+fn record_override(
+    store: &mut impl SettingsStore,
+    setting: Setting,
+    current: Option<RawValue>,
+    value: RawValue,
+) -> io::Result<bool> {
     if current.as_ref() == Some(&value) {
         return Ok(false);
     }
@@ -339,16 +348,25 @@ fn disable_history(store: &mut impl SettingsStore) -> io::Result<bool> {
 }
 
 fn optimize_win_v(store: &mut impl SettingsStore) -> io::Result<bool> {
+    claim_win_v(store, false)
+}
+
+fn claim_win_v(store: &mut impl SettingsStore, confirmed: bool) -> io::Result<bool> {
     let current = store.current(Setting::WinV)?;
     let hotkeys = current
+        .as_ref()
         .map(|value| value.as_string())
         .transpose()?
         .unwrap_or_default();
     let mut changed = false;
-    if !hotkeys.contains(['V', 'v']) {
-        changed |= apply_value(
+    // A stale receipt must not suppress a newly confirmed takeover. Keep
+    // the current hotkeys as the new restore point. Only the interactive
+    // journal may replace the old receipt; startup cannot reassert it.
+    if !hotkeys.contains(['V', 'v']) && (confirmed || store.receipt(Setting::WinV)?.is_none()) {
+        changed |= record_override(
             store,
             Setting::WinV,
+            current,
             RawValue::string(&format!("{hotkeys}V")),
         )?;
     }
@@ -474,7 +492,7 @@ fn stage_change(
     let (result, mut change) = {
         let mut recording = RecordingStore { store, change: SettingsChange::default() };
         let result = if enabled {
-            optimize_win_v(&mut recording)
+            claim_win_v(&mut recording, true)
         } else {
             release_win_v(&mut recording)
         };
@@ -978,6 +996,29 @@ mod tests {
         rollback_change(&mut store, &mut change).unwrap();
         assert!(snapshot(&store).unwrap() == before);
         assert!(store.receipts.is_empty());
+    }
+
+    #[test]
+    fn confirmed_win_v_repair_rebases_only_the_hotkey_receipt_and_rolls_back() {
+        let mut store = MemoryStore::default();
+        optimize_win_v(&mut store).unwrap();
+        store.values.insert(Setting::WinV.name(), RawValue::string("XZ"));
+        store.values.insert(Setting::History.name(), RawValue::dword(1));
+        let before = snapshot(&store).unwrap();
+        assert!(!optimize_win_v(&mut store).unwrap());
+        assert!(snapshot(&store).unwrap() == before);
+
+        let (changed, mut change) = stage_change(&mut store, true).unwrap();
+        assert!(changed);
+        assert_eq!(store.values[Setting::WinV.name()], RawValue::string("XZV"));
+        assert_eq!(store.values[Setting::History.name()], RawValue::dword(1));
+        rollback_change(&mut store, &mut change).unwrap();
+        assert!(snapshot(&store).unwrap() == before);
+
+        assert!(stage_change(&mut store, true).unwrap().0);
+        assert!(release_win_v(&mut store).unwrap());
+        assert_eq!(store.values[Setting::WinV.name()], RawValue::string("XZ"));
+        assert_eq!(store.values[Setting::History.name()], RawValue::dword(1));
     }
 
     #[test]

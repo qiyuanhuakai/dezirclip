@@ -2,11 +2,12 @@ package main
 
 import (
 	"context"
-	"github.com/MoeForge/moego/json"
 	"errors"
 	"io"
 	"time"
 
+	"github.com/MoeForge/moego/json"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
 )
 
@@ -34,6 +35,7 @@ type residentReply struct {
 	Reconnect        bool                 `json:"reconnect,omitempty"`
 	RegionLayer      *bool                `json:"region_layer,omitempty"`
 	ShortcutBindings *map[string]string   `json:"shortcut_bindings,omitempty"`
+	WinVEnabled      bool                 `json:"win_v_enabled,omitempty"`
 	ActionFailure    desktopActionFailure `json:"action_failure,omitempty"`
 	Success          bool                 `json:"success"`
 	Error            string               `json:"error,omitempty"`
@@ -120,13 +122,21 @@ func (c *residentBridge) exchange(ctx context.Context, request residentRequest, 
 		return errReconnect
 	}
 	if !reply.Success {
+		if request.Operation == "win-v-status" || request.Operation == "main-hotkeys" {
+			switch reply.Error {
+			case winv.ErrClaim.Error():
+				return winv.ErrClaim
+			case winv.ErrSystemChanged.Error():
+				return winv.ErrSystemChanged
+			}
+		}
 		if request.Operation == "restart-admin" {
 			if reply.Error != "" {
 				return errors.New(reply.Error)
 			}
 			return errors.New("ElevationUnavailable")
 		}
-		if request.Operation == "recording" || request.Operation == "native-panel" || request.Operation == "test-hotkey" || request.Operation == "main-hotkeys" || request.Operation == "panel-hotkey" || request.Operation == "search-hotkey" || request.Operation == "paste-hotkey" {
+		if request.Operation == "recording" || request.Operation == "native-panel" || request.Operation == "test-hotkey" || request.Operation == "main-hotkeys" || request.Operation == "win-v-status" || request.Operation == "panel-hotkey" || request.Operation == "search-hotkey" || request.Operation == "paste-hotkey" {
 			if reply.Error != "" {
 				return errors.New(reply.Error)
 			}

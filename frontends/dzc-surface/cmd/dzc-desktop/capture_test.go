@@ -8,6 +8,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 )
 
 func TestProfileMoveSendsTheConfirmedHostToTheResident(t *testing.T) {
@@ -103,8 +105,43 @@ func TestCaptureReplyBelongsToRequest(t *testing.T) {
 	}
 }
 
+func TestWinVResidentRepliesDistinguishRepairAndRegistration(t *testing.T) {
+	child, resident := net.Pipe()
+	defer child.Close()
+	defer resident.Close()
+	if err := resident.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	bridge := residentBridge{output: child}
+	decoder := json.NewDecoder(resident)
+	for _, failure := range []error{winv.ErrClaim, winv.ErrSystemChanged, nil} {
+		var response residentReply
+		done := make(chan error, 1)
+		go func() {
+			done <- bridge.exchange(t.Context(), residentRequest{Operation: "win-v-status", Instance: "fixture"}, time.Second, &response)
+		}()
+		var request residentRequest
+		if err := decoder.Decode(&request); err != nil {
+			t.Fatal(err)
+		}
+		reply := residentReply{ID: request.ID, Success: failure == nil, WinVEnabled: failure == nil}
+		if failure != nil {
+			reply.Error = failure.Error()
+		}
+		encoded, err := json.Marshal(reply)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bridge.accept(string(encoded))
+		if err := <-done; !errors.Is(err, failure) || response.WinVEnabled != (failure == nil) {
+			t.Fatalf("expected %v, got %v with enabled=%t", failure, err, response.WinVEnabled)
+		}
+	}
+}
+
 func TestResidentBackgroundRequestDoesNotRejectForegroundAction(t *testing.T) {
 	for _, pair := range [][2]string{
+		{"win-v-status", "main-hotkeys"}, {"main-hotkeys", "win-v-status"},
 		{"update-check", "reset-settings"}, {"reset-settings", "update-check"},
 		{"update-check", "install-update"}, {"install-update", "update-check"},
 	} {

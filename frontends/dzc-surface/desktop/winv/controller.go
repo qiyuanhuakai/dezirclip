@@ -1,15 +1,28 @@
 package winv
 
-import "github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+import (
+	"errors"
+
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+)
 
 const Setting = "app.use_win_v_shortcut"
 const Binding = "Super+V"
+
+// ErrClaim means the resident did not acquire the shortcut. No settings
+// write was attempted. The caller can retry without repeating a mutation.
+var ErrClaim = errors.New("WinVShortcutBusy")
+
+// The app still has the user's opt-in, but Explorer's corresponding
+// setting changed. Only another explicit confirmation may reapply it.
+var ErrSystemChanged = errors.New("WinVSystemChanged")
 
 type Scope = protocol.LibraryStateParams
 
 type View struct {
 	Enabled, Known, Loading, Failed bool
 	Confirming, Changing            bool
+	NeedsRepair                     bool
 }
 
 type StatusRead struct {
@@ -62,18 +75,23 @@ func (c *Controller) FinishStatus(request *StatusRead, current Scope, enabled bo
 		return false
 	}
 	c.read = nil
-	c.status.Enabled, c.status.Known, c.status.Failed = enabled, err == nil, err != nil
+	// A rejected claim does not make the Explorer setting unknown. Allow
+	// the user to release the takeover even if another app now owns the key.
+	c.status.NeedsRepair = errors.Is(err, ErrSystemChanged)
+	c.status.Enabled, c.status.Failed = enabled, err != nil
+	c.status.Known = err == nil || errors.Is(err, ErrClaim) || c.status.NeedsRepair
 	return true
 }
 
 func (c *Controller) RequestChange(scope Scope, enabled bool, oldKeys string, oldPreference bool, matchesWinV func(string) bool) {
 	c.bind(scope)
-	if !c.status.Known || c.read != nil || c.confirmation != nil || c.change != nil || enabled == c.status.Enabled {
+	repair := enabled && c.status.NeedsRepair
+	if !c.status.Known || c.read != nil || c.confirmation != nil || c.change != nil || (enabled == c.status.Enabled && !repair) {
 		return
 	}
 	c.confirmation = &Change{
 		scope: scope, enabled: enabled,
-		oldKeys: oldKeys, newKeys: withBinding(oldKeys, enabled, matchesWinV), oldPreference: oldPreference,
+		oldKeys: oldKeys, newKeys: WithBinding(oldKeys, enabled, matchesWinV), oldPreference: oldPreference,
 	}
 }
 

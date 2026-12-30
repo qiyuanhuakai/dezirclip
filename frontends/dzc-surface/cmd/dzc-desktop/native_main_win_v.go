@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"runtime"
 	"time"
@@ -60,17 +61,32 @@ func (n *nativeMain) winVSettings(c *ui.Context) {
 		}
 		return n.preferences[winv.Setting] == "true"
 	})
+	request := func(on bool) {
+		n.winV.RequestChange(n.winVScope(), on, n.preferences[mainShortcutSetting], n.preferences[winv.Setting] == "true", matchesWinV)
+	}
 	ui.Column().Key(winv.Setting).Style(s.ColumnSpan(-1), s.Gap(6)).Children(func() {
 		label := n.text("use_win_v_shortcut")
 		n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, enabled, label, n.settingsHelpLabel(label), n.text("use_win_v_shortcut_hint"),
 			func() bool { return !state.Get().Known || disabled.Get() }).OnChange(n.viewAction(func() {
-			n.winV.RequestChange(n.winVScope(), enabled.Peek(), n.preferences[mainShortcutSetting], n.preferences[winv.Setting] == "true",
-				func(binding string) bool { return mainShortcutName(binding) == winv.Binding })
+			request(enabled.Peek())
 		}))
 		ui.Show(func() bool { return state.Get().Failed }, func() {
+			ui.Show(func() bool { return state.Get().Known }, func() {
+				if state.Peek().NeedsRepair {
+					n.platformHint("win-v-repair", n.text("win_v_needs_repair"))
+				} else {
+					n.platformHint("win-v-busy", "Win+V · "+n.text("hotkey_unavailable"))
+				}
+			})
 			n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("common_retry")}).
 				Style(nativeSettingReveal).Disabled(func() bool { return state.Get().Loading || disabled.Get() }).
-				OnClick(n.viewAction(n.loadWinVStatus))
+				OnClick(n.viewAction(func() {
+					if state.Peek().NeedsRepair {
+						request(true)
+					} else {
+						n.loadWinVStatus()
+					}
+				}))
 		})
 	})
 }
@@ -83,11 +99,23 @@ func (n *nativeMain) loadWinVStatus() {
 	if request == nil {
 		return
 	}
-	session, system := n.session, n.system
+	session, system, shell, scope := n.session, n.system, n.shell, n.winVScope()
+	saved := n.preferences[winv.Setting] == "true"
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
-		enabled, err := system.WinVStatus(ctx)
+		released, err := system.WinVStatus(ctx)
+		enabled := released
+		if err == nil && (released || saved) && shell != nil {
+			var status residentReply
+			err = shell.resident.exchange(ctx, residentRequest{Operation: "win-v-status", Instance: scope.ServiceInstanceId, Disabled: released}, 3*time.Second, &status)
+			switch {
+			case err == nil:
+				enabled = status.WinVEnabled
+			case errors.Is(err, winv.ErrClaim), errors.Is(err, winv.ErrSystemChanged):
+				enabled = true
+			}
+		}
 		n.updateIfChanged(session, func() bool {
 			return n.finishWinVStatus(request, enabled, err)
 		})

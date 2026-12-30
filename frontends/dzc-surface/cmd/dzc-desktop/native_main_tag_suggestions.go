@@ -104,7 +104,7 @@ func (n *nativeMain) bindClipboardSearch(c *ui.Context) controls.SearchFieldOpti
 		}
 	})
 	label := n.text("search_placeholder", "Search clipboard…")
-	render := n.desktopStyles().TagSuggestions
+	render := n.tagSuggestionRenderer()
 	return controls.SearchFieldOptions{
 		Label: label, Placeholder: label, Focus: bindings.focus,
 		OnEdit: n.clipboardQueryEdited, OnKey: n.searchKey, OnFocus: n.clipboardQueryFocus,

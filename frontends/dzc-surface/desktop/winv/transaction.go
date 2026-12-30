@@ -25,7 +25,9 @@ type Change struct {
 
 func (c *Change) Scope() Scope { return c.scope }
 
-func withBinding(raw string, enabled bool, matchesWinV func(string) bool) string {
+// WithBinding preserves unrelated shortcuts and existing spellings, including
+// bindings saved by older desktop clients.
+func WithBinding(raw string, enabled bool, matchesWinV func(string) bool) string {
 	bindings := strings.FieldsFunc(raw, func(r rune) bool { return r == '\r' || r == '\n' })
 	kept := bindings[:0]
 	contains := false
@@ -78,7 +80,9 @@ func (c *Change) Apply(ctx context.Context, system System,
 		}
 	}()
 	// Disabling must release Win+V before Windows restores its own shortcut.
-	if !c.enabled && c.newKeys != c.oldKeys {
+	// A legacy takeover may have an effective claim that is absent from
+	// oldKeys. Send the stored list unchanged to release that claim too.
+	if !c.enabled && (c.oldPreference || c.newKeys != c.oldKeys) {
 		keysAttempted = true
 		if err := setHotkeys(ctx, c.newKeys); err != nil {
 			return err

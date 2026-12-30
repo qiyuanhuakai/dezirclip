@@ -86,7 +86,7 @@ func (s *DesktopShell) completeResume(ctx context.Context, w *mygo.Window, reque
 			if active {
 				w.Show()
 			} else {
-				w.ShowInactive()
+				showPassiveMain(w)
 			}
 		}
 		if active {

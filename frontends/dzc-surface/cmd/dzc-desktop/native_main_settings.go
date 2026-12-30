@@ -159,7 +159,7 @@ func (n *nativeMain) mainInputs() *patterns.Inputs {
 	if view := n.settingsUI; view != nil && view.inputs != nil {
 		return view.inputs
 	}
-	inputs := n.desktopStyles().Inputs()
+	inputs := n.dropdownInputs()
 	if n.settingsUI != nil {
 		n.settingsUI.inputs = inputs
 	}

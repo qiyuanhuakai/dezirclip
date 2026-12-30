@@ -11,6 +11,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/shortcutsettings"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 )
 
 const mainShortcutSetting = shortcutsettings.MainKey
@@ -21,9 +22,24 @@ func (s *DesktopShell) SetMainHotkeys(ctx context.Context, hotkeys string, epoch
 }
 
 func (s *DesktopShell) setMainHotkeysOwned(ctx context.Context, hotkeys string, scope protocol.LibraryStateParams) error {
-	return s.resident.send(ctx, residentRequest{
+	request := residentRequest{
 		Operation: "main-hotkeys", Hotkey: hotkeys, Instance: scope.ServiceInstanceId, Epoch: scope.ExpectedEpoch,
-	}, 10*time.Second)
+	}
+	// Explorer's window may be back before its previous hotkey is released.
+	// Stay on the confirmation worker and retry only a known pre-write failure.
+	for attempt := 0; ; attempt++ {
+		err := s.resident.send(ctx, request, 10*time.Second)
+		if !errors.Is(err, winv.ErrClaim) || scope.ServiceInstanceId == "" || attempt >= 5 {
+			return err
+		}
+		timer := time.NewTimer((100 * time.Millisecond) << attempt)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
 
 func (s *DesktopShell) ResetSettings(ctx context.Context, epoch uint64) error {

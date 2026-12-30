@@ -275,10 +275,6 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 	})
 }
 
-func (n *nativeMain) mainToolbar() *patterns.Toolbar {
-	return n.desktopStyles().Toolbar()
-}
-
 func (n *nativeMain) drawNativeContent(c *ui.Context, hasSurfaceOpacity bool) {
 	presentation := n.presentation
 	var tagQueryFocused bool

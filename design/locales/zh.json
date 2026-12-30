@@ -603,6 +603,7 @@
   "waiting_for_input": "等待录制...",
   "not_set": "未设置",
   "use_win_v_shortcut": "是否使用 Win+V 快捷键",
+  "win_v_needs_repair": "已保留 Win+V 偏好，但 Windows 的快捷键设置已改变。点击重试并确认重启资源管理器，可重新接管 Win+V。",
   "use_win_v_shortcut_hint": "启用后将接管系统 Win+V 快捷键实现极速呼出（修改此项会重启资源管理器），关闭后恢复系统剪贴板。",
   "restart_explorer_confirm": "需要重启 Windows 资源管理器（Explorer.exe）才能完成设置。是否现在重启？",
   "restart_explorer_title": "需要重启资源管理器",

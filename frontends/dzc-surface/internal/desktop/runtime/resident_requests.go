@@ -71,7 +71,7 @@ func (r *ResidentRequests[Reply]) Exchange(ctx context.Context, operation string
 }
 
 func (r *ResidentRequests[Reply]) begin(ctx context.Context, operation string) (*residentRequest[Reply], error) {
-	background := operation == "update-check"
+	background := operation == "update-check" || operation == "win-v-status"
 	for {
 		r.mu.Lock()
 		if err := ctx.Err(); err != nil {

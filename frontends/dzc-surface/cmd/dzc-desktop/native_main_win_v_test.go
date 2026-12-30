@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"runtime"
 	"slices"
 	"strconv"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 )
 
 type winVFixture struct {
@@ -51,6 +53,9 @@ func TestWinVSwitchPreservesOtherBindingsAndRollsBack(t *testing.T) {
 		}},
 		{"disable", "Alt+C\r\nWin+V\r\nWin+Shift+V", "", false, true, []string{
 			"begin=false", "hotkeys=Alt+C\nWin+Shift+V", "restart", "pref=false", "pending/rollback=false",
+		}},
+		{"disable restored legacy claim", "Alt+C", "", false, true, []string{
+			"begin=false", "hotkeys=Alt+C", "restart", "pref=false", "pending/rollback=false",
 		}},
 		{"registration failure restores the system shortcut", "Alt+C", "hotkeys=Alt+C\nSuper+V", true, true, []string{
 			"begin=true", "restart", "hotkeys=Alt+C\nSuper+V", "hotkeys=Alt+C", "pending/rollback=true", "restart",
@@ -146,6 +151,54 @@ func TestWinVStatusFollowsResumedServiceIdentity(t *testing.T) {
 	frame()
 	if got := state.Peek(); !got.Known || got.Enabled || got.Loading || len(requests) != 2 {
 		t.Fatalf("resumed switch did not reach the confirmed off state: %+v", got)
+	}
+}
+
+func TestWinVSettingsKeepSwitchOnWhileOfferingRepair(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows-only switch")
+	}
+	n := sampleSkinWindow(t, "liquid-glass", "light", "settings", "")
+	n.session = t.Context()
+	n.system = application.NewSystemSettings(nil)
+	setHistoryInstance(&n.history, "fixture")
+	n.preferences[winv.Setting] = "true"
+	n.preferences[mainShortcutSetting] = "Alt+C"
+	scope := n.winVScope()
+	n.winV.FinishStatus(n.winV.BeginStatus(scope), scope, true, winv.ErrSystemChanged)
+	view := ui.NewTester(func() {
+		c := ui.Current()
+		n.applyWindowTheme(c, n.preset().Tokens())
+		n.winVSettings(c)
+	}, 440, 290)
+	toggle, ok := view.AccessByRole(ui.RoleCheckBox, n.text("use_win_v_shortcut"))
+	if !ok || !toggle.Checked || toggle.Disabled || !view.HasExactText(n.text("win_v_needs_repair")) {
+		t.Fatalf("lost takeover or missing repair explanation: %+v %v", toggle, view.Texts())
+	}
+	if err := view.Click(n.text("common_retry")); err != nil {
+		t.Fatal(err)
+	}
+	if state := n.winV.View(scope); !state.Confirming || state.Changing {
+		t.Fatalf("repair did not wait for user confirmation: %+v", state)
+	}
+}
+
+func TestWinVStatusBeforeLoadingUpgradedSettingsIsIgnored(t *testing.T) {
+	n := nativeMain{}
+	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "fixture"}, n.historyFilter())
+	scope := n.winVScope()
+	old := n.winV.BeginStatus(scope)
+	n.configured(map[string]string{winv.Setting: "true", mainShortcutSetting: "Ctrl+Alt+V\nSuper+V"})
+	if old == nil || n.winV.FinishStatus(old, scope, false, nil) || n.winV.View(scope).Known {
+		t.Fatal("an early status read masked the upgraded preference")
+	}
+	fresh := n.winV.BeginStatus(scope)
+	if !n.winV.FinishStatus(fresh, scope, true, nil) || !n.winV.View(scope).Enabled {
+		t.Fatal("restored preference did not reach the enabled state")
+	}
+	n.configured(map[string]string{winv.Setting: "true", mainShortcutSetting: "Ctrl+Alt+V\nSuper+V", "app.language": "zh"})
+	if !n.winV.View(scope).Known {
+		t.Fatal("an unrelated preference should not discard the active registration")
 	}
 }
 

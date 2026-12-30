@@ -413,6 +413,11 @@ func (n *nativeMain) configured(settings map[string]string) {
 	}
 	mode := n.colorMode(settings)
 	previous := n.preferences
+	// A status read started before the profile arrived must not overwrite a
+	// restored takeover, or leave a confirmation bound to old shortcuts.
+	if !n.winV.Changing() && (settings[winv.Setting] != previous[winv.Setting] || settings[mainShortcutSetting] != previous[mainShortcutSetting]) {
+		n.winV.RetirePresentation()
+	}
 	oldFrame := n.windowFrame()
 	if previous == nil || themeName != n.theme || settings["app.custom_themes"] != previous["app.custom_themes"] ||
 		settings["app.portable_themes"] != previous["app.portable_themes"] || settings["app.native_themes"] != previous["app.native_themes"] {

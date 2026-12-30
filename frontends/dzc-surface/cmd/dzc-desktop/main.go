@@ -569,7 +569,7 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 					mygo.RunOnMain(func() { win.Close() })
 					continue
 				}
-				if command == "toggle" && (platform.WindowFocused(win) || shell.passiveReveal && win.IsVisible()) {
+				if command == "toggle" && shouldHideOnMainToggle(win, shell.passiveReveal) {
 					mygo.RunOnMain(func() { shell.hideMain(win) })
 					continue
 				}

@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/screencapture"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -24,41 +26,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/screenshot"
 )
-
-// The resident keeps the configured keyboard shortcuts after the history window exits.
-func refreshMainShortcuts(owner *client.Client, registered map[string]bool, toggle func(), record func(string) bool) map[string]string {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	values, err := (&Library{owner}).reader().CurrentPreferenceValues(ctx)
-	if err != nil {
-		log.Print("Main window shortcut settings unavailable")
-		return nil
-	}
-	wanted := make(map[string]bool)
-	for _, key := range mainHotkeyClaims(values[mainShortcutSetting], platform.NativeWayland()) {
-		wanted[key] = true
-	}
-	for key := range registered {
-		if !wanted[key] {
-			unregisterMainShortcut(key)
-			delete(registered, key)
-		}
-	}
-	for key := range wanted {
-		if !registered[key] {
-			if err := registerMainShortcut(key, func() {
-				if !record(key) {
-					toggle()
-				}
-			}); err != nil {
-				log.Printf("Main window shortcut unavailable: %v", err)
-			} else {
-				registered[key] = true
-			}
-		}
-	}
-	return values
-}
 
 // Parent and child use inherited pipes for window lifecycle, and authenticate
 // separately to Rust.
@@ -102,6 +69,53 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		updateChecks := make(map[string]*nativeUpdateCheck)
 		mainVisible := false
 		refreshMemory := installMemoryPolicy(func() bool { return mainVisible })
+		stopping, migrating, moved := false, false, false
+		var pending *client.MoveRecovery
+		recorder := &shortcutRecording{post: mygo.RunOnMain}
+		registered := make(map[string]bool)
+		mainKeys := residentMainShortcuts{registered: registered, unregister: unregisterMainShortcut}
+		activationContext, cancelActivation := context.WithCancel(context.Background())
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { cancelActivation() })
+		mainKeys.read = func() (map[string]string, error) { return readMainShortcuts(activationContext, owner) }
+		mainKeys.register = func(key string) error {
+			err := registerMainShortcut(key, func() {
+				if !recorder.offer(key) {
+					if present == nil {
+						// The ready callback is still constructing the other panels.
+						if activation == "" {
+							activation = "show"
+						}
+						return
+					}
+					if runtime.GOOS == "windows" && key == winv.Binding {
+						present(mainShortcutIntent(mainVisible))
+					} else {
+						present("toggle")
+					}
+				}
+			})
+			if err != nil && runtime.GOOS == "windows" && key == winv.Binding {
+				return winv.ErrClaim
+			}
+			return err
+		}
+		if runtime.GOOS == "windows" {
+			mainKeys.post = func(apply func()) {
+				if activationContext.Err() == nil {
+					mygo.RunOnMain(func() {
+						if activationContext.Err() == nil && !stopping && !migrating && !moved && pending == nil && !relaunch {
+							apply()
+						}
+					})
+				}
+			}
+		}
+		// Bind the Windows main shortcut before probing screenshot support
+		// and the other panels, which may need several independent Host calls.
+		var startupSettings map[string]string
+		if runtime.GOOS == "windows" {
+			startupSettings = mainKeys.refresh()
+		}
 		panel := quickpaste.NewDesktopPanel(owner, placeWindowAtCursor)
 		selector := screenshot.New(owner)
 		selector.SetDiagnostic(func(event string, err error) { diagnostics.record(event, 0, err) })
@@ -160,16 +174,10 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			}
 		}
 		mainPID := 0
-		recorder := &shortcutRecording{post: mygo.RunOnMain}
 		panel.SetShortcutRecorder(recorder.offer)
 		selector.SetShortcutRecorder(recorder.offer)
-		stopping := false
 		closing := false
-		migrating := false
-		moved := false
-		var pending *client.MoveRecovery
 		reopen := ""
-		registered := make(map[string]bool)
 		searchKeys := make(map[string]bool)
 		var privacyKey string
 		clearPrivacyShortcut := func() {
@@ -257,6 +265,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			}
 		}
 		releaseKeys := func() {
+			mainKeys.cancel()
 			releaseResidentHotkeys(registered, searchKeys, pasteKeys, unregisterMainShortcut)
 			clearPrivacyShortcut()
 		}
@@ -290,9 +299,6 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		reachable := func() bool {
 			return len(registered) > 0 || len(searchKeys) > 0 || (trayVisible && tray != nil && tray.Available())
 		}
-		var toggle func()
-		activationContext, cancelActivation := context.WithCancel(context.Background())
-		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { cancelActivation() })
 		updateDatabase, _ := owner.DesktopDatabase()
 		checkingUpdates := make(map[string]bool)
 		canQuitIdle := func() bool {
@@ -409,7 +415,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 					if stopping || migrating || moved || pending != nil || relaunch || activationContext.Err() != nil {
 						return
 					}
-					settings := refreshMainShortcuts(owner, registered, toggle, recorder.offer)
+					settings := mainKeys.refresh()
 					refreshSearch(settings)
 					refreshPaste(settings)
 				})
@@ -744,6 +750,17 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 									reply(changeNativePanel(previous, request.Hotkey, func(value string) error {
 										return persistPanelHotkey(owner, request.Panel, value, request.Epoch)
 									}, refresh))
+								case "win-v-status":
+									if runtime.GOOS != "windows" || request.Instance != owner.Hello().State.ServiceInstanceId {
+										reply(fmt.Errorf("MainShortcutHostChanged"))
+										break
+									}
+									enabled, err := mainKeys.winVStatus(request.Disabled)
+									if err != nil {
+										reply(err)
+										break
+									}
+									_ = json.NewEncoder(input).Encode(residentReply{ID: request.ID, Success: true, WinVEnabled: enabled})
 								case "main-hotkeys":
 									if len(request.Hotkey) > maxMainHotkeyBytes {
 										reply(fmt.Errorf("InvalidShortcut"))
@@ -756,13 +773,12 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 									}
 									scope := protocol.LibraryStateParams{ServiceInstanceId: instance, ExpectedEpoch: request.Epoch}
 									claims := mainHotkeyClaims(request.Hotkey, platform.NativeWayland())
-									reply(changeMainHotkeys(registered, strings.Join(claims, "\n"), func(key string) error {
-										return registerMainShortcut(key, func() {
-											if !recorder.offer(key) {
-												toggle()
-											}
-										})
-									}, unregisterMainShortcut, func() error { return persistMainHotkeys(owner, request.Hotkey, scope) }))
+									err := changeMainHotkeys(registered, strings.Join(claims, "\n"), mainKeys.register, unregisterMainShortcut,
+										func() error { return persistMainHotkeys(owner, request.Hotkey, scope) })
+									if err == nil {
+										mainKeys.cancel()
+									}
+									reply(err)
 								case "test-hotkey":
 									err := testNativeHotkey(request.Hotkey)
 									if err != nil {
@@ -905,7 +921,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 							if !stopping && !migrating && !moved && pending == nil {
 								panel.RefreshShortcut()
 								selector.Refresh()
-								settings := refreshMainShortcuts(owner, registered, toggle, recorder.offer)
+								settings := mainKeys.refresh()
 								refreshSearch(settings)
 								refreshPaste(settings)
 								refreshPrivacyShortcut(settings)
@@ -1002,7 +1018,6 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				})
 			}()
 		}
-		toggle = func() { present("toggle") }
 		open := func() { present("show") }
 		trayToggle := func() {
 			if stopping || migrating || moved || relaunch {
@@ -1022,7 +1037,9 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				open()
 			}
 		}
-		startupSettings := refreshMainShortcuts(owner, registered, toggle, recorder.offer)
+		if runtime.GOOS != "windows" {
+			startupSettings = mainKeys.refresh()
+		}
 		updateLanguage = mainLanguage(startupSettings["app.language"])
 		refreshAppearance := bindResidentAppearance(activationContext, owner, panel, startupSettings, updatePinnedStyle, configureAutomaticUpdate)
 		refreshSearch(startupSettings)
@@ -1082,7 +1099,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				}
 				panel.RefreshShortcut()
 				selector.Refresh()
-				settings := refreshMainShortcuts(owner, registered, toggle, recorder.offer)
+				settings := mainKeys.refresh()
 				refreshSearch(settings)
 				refreshPaste(settings)
 				refreshPrivacyShortcut(settings)

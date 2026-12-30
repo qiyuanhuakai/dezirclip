@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -139,6 +141,13 @@ func (c *cliCheck) afterUpgrade(from string) {
 // original, including its PNG encoding, after every package transaction.
 const upgradeImage = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwTpv5HwAENAIyWy0K4AAAAABJRU5ErkJggg=="
 
+func upgradeMainHotkeys() string {
+	if runtime.GOOS == "windows" {
+		return "Ctrl+Shift+F8\nSuper+V"
+	}
+	return "Ctrl+Shift+F8"
+}
+
 func (c *cliCheck) seedUpgrade() {
 	c.db("init")
 	c.call("add", retainedMarker)
@@ -156,8 +165,13 @@ func (c *cliCheck) seedUpgrade() {
 	c.db("upgrade-metadata")
 	c.db("set", "app.update_channel", "preview", "app.excluded_source_apps", "FixtureBlocked",
 		"app.privacy_protection", "true", "app.privacy_protection_custom_rules", "fixture-privacy-match")
+	// Exercise both halves of a saved Win+V takeover, without changing
+	// Explorer or registering any shortcuts in the installer fixture.
+	if runtime.GOOS == "windows" {
+		c.db("set", "app.use_win_v_shortcut", "true")
+	}
 	c.db("set", "app.language", "en", "app.theme", "retro", "app.silent_start", "false", "app.window_pinned", "true",
-		"app.window_width", "430", "app.window_height", "500", "app.idle_destroy_enabled", "false", "app.update_auto_check", "false", "app.ocr_enabled", "false", "app.hotkey", "Ctrl+Shift+F8")
+		"app.window_width", "430", "app.window_height", "500", "app.idle_destroy_enabled", "false", "app.update_auto_check", "false", "app.ocr_enabled", "false", "app.hotkey", upgradeMainHotkeys())
 	c.retained(true)
 }
 func (c *cliCheck) retained(installed bool) {
@@ -169,7 +183,10 @@ func (c *cliCheck) retained(installed bool) {
 	}
 	c.db("retained", retainedMarker)
 	c.db("check-upgrade", upgradeImage)
-	c.check(c.db("setting", "app.hotkey") == "\"Ctrl+Shift+F8\"" && c.db("setting", "app.silent_start") == "\"false\"", "hotkey or launch setting lost")
+	c.check(c.db("setting", "app.hotkey") == strconv.Quote(upgradeMainHotkeys()) && c.db("setting", "app.silent_start") == `"false"`, "hotkey or launch setting lost")
+	if runtime.GOOS == "windows" {
+		c.check(c.db("setting", "app.use_win_v_shortcut") == `"true"`, "Win+V preference lost")
+	}
 	c.check(c.db("setting", "app.language") == `"en"`, "saved language lost")
 	c.check(c.db("setting", "app.theme") == `"retro"`, "saved theme lost")
 }
