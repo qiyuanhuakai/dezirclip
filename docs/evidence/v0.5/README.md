@@ -65,3 +65,26 @@ Windows x64，Go 1.27.3，`GOMAXPROCS=6`，在 `07d3a8fc` 引入的测试中设�
 | 3 | 58,824,192 | 13,675,400 | 4,197,736,464 | 71,805,176 | 2 |
 
 Go 活堆在第二、三轮间趋稳。这里没有测量 GPU 显存，也不能由这三轮推断整机长期内存上限。
+
+## 主题预览的 FFI 所有权
+
+在上文同一台 Linux x64 主机，用 `cb6acc5c` 的干净发行构建和[本地实测用例](../../../frontends/dzc-surface/internal/nativetools/soak_linux_test.go)。通过测试覆盖文件把额外测试编入同版本测试进程，未修改发布模块。每次启动只绑定一次随包的 `libdzc_native.so`。四路并发，每路 300 次轮流请求，正常返回、自定义主题格式错误、Rust 已返回但 Go 尚未消费时取消、调用前取消各占四分之一。每轮停用 2 秒，读取 `/proc/self/status`、`fd` 和 `maps`，不强制垃圾回收。
+
+[原始样本](native-module.csv)的 `session` 1–3 是三个新进程，每个运行 3 轮。第 4 个进程连续运行 30 轮。各进程先执行默认绑定测试，`phase=0` 是开始计数前的状态。第 4 组累计 36,000 次请求，其中 9,000 次未进入 Rust。另 27,000 次均收到并归还了缓冲区，取消的结果未交给调用者。第 4 组各轮均为 8 个文件描述符、2 个 Go 协程和 4 段该库的内存映射。首轮常驻内存 25,628 KiB，末轮 19,948 KiB。采样期间有波动，未见随请求数持续增长。该结果仅覆盖本次进程和负载。
+
+从对应提交重新构建后，在仓库根目录执行以下命令。每次调用测试程序都是一个新进程，测试按实际版本和平台匹配库。默认的单元测试不需要等候空闲采样。
+
+```sh
+dist/dzc-dev build --target x86_64-unknown-linux-gnu
+export GOMAXPROCS=6 GOFLAGS=-p=4 CGO_ENABLED=0 GOWORK=off
+priv=$(mktemp -d "$HOME/dzc-v05-ffi.XXXXXXXX")
+echo "$priv"
+pkg=github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo
+export DZC_TEST_NATIVE_TOOLS=1
+id="$(artifacts/dzc-desktop/x86_64-unknown-linux-gnu/dzc build-info --json | jq -er .build_id)"
+go -C frontends/dzc-surface test -mod=readonly -c -o "$priv/validate" -ldflags "-X $pkg.BuildID=$id -X $pkg.Target=x86_64-unknown-linux-gnu" ./internal/nativetools
+cp artifacts/dzc-desktop/x86_64-unknown-linux-gnu/libdzc_native.so "$priv/"
+for n in 3 3 3 30; do
+  DZC_NATIVE_SOAK_ROUNDS=$n "$priv/validate" -test.v -test.timeout=120s
+done
+```
