@@ -64,6 +64,7 @@ public static class MyGoInput {
     }
     [DllImport("user32.dll", SetLastError=true)] static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
     [DllImport("user32.dll", SetLastError=true)] static extern bool UnregisterHotKey(IntPtr window, int id);
+    [DllImport("psapi.dll", SetLastError=true)] public static extern bool EmptyWorkingSet(IntPtr process);
     public static bool MainTestShortcutAvailable() {
         const int id = 0xD2C;
         if (!RegisterHotKey(IntPtr.Zero, id, 2 | 4, 0x78)) return false; // Ctrl+Shift+F9
@@ -621,6 +622,39 @@ function Get-SavedMainHotkeys {
     return ($value | ConvertFrom-Json)
 }
 
+function Test-IdleShortcut([IntPtr]$Window, $Editor, $Form) {
+    $endpoint = & $cli service desktop-endpoint | ConvertFrom-Json
+    if ($LASTEXITCODE -or !$endpoint.pid) { throw 'Cannot identify the isolated idle Service' }
+    $target = Get-Process -Id $endpoint.pid
+    try {
+        if ($target.Path -ne (Join-Path (Split-Path $exe) 'dzc-service.exe')) { throw 'Unexpected idle Service path' }
+        # Pass both the 10s idle collection and 30s pipe expiry. Pump only
+        # the editor, without querying the Service or activating the tray.
+        $quiet = [Diagnostics.Stopwatch]::StartNew()
+        $null = Wait-Until { $quiet.Elapsed.TotalSeconds -ge 32 } 'Idle wait did not complete' 40
+        foreach ($trim in @($false, $true)) {
+            if ($target.HasExited -or [MyGoInput]::IsWindowVisible($Window)) { throw 'Lost isolated background state' }
+            if ($trim) {
+                $target.Refresh()
+                $before = $target.WorkingSet64
+                if (![MyGoInput]::EmptyWorkingSet($target.Handle)) { throw 'Could not trim isolated Service working set' }
+                $target.Refresh()
+                Write-Host "Isolated Service working set: $before -> $($target.WorkingSet64) bytes"
+            }
+            if ([MyGoInput]::MainTestShortcutAvailable()) { throw 'Idle resident lost the registered shortcut' }
+            [Windows.Forms.SendKeys]::SendWait('^+{F9}')
+            $null = Wait-Until { [MyGoInput]::IsWindowVisible($Window) -and $Editor.Focused -and
+                [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } "One main hotkey did not restore the passive window (trim=$trim)" 15
+            if ($target.HasExited) { throw 'Wake replaced the Service' }
+            Write-Host "One hotkey restored the same window and kept the editor focused (trim=$trim)"
+            [Windows.Forms.SendKeys]::SendWait('^+{F9}')
+            $null = Wait-Until { ![MyGoInput]::IsWindowVisible($Window) } 'Idle shortcut did not hide the window again'
+        }
+    } finally {
+        $target.Dispose()
+    }
+}
+
 function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor, $Form) {
     $original = Get-SavedMainHotkeys
     if (![MyGoInput]::MainTestShortcutAvailable()) { throw 'Test shortcut was occupied before editing' }
@@ -669,6 +703,7 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
     $handle = $Main.MainWindowHandle
     $null = Wait-Until { ![MyGoInput]::IsWindowVisible($handle) } 'New main shortcut did not hide the foreground renderer'
     if ($Main.HasExited) { throw 'Main shortcut destroyed the foreground renderer' }
+    if ($Lifecycle) { Test-IdleShortcut $handle $Editor $Form }
     [Windows.Forms.SendKeys]::SendWait('^+{F9}')
     $reopened = Wait-Until {
         if ($Resident.HasExited) { throw 'Main shortcut closed the resident' }
@@ -1164,6 +1199,11 @@ try {
     if ($LASTEXITCODE) { throw 'Could not seed isolated clipboard history' }
     & $profileTool $fixtureDatabase set app.hotkey 'Ctrl+Shift+F8' app.silent_start false app.emoji_panel_enabled true app.language en app.theme acrylic app.color_mode dark app.show_app_border false app.window_width 670 app.window_height 608 app.idle_destroy_enabled true app.idle_destroy_seconds 5
     if ($LASTEXITCODE) { throw 'Could not seed isolated window appearance' }
+    if ($Lifecycle) {
+        # The regular paste and wake cases cover destruction and recreation.
+        & $profileTool $fixtureDatabase set app.idle_destroy_enabled false
+        if ($LASTEXITCODE) { throw 'Could not retain the lifecycle test renderer' }
+    }
     if ($FileDrag) {
         & $profileTool $fixtureDatabase set app.window_pinned true app.capture_files true
         if ($LASTEXITCODE) { throw 'Could not pin native drag fixture' }

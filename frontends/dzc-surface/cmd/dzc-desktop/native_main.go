@@ -59,6 +59,7 @@ type nativeMain struct {
 	session                 context.Context
 	stop                    context.CancelFunc
 	resume                  uint64
+	revealing               bool
 	history                 history.Controller
 	cardScale               uint16
 	cardCapacity            *ui.Signal[uint64]
@@ -197,6 +198,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 		n.stop = nil
 	}
 	n.session = nil
+	n.revealing = false
 	n.pasteProbe++
 	n.macPaste.access = macPasteUnchecked
 	n.macPaste.scroll = false
@@ -602,23 +604,37 @@ func (n *nativeMain) retryPending(session context.Context, request history.Reque
 func (n *nativeMain) reveal(session context.Context, request uint64, state protocol.RuntimeState, followPointer bool) {
 	ctx, cancel := context.WithTimeout(session, 4*time.Second)
 	defer cancel()
-	ok, _ := n.shell.completeResume(ctx, n.window, request, state.ServiceInstanceId, state.PrivacyEpoch, followPointer)
+	ok, err := n.shell.completeResume(ctx, n.window, request, state.ServiceInstanceId, state.PrivacyEpoch, followPointer)
 	n.update(session, func() {
 		if n.resume != request {
 			return
 		}
+		n.revealing = false
 		if ok {
 			n.resume = 0
 			n.finishSearchResume(request)
-		} else if n.shell.dock.hidden && n.shell.lifecycle.PendingResume() == request {
+		} else if n.shell.lifecycle.PendingResume() == request {
+			if err == errResumeStateChanged {
+				// A policy change won the race with the last page. Discard
+				// that page and authorize a new one for the same wake.
+				n.startPresentation(request, true)
+				return
+			}
+			if err != nil {
+				n.shell.diagnostics.record("resume-health-unavailable", 0, err)
+			}
 			n.shell.lifecycle.CancelResume()
 			n.resume = 0
+			if !n.window.IsVisible() {
+				n.stopSession()
+			}
 		}
 	})
 }
 
 func (n *nativeMain) revealWhenReady() {
-	if n.resume != 0 && !n.history.Reading() && !n.history.Failed() && n.background.pending == nil {
+	if n.resume != 0 && !n.revealing && !n.history.Reading() && !n.history.Failed() && n.background.pending == nil {
+		n.revealing = true
 		go n.reveal(n.session, n.resume, n.history.State(), n.settingEnabled("app.follow_mouse", true))
 	}
 }

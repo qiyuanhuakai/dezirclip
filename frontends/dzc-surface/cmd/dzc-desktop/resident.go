@@ -87,7 +87,10 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 						}
 						return
 					}
-					if runtime.GOOS == "windows" && key == winv.Binding {
+					if runtime.GOOS == "windows" {
+						// All main bindings share Win+V's wake semantics. An
+						// activation received while hidden must remain a show
+						// even if a slow Host probe or renderer delays delivery.
 						present(mainShortcutIntent(mainVisible))
 					} else {
 						present("toggle")
@@ -995,6 +998,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 						return
 					}
 					if err != nil {
+						diagnostics.record("activation-host-unavailable", 0, err)
 						log.Printf("Desktop Host recovery failed: %v", err)
 						if strings.HasPrefix(activationCommand, "tray-show") && commands != nil {
 							_, _ = io.WriteString(commands, "tray-reset\n")
