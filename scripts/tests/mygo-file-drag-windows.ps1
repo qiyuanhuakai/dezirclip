@@ -109,13 +109,42 @@ $gesture = $panel.Gesture($row, $drop, $false)
 Wait-FileGesture $gesture $panel
 Start-Sleep -Milliseconds 500
 if ([Windows.Forms.Clipboard]::GetText() -ne 'self-drop sentinel') { throw 'Dropping a card onto its own window must not copy it' }
+# Move off the list before it inserts the new row. Hovering here can open
+# a preview between UIA finding the row and the native mouse-down.
+if (![MyGoInput]::SetCursorPos($target.X, $target.Y)) { throw 'Could not leave the history list' }
+$color = [Drawing.Color]::CornflowerBlue
 $bitmap = [Drawing.Bitmap]::new(240, 160)
 try {
     $paint = [Drawing.Graphics]::FromImage($bitmap)
-    try { $paint.Clear([Drawing.Color]::CornflowerBlue) } finally { $paint.Dispose() }
+    try { $paint.Clear($color) } finally { $paint.Dispose() }
     [Windows.Forms.Clipboard]::SetImage($bitmap)
 } finally { $bitmap.Dispose() }
-$image = Get-ControlPoint $root 'Clipboard Image'
+$image = Wait-Until {
+    # The accessibility node exists while the thumbnail is still loading.
+    # Use the actual painted test image, not the centre of a full-width
+    # placeholder. Sample just one scan line inside the synthetic card.
+    $card = Get-ControlPoint $root 'Clipboard Image'
+    $frame = [MyGoInput+Rect]::new()
+    if (![MyGoInput]::GetWindowRect($main.MainWindowHandle, [ref]$frame)) { return }
+    if ($card.Y -lt $frame.top -or $card.Y -ge $frame.bottom) { return }
+    $line = [Drawing.Bitmap]::new(($frame.right - $frame.left), 1)
+    try {
+        $graphics = [Drawing.Graphics]::FromImage($line)
+        try { $graphics.CopyFromScreen($frame.left, $card.Y, 0, 0, $line.Size) } finally { $graphics.Dispose() }
+        $run = 0
+        for ($x = 0; $x -lt $line.Width; $x += 4) {
+            $pixel = $line.GetPixel($x, 0)
+            if ([Math]::Abs($pixel.R - $color.R) -le 20 -and [Math]::Abs($pixel.G - $color.G) -le 20 -and
+                [Math]::Abs($pixel.B - $color.B) -le 20) { $run++ } else { $run = 0 }
+            if ($run -lt 9) { continue }
+            $hit = [MyGoInput+Point]::new()
+            $hit.x, $hit.y = $frame.left + $x - 16, $card.Y
+            if ([MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2) -eq $main.MainWindowHandle) {
+                return [Drawing.Point]::new($hit.x, $hit.y)
+            }
+        }
+    } finally { $line.Dispose() }
+} 'The synthetic Clipboard Image thumbnail was not visible'
 $gesture = $panel.Gesture($image, $target, $false)
 $null = Wait-Until { $panel.Received -and $panel.Received.Length -eq 1 } 'Image card did not export a native file'
 Wait-FileGesture $gesture $panel

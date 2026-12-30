@@ -495,6 +495,30 @@ function Click-WindowPoint([IntPtr]$Window, $point) {
     [MyGoInput]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 }
 
+function Enter-FixtureEditor($Form, $Editor) {
+    # A minimized shell welcome surface can still own the foreground.
+    # Give it back to this test process via a real click on our own form.
+    $Form.TopMost = $true
+    try {
+        $Form.BringToFront()
+        $Form.Update()
+        $point = $Editor.PointToScreen([Drawing.Point]::new(105, 10))
+        $hit = New-Object MyGoInput+Point
+        $hit.x, $hit.y = $point.X, $point.Y
+        $null = Wait-Until {
+            $cover = [MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2)
+            if ($cover -eq $Form.Handle) { return $true }
+            $null = Move-HostedWelcomeAside $cover
+        } 'Hosted shell obscured the isolated editor' 12
+        Click-WindowPoint $Form.Handle $point
+        $null = Wait-Until {
+            $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle
+        } 'Editor did not acquire foreground after click' 5
+    } finally {
+        $Form.TopMost = $false
+    }
+}
+
 function Get-ResidentPanel($Resident, [string]$Title, [IntPtr]$KeepForeground = [IntPtr]::Zero) {
     return Wait-Until {
         $window = [MyGoInput]::WindowWithTitle($Title)
@@ -797,7 +821,7 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
     return $reopened
 }
 
-function Test-WinVTakeover($Main) {
+function Test-WinVTakeover($Main, $Form, $Editor) {
     $original = Get-SavedMainHotkeys
     $title = [Windows.Automation.PropertyCondition]::new(
         [Windows.Automation.AutomationElement]::NameProperty, 'Restart Explorer Required')
@@ -858,22 +882,11 @@ function Test-WinVTakeover($Main) {
     $null = Wait-WinVToggle $on 'Win+V takeover did not finish'
     Write-Output 'Verified confirmed Win+V takeover registered successfully'
     $window = $Main.MainWindowHandle
-    $null = Wait-Until {
-        if ($env:RUNNER_ARCH -eq 'ARM64') {
-            $rect = [MyGoInput+Rect]::new()
-            if (![MyGoInput]::GetWindowRect($window, [ref]$rect)) { return }
-            $center = [MyGoInput+Point]::new()
-            $center.x = ($rect.left + $rect.right) / 2
-            $center.y = ($rect.top + $rect.bottom) / 2
-            $cover = [MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($center), 2)
-            if (Move-HostedWelcomeAside $cover) { return }
-            if (Move-HostedWelcomeAside ([MyGoInput]::GetForegroundWindow())) { return }
-        }
-        if ([MyGoInput]::GetForegroundWindow() -ne $window) {
-            $null = [MyGoInput]::SetForegroundWindow($window)
-        }
-        [MyGoInput]::GetForegroundWindow() -eq $window
-    } 'Win+V fixture lost foreground'
+    if ($env:RUNNER_ARCH -eq 'ARM64' -and [MyGoInput]::GetForegroundWindow() -ne $window) {
+        Enter-FixtureEditor $Form $Editor
+    }
+    $null = [MyGoInput]::SetForegroundWindow($window)
+    $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $window } 'Win+V fixture lost foreground'
     [MyGoInput]::WinV()
     $null = Wait-Until { ![MyGoInput]::IsWindowVisible($window) } 'Win+V did not hide the window'
     if ($Main.HasExited) { throw 'Win+V destroyed the main window' }
@@ -1106,6 +1119,24 @@ function Test-ScreenshotShortcutPreservesMain($Main, $Resident, [string]$Cli, [s
     }
     # The long wait crosses the hosted shell's welcome timeout. Never
     # deliver Escape to an unrelated window, or accept a replaced selector.
+    $foreground = [MyGoInput]::GetForegroundWindow()
+    if ($env:RUNNER_ARCH -eq 'ARM64' -and $foreground -ne $selector) {
+        [uint32]$focusOwner = 0
+        $null = [MyGoInput]::GetWindowThreadProcessId($foreground, [ref]$focusOwner)
+        $focusName = if ($focusOwner) { (Get-Process -Id $focusOwner -ErrorAction SilentlyContinue).ProcessName }
+        Write-Host "Selector focus moved to $focusName ($focusOwner), class=$([MyGoInput]::WindowClass($foreground))"
+        if ($focusOwner -eq $Main.Id -or $focusOwner -eq $Resident.Id) {
+            throw 'Another desktop surface took focus from the screenshot selector'
+        }
+        # Re-enter the original selector after external interference. A
+        # click without a drag selects zero pixels and cannot submit a crop.
+        $rect = [MyGoInput+Rect]::new()
+        [uint32]$panelOwner = 0
+        $null = [MyGoInput]::GetWindowThreadProcessId($selector, [ref]$panelOwner)
+        if ($panelOwner -ne $Resident.Id -or [MyGoInput]::WindowWithTitle($selectorTitle) -ne $selector -or
+            ![MyGoInput]::GetWindowRect($selector, [ref]$rect)) { throw 'Original screenshot selector is missing' }
+        Click-WindowPoint $selector ([Drawing.Point]::new(($rect.left+$rect.right)/2, ($rect.top+$rect.bottom)/2))
+    }
     if ((Get-ResidentPanel $Resident $selectorTitle) -ne $selector) {
         throw 'Screenshot selection replaced the original selector'
     }
@@ -1431,31 +1462,7 @@ public class FixtureEditor {
     $null = $edit.Focus()
     [Windows.Forms.Application]::DoEvents()
     if ($env:RUNNER_ARCH -eq 'ARM64' -or [MyGoInput]::GetForegroundWindow() -ne $form.Handle) {
-        # The hosted shell can deny the first programmatic activation. Enter
-        # the synthetic editor by a real hit-tested click before launching the
-        # desktop. All subsequent checks still observe raw focus transitions.
-        $form.TopMost = $true
-        try {
-            $form.BringToFront()
-            $form.Update()
-            $point = $edit.PointToScreen([Drawing.Point]::new(105, 10))
-            $hit = New-Object MyGoInput+Point
-            $hit.x, $hit.y = $point.X, $point.Y
-            # Wait for DWM to present the fixture before generating input.
-            # Never click through another window or force activation.
-            $clock = [Diagnostics.Stopwatch]::StartNew()
-            while ($clock.Elapsed.TotalSeconds -lt 12) {
-                [Windows.Forms.Application]::DoEvents()
-                $cover = [MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2)
-                if ($cover -eq $form.Handle) { break }
-                $null = Move-HostedWelcomeAside $cover
-                Start-Sleep -Milliseconds 80
-            }
-            Click-WindowPoint $form.Handle $point
-            [Windows.Forms.Application]::DoEvents()
-        } finally {
-            $form.TopMost = $false
-        }
+        Enter-FixtureEditor $form $edit
     }
     $null = Wait-Until { $edit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $form.Handle } 'Editor did not acquire foreground'
     $workArea = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
@@ -1998,7 +2005,7 @@ public class FixtureEditor {
         Test-EdgeDocking $main $root
         $main = Test-MainHotkeys $main $root $resident $exe $edit $form
         $root = [Windows.Automation.AutomationElement]::FromHandle($main.MainWindowHandle)
-        Test-WinVTakeover $main
+        Test-WinVTakeover $main $form $edit
         return
     }
     if ($Capture) {
