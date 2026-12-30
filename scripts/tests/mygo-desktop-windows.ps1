@@ -261,11 +261,15 @@ function Find-AccessiblePoint($root, $row) {
     }
     $window = [IntPtr]$root.Current.NativeWindowHandle
     $bounds = [MyGoInput+Rect]::new()
-    if (!$window -or ![MyGoInput]::GetWindowRect($window, [ref]$bounds)) { return }
+    if ($window -eq [IntPtr]::Zero -or ![MyGoInput]::GetWindowRect($window, [ref]$bounds)) { return }
     $owner = $root.Current.ProcessId
     $walker = [Windows.Automation.TreeWalker]::RawViewWalker
     $names = @{}
-    foreach ($x in @(($bounds.left + 50), ($bounds.right - 80), [int](($bounds.left + $bounds.right) / 2), ($bounds.left + 25), ($bounds.right - 120))) {
+    # Probe both edges and the centre first, then cover the whole client.
+    # Even the window buttons must resolve to the requested UIA runtime ID.
+    $columns = @(($bounds.left + 50), ($bounds.right - 32), ($bounds.right - 80), [int](($bounds.left + $bounds.right) / 2))
+    for ($x = $bounds.left + 12; $x -lt $bounds.right; $x += 24) { $columns += $x }
+    foreach ($x in $columns) {
         for ($y = $bounds.top + 16; $y -lt $bounds.bottom; $y += 18) {
             $target = [Windows.Automation.AutomationElement]::FromPoint([Windows.Point]::new($x, $y))
             while ($target -and $target.Current.ProcessId -eq $owner -and ![Windows.Automation.Automation]::Compare($target, $root)) {
@@ -278,7 +282,7 @@ function Find-AccessiblePoint($root, $row) {
             }
         }
     }
-    throw "No clickable point reported by UIA on $env:PROCESSOR_ARCHITECTURE. Controls hit: $($names.Keys -join ', ')"
+    throw "No UIA point for $($row.Current.Name) on $env:PROCESSOR_ARCHITECTURE. Controls hit: $($names.Keys -join ', ')"
 }
 
 function Get-ControlPoint($root, [string]$Name, [Windows.Automation.ControlType]$Type = $null, [switch]$RequireEnabled) {
