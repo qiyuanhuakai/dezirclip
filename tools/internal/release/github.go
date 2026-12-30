@@ -299,6 +299,27 @@ func (a *github) rename(id int64, name string) error {
 func (a *github) publish(id int64, pre bool) error {
 	return a.change("PATCH", fmt.Sprintf("releases/%d", id), map[string]any{"draft": false, "prerelease": pre, "make_latest": map[bool]string{true: "false", false: "true"}[pre]})
 }
+
+// A successful POST can precede the draft's appearance in the releases list.
+// Repeat only a complete, unambiguous read that found nothing. A lost POST
+// response must never cause another create request.
+func (a *github) lookupCreatedDraft(tag string) (release, error) {
+	for delay := 250 * time.Millisecond; ; delay *= 2 {
+		r, err := a.lookup(tag, true)
+		if err != nil || r.ID != 0 {
+			return r, err
+		}
+		if delay > 4*time.Second {
+			return release{}, fmt.Errorf("draft %s still absent after creation, check the original run before retrying", tag)
+		}
+		select {
+		case <-a.ctx.Done():
+			return release{}, a.ctx.Err()
+		case <-time.After(delay):
+		}
+	}
+}
+
 func (p Plan) draft(root string, a *github, create bool) (release, error) {
 	notes, err := p.notes(root)
 	if err != nil {
@@ -317,7 +338,7 @@ func (p Plan) draft(root string, a *github, create bool) (release, error) {
 	}
 	if r.ID == 0 && create {
 		mutation := a.change("POST", "releases", map[string]any{"tag_name": p.Tag, "target_commitish": p.Source, "name": "DezirClip " + p.Tag, "draft": true, "prerelease": p.preview(), "body": notes, "make_latest": "false"})
-		r, err = a.lookup(p.Tag, false)
+		r, err = a.lookupCreatedDraft(p.Tag)
 		if err != nil {
 			return r, errors.Join(mutation, err)
 		}

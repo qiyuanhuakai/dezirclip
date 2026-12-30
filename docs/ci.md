@@ -88,6 +88,8 @@ gh workflow run release.yml --ref "$REF" -f mode=verify-rehearsed-runtime \
 
 ## 只补跑失败的平台
 
+如果创建草稿后暂时查不到该标签，请先核对 GitHub 上的草稿、标签和目标提交。RC.1 发布后的工具增加了只读重查。完整列表暂未返回新草稿时，工具最多额外查询 5 次，累计等待 7.75 秒，只发送一次创建请求。遇到同名冲突会立即停止。若仍未读到草稿，确认没有冲突后在原运行中补跑上传作业，保留已验证的构建与附件。
+
 未封存时在原 Release 上执行下面的一个重跑命令。遇到 Apple Silicon 排队后取消时，可按 `DMG (darwin-aarch64)` 的任务 ID 补跑。
 
 ```sh
