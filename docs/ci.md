@@ -31,7 +31,7 @@ dzc-dev build
 
 ### 更新 Deziro UI
 
-`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，0.5.0-rc.3 使用公开的 [v0.10.5](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.5)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
+`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，0.5.0-rc.4 使用公开的 [v0.10.5](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.5)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
 
 ```sh
 cd frontends/dzc-surface
@@ -71,6 +71,8 @@ gh workflow run release.yml --ref "$REF" -f mode=verify-rehearsed-runtime \
 在本地执行 `dzc-dev release plan` 查看矩阵，`dzc-dev release rehearse` 演练故障。`dzc-dev release verify --dir DIR --revision SHA` 复核完整产品目录，封存清单单独保存。完整托管复核还会检查 GitHub 任务和归档来源。详见[验证记录](verification-v0.5.md)、[签名与更新](updater.md)。
 
 ## 发布标签
+
+从 RC.4 起，`release.yml` 把仓库中原有的 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 分别映射到 `DZC_SIGNING_PRIVATE_KEY` 和 `DZC_SIGNING_PRIVATE_KEY_PASSWORD`。macOS 可复用工作流也接收这两个新名称。仅标签发布的签名步骤取得这些值。演练使用一次性密钥。历史客户端验证会拒绝携带凭据的环境，并从子进程剔除新旧变量。更新公钥和旧签名样例保持不变。
 
 1. 在 `tools/` 运行 `go build -mod=readonly -o ../dist/dzc-dev ./cmd/dzc-dev`，将输出目录加入 PATH。以根 `Cargo.toml` 的工作区版本为准，用 `dzc-dev version set vX.Y.Z` 一次更新工作区、本地成员锁和 `packaging/desktop.json`。只接受比当前版本更高的发行号。增加 `docs/releases/<tag>.md` 后运行 `dzc-dev version check vX.Y.Z`，提交并核对源码身份。省略版本的检查不要求发布说明。工具不会打标签或推送。
 2. 指向目标提交的 `v*` 标签会触发 [Release](../.github/workflows/release.yml)。工作流核对签名配置和版本，创建草稿，执行源码准入、平台构建、安装验收和上传读回。普通标签在通过封存后自动发布，带预发布标记的标签只推进 Native Preview。

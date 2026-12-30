@@ -1,7 +1,7 @@
 {
   "productName": "DezirClip",
   "identifier": "io.github.qiyuanhuakai.dezirclip",
-  "version": "0.5.0-rc.3",
+  "version": "0.5.0-rc.4",
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVGMTkzNzRFREU0MUIyN0EKUldSNnNrSGVUamNaWDhYd3FiTDNld1l6U0dvaUY5TTZnS09JK21JRWlMVTBzWmhRSkoxR1VVY20K",
