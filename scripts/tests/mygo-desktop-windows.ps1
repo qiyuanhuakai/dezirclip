@@ -381,6 +381,10 @@ function Click-WindowPoint([IntPtr]$Window, $point) {
     $hit.x, $hit.y = $point.X, $point.Y
     if ([MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2) -ne $Window) {
         $actual = [MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2)
+        [uint32]$blockingProcess = 0
+        $null = [MyGoInput]::GetWindowThreadProcessId($actual, [ref]$blockingProcess)
+        $ownerName = if ($blockingProcess) { (Get-Process -Id $blockingProcess -ErrorAction SilentlyContinue).ProcessName }
+        Write-Host "Hit-test owner: $ownerName, handle: $actual, foreground: $([MyGoInput]::GetForegroundWindow()), working area: $([Windows.Forms.Screen]::PrimaryScreen.WorkingArea)"
         throw ("Control coordinates do not belong to the expected window. Session {0}, point {1},{2}, hit {3}, expected {4}" -f (Get-Process -Id $PID).SessionId, $hit.x, $hit.y, [MyGoInput]::WindowClass($actual), [MyGoInput]::WindowClass($Window))
     }
     [MyGoInput]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
