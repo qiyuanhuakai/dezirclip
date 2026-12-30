@@ -259,17 +259,26 @@ function Get-ControlPoint($root, [string]$Name, [Windows.Automation.ControlType]
     }
     return Wait-Until {
         try {
-            $row = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
-            if ($row -and $row.Current.IsOffscreen) {
-                $scroll = $null
-                if ($row.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) { $scroll.ScrollIntoView() }
-            }
-            if ($row -and (!$RequireEnabled -or $row.Current.IsEnabled) -and !$row.Current.IsOffscreen -and !$row.Current.BoundingRectangle.IsEmpty) {
-                $bounds = $row.Current.BoundingRectangle
-                if ($bounds.Width -gt 0 -and $bounds.Height -gt 0) {
+            # A history card and its text can share a name. Find a visible
+            # match before requesting any scroll. ARM64's UIA enumerate path
+            # can also return nodes missing from a name-filtered query.
+            $filter = $condition
+            if ($env:RUNNER_ARCH -eq 'ARM64') { $filter = [Windows.Automation.Condition]::TrueCondition }
+            $scroll = $null
+            foreach ($row in $root.FindAll([Windows.Automation.TreeScope]::Descendants, $filter)) {
+                $item = $row.Current
+                if ($item.Name -ine $Name -or ($Type -and $item.ControlType -ne $Type) -or
+                    ($RequireEnabled -and !$item.IsEnabled)) { continue }
+                if ($item.IsOffscreen) {
+                    if (!$scroll) { $null = $row.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll) }
+                    continue
+                }
+                $bounds = $item.BoundingRectangle
+                if (!$bounds.IsEmpty -and $bounds.Width -gt 0 -and $bounds.Height -gt 0) {
                     return [System.Drawing.Point]::new([int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
                 }
             }
+            if ($scroll) { $scroll.ScrollIntoView() }
         } catch [Windows.Automation.ElementNotAvailableException] {
             # The renderer replaced a descendant during layout. Resolve it
             # again under the same root before the caller sends any input.
@@ -1917,6 +1926,12 @@ public class FixtureEditor {
         $names = $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
             ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Last 40
         Write-Host ("Synthetic main-window accessibility tree: " + ($names -join ' | '))
+        foreach ($node in $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)) {
+            $item = $node.Current
+            if ($item.Name -eq $marker -or $item.Name -eq 'Settings') {
+                Write-Host "Fixture $($item.ControlType.ProgrammaticName) bounds=$($item.BoundingRectangle) offscreen=$($item.IsOffscreen) enabled=$($item.IsEnabled)"
+            }
+        }
         if ($RecoverService) {
           $focused = $root.FindAll([Windows.Automation.TreeScope]::Descendants,
             [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::HasKeyboardFocusProperty, $true)) |
