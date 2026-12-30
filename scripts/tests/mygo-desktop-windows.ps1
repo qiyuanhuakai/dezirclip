@@ -251,6 +251,36 @@ function Wait-Until([scriptblock]$Check, [string]$Failure, [int]$Seconds = 30) {
     throw $Failure
 }
 
+function Find-AccessiblePoint($root, $row) {
+    # Windows PowerShell on ARM64 can report an empty managed rectangle
+    # for an on-screen control. Ask for the boxed property first, then
+    # resolve the provider's actual hit target without sending input.
+    $at = [Windows.Point]::new(0, 0)
+    if ($row.TryGetClickablePoint([ref]$at)) {
+        return [Drawing.Point]::new([int]$at.X, [int]$at.Y)
+    }
+    $window = [IntPtr]$root.Current.NativeWindowHandle
+    $bounds = [MyGoInput+Rect]::new()
+    if (!$window -or ![MyGoInput]::GetWindowRect($window, [ref]$bounds)) { return }
+    $owner = $root.Current.ProcessId
+    $walker = [Windows.Automation.TreeWalker]::RawViewWalker
+    $names = @{}
+    foreach ($x in @(($bounds.left + 50), ($bounds.right - 80), [int](($bounds.left + $bounds.right) / 2), ($bounds.left + 25), ($bounds.right - 120))) {
+        for ($y = $bounds.top + 16; $y -lt $bounds.bottom; $y += 18) {
+            $target = [Windows.Automation.AutomationElement]::FromPoint([Windows.Point]::new($x, $y))
+            while ($target -and $target.Current.ProcessId -eq $owner -and ![Windows.Automation.Automation]::Compare($target, $root)) {
+                $names[$target.Current.ControlType.ProgrammaticName] = $true
+                if ([Windows.Automation.Automation]::Compare($target, $row)) {
+                    Write-Host "Resolved the installed control through UIA hit testing at $x,$y"
+                    return [Drawing.Point]::new($x, $y)
+                }
+                $target = $walker.GetParent($target)
+            }
+        }
+    }
+    throw "No clickable point reported by UIA on $env:PROCESSOR_ARCHITECTURE. Controls hit: $($names.Keys -join ', ')"
+}
+
 function Get-ControlPoint($root, [string]$Name, [Windows.Automation.ControlType]$Type = $null, [switch]$RequireEnabled) {
     $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Name, [Windows.Automation.PropertyConditionFlags]::IgnoreCase)
     if ($Type) {
@@ -273,10 +303,11 @@ function Get-ControlPoint($root, [string]$Name, [Windows.Automation.ControlType]
                     if (!$scroll) { $null = $row.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll) }
                     continue
                 }
-                $bounds = $item.BoundingRectangle
+                $bounds = $row.GetCurrentPropertyValue([Windows.Automation.AutomationElement]::BoundingRectangleProperty)
                 if (!$bounds.IsEmpty -and $bounds.Width -gt 0 -and $bounds.Height -gt 0) {
                     return [System.Drawing.Point]::new([int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
                 }
+                if ($env:RUNNER_ARCH -eq 'ARM64') { return Find-AccessiblePoint $root $row }
             }
             if ($scroll) { $scroll.ScrollIntoView() }
         } catch [Windows.Automation.ElementNotAvailableException] {
