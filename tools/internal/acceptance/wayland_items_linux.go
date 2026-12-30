@@ -149,10 +149,16 @@ func (v *waylandView) items() error {
 	}); e != nil {
 		return e
 	}
-	for _, key := range []string{"Tools", "Open Quick Paste"} {
-		if e = v.press(key); e != nil {
-			return e
-		}
+	if e = v.press("Tools"); e != nil {
+		return e
+	}
+	if e = v.wait("expanded Tools section with quick paste choices", func() bool {
+		return v.contains("Double ring") && v.contains("Open Quick Paste")
+	}); e != nil {
+		return e
+	}
+	if e = v.press("Open Quick Paste"); e != nil {
+		return e
 	}
 	const hint = "Select an item to copy it, then paste in the target app."
 	var area image.Rectangle

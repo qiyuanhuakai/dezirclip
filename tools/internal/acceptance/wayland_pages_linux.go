@@ -2,6 +2,7 @@ package acceptance
 
 import (
 	"errors"
+	"fmt"
 	"github.com/MoeForge/moego/json"
 	"github.com/godbus/dbus/v5"
 	"image"
@@ -26,12 +27,19 @@ func (v *waylandView) press(labels ...string) error {
 	var scrollErr error
 	var last image.Rectangle
 	var stableSince time.Time
+	var observed image.Rectangle
+	var scrolls int
 	settled := func(bounds image.Rectangle) bool {
 		if last != bounds {
+			// Hover can reveal a floating toolbar, and moving off a card
+			// can trigger another layout. Stabilize under the real pointer.
+			if scrollErr = v.point(pt); scrollErr != nil {
+				return true
+			}
 			last, stableSince = bounds, time.Now()
 			return false
 		}
-		return time.Since(stableSince) >= 140*time.Millisecond
+		return time.Since(stableSince) >= 240*time.Millisecond
 	}
 	e := v.wait("control "+strings.Join(labels, "/"), func() bool {
 		rect := v.single()
@@ -50,6 +58,7 @@ func (v *waylandView) press(labels ...string) error {
 				continue
 			}
 			pt = rect.Min.Add(r.Min).Add(r.Size().Div(2))
+			observed = r
 			top := rect.Min.Y
 			// Collapsing a settings section and inertial scrolling can carry
 			// another button through the fixed header. Do not treat its
@@ -62,13 +71,23 @@ func (v *waylandView) press(labels ...string) error {
 			default:
 				top += 68
 			}
-			if pt.Y >= top && pt.Y < rect.Max.Y-5 && pt.In(rect) && v.state(target.ref)&showing != 0 {
+			// The fixed notification row can cover the lowest 35 px when
+			// entering Settings after a manual copy. GTK still reports
+			// partly clipped controls as showing, including the covered center.
+			if pt.Y >= top && pt.Y < rect.Max.Y-44 && pt.In(rect) && v.state(target.ref)&showing != 0 {
 				return settled(r.Add(rect.Min))
 			}
 			last = image.Rectangle{}
-			wheel := "scroll 2"
+			// Use a single detent when close to the viewport. Two full
+			// detents can alternate past a small target at high scroll speeds.
+			wheel := "scroll 1"
 			if pt.Y < top {
-				wheel = "scroll -2"
+				wheel = "scroll -1"
+				if pt.Y < top-rect.Dy()/2 {
+					wheel = "scroll -2"
+				}
+			} else if pt.Y > rect.Max.Y+rect.Dy()/2 {
+				wheel = "scroll 2"
 			}
 			if scrollErr = v.point(rect.Min.Add(rect.Size().Div(2))); scrollErr != nil {
 				return true
@@ -76,13 +95,14 @@ func (v *waylandView) press(labels ...string) error {
 			if scrollErr = v.pointer(wheel, "scrolled"); scrollErr != nil {
 				return true
 			}
-			time.Sleep(180 * time.Millisecond)
+			scrolls++
+			time.Sleep(280 * time.Millisecond)
 			break
 		}
 		return false
 	})
 	if e != nil || scrollErr != nil {
-		return errors.Join(e, scrollErr)
+		return fmt.Errorf("last control bounds %v after %d scrolls: %w", observed, scrolls, errors.Join(e, scrollErr))
 	}
 	if e = v.drag(pt, pt); e != nil {
 		return e
