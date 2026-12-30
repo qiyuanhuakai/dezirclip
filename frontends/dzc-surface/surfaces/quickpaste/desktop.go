@@ -101,18 +101,9 @@ func (p *Panel) prepareDesktopWindow() {
 }
 
 func (p *Panel) preferences() (protocol.QuickPreferences, error) {
-	var pref protocol.QuickPreferences
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	read := func() error {
-		return p.local.owner.DesktopCall(ctx, protocol.MethodDesktopQuickPreferences, protocol.EmptyParams{}, "QuickPreferences", &pref)
-	}
-	err := read()
-	var remote *client.RemoteError
-	if errors.As(err, &remote) && remote.Code == protocol.WireErrorCodeBusy {
-		err = read()
-	}
-	return pref, err
+	return readPreferences(ctx, p.local.owner.DesktopCall)
 }
 
 func (p *Panel) SetShortcutRecorder(record func(string) bool) { p.local.record = record }
@@ -221,10 +212,14 @@ func (p *Panel) toggleDesktop(shortcut string) {
 }
 
 func (p *Panel) openDesktop(request uint64, shortcut string) {
-	pref, err := p.preferences()
+	// Share the former two-second read and three-second grant budgets.
+	// In particular, Darwin authenticates the signed peer on every dial.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	pref, host, ticket, err := acquireDisplay(ctx, p.local.owner.DesktopConnection, shortcut, platform.NativeWayland())
+	cancel()
 	// Ignore an obsolete key after rebinding. Explicit launcher/tray actions
 	// still need an explanation when Quick Paste is switched off.
-	if err == nil && shortcut != "" && (!pref.Enabled || pref.Hotkey != shortcut) {
+	if err == nil && shortcut != "" && host == nil {
 		mygo.RunOnMain(func() {
 			if !p.stopping && p.local.request == request {
 				p.local.opening = false
@@ -233,12 +228,7 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 		})
 		return
 	}
-	var host *client.Client
-	var ticket protocol.QuickTicket
 	disabled := err == nil && !pref.Enabled
-	if err == nil && !disabled {
-		host, ticket, err = p.beginDesktopDisplay()
-	}
 	mygo.RunOnMain(func() {
 		if p.stopping || p.local.request != request {
 			if host != nil {
@@ -333,34 +323,6 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 		}
 		present()
 	})
-}
-
-func (p *Panel) beginDesktopDisplay() (*client.Client, protocol.QuickTicket, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	var err error
-	for attempt := 0; attempt < 2; attempt++ {
-		host, connectErr := p.local.owner.DesktopConnection(ctx)
-		if connectErr != nil {
-			return nil, protocol.QuickTicket{}, connectErr
-		}
-		if platform.NativeWayland() {
-			var captured protocol.OperationResult
-			_ = host.Call(ctx, protocol.MethodDesktopWindowTarget, protocol.WindowTargetParams{}, "OperationResult", &captured)
-		}
-		var ticket protocol.QuickTicket
-		ticket, err = host.BeginQuickPaste(ctx, host.Hello().State)
-		if err == nil {
-			return host, ticket, nil
-		}
-		host.Close()
-		var remote *client.RemoteError
-		if !errors.As(err, &remote) ||
-			(remote.Code != protocol.WireErrorCodeHistoryRevisionChanged && remote.Code != protocol.WireErrorCodePrivacyEpochChanged) {
-			break
-		}
-	}
-	return nil, protocol.QuickTicket{}, err
 }
 
 func (p *Panel) watchDesktopDisplay(host *client.Client, ticket protocol.QuickTicket) {
