@@ -603,6 +603,7 @@
   "not_set": "未設置",
   "use_win_v_shortcut": "是否使用 Win+V 快速鍵",
   "use_win_v_shortcut_hint": "啟用後將接管系統 Win+V 快速鍵實現極速呼出 (修改此項會重啟檔案總管)，關閉後恢復系統剪貼簿。",
+  "win_v_recovery_hint": "此 Windows 版本可能攔截 Win+V。啟用後會使用僅比對 Win+V 的鍵盤攔截程序，不記錄按鍵，關閉時立即移除。",
   "win_v_needs_repair": "已保留 Win+V 偏好設定，但 Windows 的快速鍵設定已變更。按下重試並確認重新啟動檔案總管，即可重新接管 Win+V。",
   "restart_explorer_confirm": "需要重啟 Windows 檔案總管 (Explorer.exe) 才能完成設定。是否現在重啟？",
   "restart_explorer_title": "需要重啟檔案總管",

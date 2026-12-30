@@ -77,26 +77,32 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		activationContext, cancelActivation := context.WithCancel(context.Background())
 		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { cancelActivation() })
 		mainKeys.read = func() (map[string]string, error) { return readMainShortcuts(activationContext, owner) }
-		mainKeys.register = func(key string) error {
-			err := registerMainShortcut(key, func() {
-				if !recorder.offer(key) {
-					if present == nil {
-						// The ready callback is still constructing the other panels.
-						if activation == "" {
-							activation = "show"
-						}
-						return
+		mainPressed := func(key string) {
+			if !recorder.offer(key) {
+				if present == nil {
+					// The ready callback is still constructing the other panels.
+					if activation == "" {
+						activation = "show"
 					}
-					if runtime.GOOS == "windows" {
-						// All main bindings share Win+V's wake semantics. An
-						// activation received while hidden must remain a show
-						// even if a slow Host probe or renderer delays delivery.
-						present(mainShortcutIntent(mainVisible))
-					} else {
-						present("toggle")
-					}
+					return
 				}
-			})
+				if runtime.GOOS == "windows" {
+					// All main bindings share Win+V's wake semantics. An
+					// activation received while hidden must remain a show
+					// even if a slow Host probe or renderer delays delivery.
+					present(mainShortcutIntent(mainVisible))
+				} else {
+					present("toggle")
+				}
+			}
+		}
+		if needsWinVRecovery() {
+			mainKeys.startRecovery = func() (func(), error) {
+				return startWinVRecovery(func() { mainPressed(winv.Binding) })
+			}
+		}
+		mainKeys.register = func(key string) error {
+			err := registerMainShortcut(key, func() { mainPressed(key) })
 			if err != nil && runtime.GOOS == "windows" && key == winv.Binding {
 				return winv.ErrClaim
 			}
@@ -269,6 +275,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		}
 		releaseKeys := func() {
 			mainKeys.cancel()
+			mainKeys.endRecovery()
 			releaseResidentHotkeys(registered, searchKeys, pasteKeys, unregisterMainShortcut)
 			clearPrivacyShortcut()
 		}
@@ -776,7 +783,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 									}
 									scope := protocol.LibraryStateParams{ServiceInstanceId: instance, ExpectedEpoch: request.Epoch}
 									claims := mainHotkeyClaims(request.Hotkey, platform.NativeWayland())
-									err := changeMainHotkeys(registered, strings.Join(claims, "\n"), mainKeys.register, unregisterMainShortcut,
+									err := changeMainHotkeys(registered, strings.Join(claims, "\n"), mainKeys.register, mainKeys.release,
 										func() error { return persistMainHotkeys(owner, request.Hotkey, scope) })
 									if err == nil {
 										mainKeys.cancel()

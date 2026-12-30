@@ -23,45 +23,50 @@ type windowMessage struct {
 	Private        uint32
 }
 
-type middleRegistration struct {
+type shortcutHook struct {
 	thread    uint32
 	cancelled atomic.Bool
 	done      chan struct{}
 	delivery  chan struct{}
 	pressed   func()
+	winVHeld  bool // Only accessed by the Win+V worker on its installing thread.
 }
 
-var middleActive *middleRegistration // Resident UI thread only.
-var middleThreads sync.Map
+var middleActive *shortcutHook // Resident UI thread only.
+var shortcutThreads sync.Map
 var mouseUser32 = windows.NewLazySystemDLL("user32.dll")
-var mouseCallNext = mouseUser32.NewProc("CallNextHookEx")
+var shortcutCallNext = mouseUser32.NewProc("CallNextHookEx")
 
-const stopMouseThread = 0x8000 + 0x417
+const stopShortcutThread = 0x8000 + 0x417
+
+func (r *shortcutHook) deliver() {
+	select {
+	case r.delivery <- struct{}{}:
+		go func() {
+			defer func() { <-r.delivery }()
+			mygo.RunOnMain(func() {
+				if !r.cancelled.Load() {
+					r.pressed()
+				}
+			})
+		}()
+	default:
+	}
+}
 
 // Windows delivers a low-level hook on its installing thread. This thread must
 // pump messages even while the resident's UI waits for a Host response.
 var middleCallback = syscall.NewCallback(func(code int32, message uintptr, data uintptr) uintptr {
-	if value, ok := middleThreads.Load(windows.GetCurrentThreadId()); ok && code >= 0 {
-		registration := value.(*middleRegistration)
+	if value, ok := shortcutThreads.Load(windows.GetCurrentThreadId()); ok && code >= 0 {
+		registration := value.(*shortcutHook)
 		if !registration.cancelled.Load() && (message == 0x207 || message == 0x208) {
 			if message == 0x208 {
-				select {
-				case registration.delivery <- struct{}{}:
-					go func() {
-						defer func() { <-registration.delivery }()
-						mygo.RunOnMain(func() {
-							if !registration.cancelled.Load() {
-								registration.pressed()
-							}
-						})
-					}()
-				default:
-				}
+				registration.deliver()
 			}
 			return 1
 		}
 	}
-	result, _, _ := mouseCallNext.Call(0, uintptr(code), message, data)
+	result, _, _ := shortcutCallNext.Call(0, uintptr(code), message, data)
 	return result
 })
 
@@ -69,12 +74,19 @@ func registerMiddleShortcut(pressed func()) error {
 	if middleActive != nil {
 		return errors.New("MiddleShortcutAlreadyRegistered")
 	}
-	registration := &middleRegistration{done: make(chan struct{}), delivery: make(chan struct{}, 1), pressed: pressed}
+	var err error
+	middleActive, err = startShortcutHook(14, middleCallback, pressed)
+	return err
+}
+
+func startShortcutHook(kind, callback uintptr, pressed func()) (*shortcutHook, error) {
+	registration := &shortcutHook{done: make(chan struct{}), delivery: make(chan struct{}, 1), pressed: pressed}
 	ready := make(chan error, 1)
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		defer close(registration.done)
+		defer registration.cancelled.Store(true)
 		registration.thread = windows.GetCurrentThreadId()
 		var message windowMessage
 		mouseUser32.NewProc("PeekMessageW").Call(uintptr(unsafe.Pointer(&message)), 0, 0, 0, 0)
@@ -83,9 +95,9 @@ func registerMiddleShortcut(pressed func()) error {
 			ready <- err
 			return
 		}
-		middleThreads.Store(registration.thread, registration)
-		defer middleThreads.Delete(registration.thread)
-		hook, _, err := mouseUser32.NewProc("SetWindowsHookExW").Call(14, middleCallback, module, 0)
+		shortcutThreads.Store(registration.thread, registration)
+		defer shortcutThreads.Delete(registration.thread)
+		hook, _, err := mouseUser32.NewProc("SetWindowsHookExW").Call(kind, callback, module, 0)
 		if hook == 0 {
 			ready <- err
 			return
@@ -96,36 +108,38 @@ func registerMiddleShortcut(pressed func()) error {
 		for {
 			result, _, err := getMessage.Call(uintptr(unsafe.Pointer(&message)), 0, 0, 0)
 			if int32(result) == -1 {
-				log.Printf("Middle shortcut message loop failed: %v", err)
+				log.Printf("Desktop shortcut message loop failed: %v", err)
 				return
 			}
-			if result == 0 || message.Message == stopMouseThread || registration.cancelled.Load() {
+			if result == 0 || message.Message == stopShortcutThread || registration.cancelled.Load() {
 				return
 			}
 		}
 	}()
 	if err := <-ready; err != nil {
 		<-registration.done
-		return err
+		return nil, err
 	}
-	middleActive = registration
-	return nil
+	return registration, nil
 }
 
 func unregisterMiddleShortcut() {
-	registration := middleActive
-	if registration == nil {
+	if middleActive == nil {
 		return
 	}
-	registration.cancelled.Store(true)
+	middleActive.stop()
 	middleActive = nil
-	result, _, err := mouseUser32.NewProc("PostThreadMessageW").Call(uintptr(registration.thread), stopMouseThread, 0, 0)
+}
+
+func (registration *shortcutHook) stop() {
+	registration.cancelled.Store(true)
+	result, _, err := mouseUser32.NewProc("PostThreadMessageW").Call(uintptr(registration.thread), stopShortcutThread, 0, 0)
 	if result == 0 {
-		log.Printf("Middle shortcut cancellation failed: %v", err)
+		log.Printf("Desktop shortcut cancellation failed: %v", err)
 	}
 	select {
 	case <-registration.done:
 	case <-time.After(2 * time.Second):
-		log.Print("Middle shortcut shutdown timed out; delivery disabled")
+		log.Print("Desktop shortcut shutdown timed out; delivery disabled")
 	}
 }

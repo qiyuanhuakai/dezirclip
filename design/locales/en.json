@@ -605,6 +605,7 @@
   "not_set": "Not Set",
   "use_win_v_shortcut": "Use Win+V Shortcut",
   "use_win_v_shortcut_hint": "Enable to takeover system Win+V for instant access (will restart Windows Explorer to apply), disable to restore system clipboard.",
+  "win_v_recovery_hint": "This Windows version can intercept Win+V. Enabling this option installs a keyboard hook that matches only Win+V. It records no keystrokes and is removed when you turn the option off.",
   "win_v_needs_repair": "Your Win+V preference is saved, but the Windows shortcut setting changed. Choose Retry and confirm the Explorer restart to take over Win+V again.",
   "restart_explorer_confirm": "Windows Explorer needs to restart to apply changes. Restart now?",
   "restart_explorer_title": "Restart Explorer Required",

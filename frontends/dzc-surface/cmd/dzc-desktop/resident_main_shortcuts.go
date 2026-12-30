@@ -65,13 +65,44 @@ func readMainShortcuts(parent context.Context, owner *client.Client) (map[string
 // The UI thread owns all claims. The timer only reads saved settings and
 // posts them back. A save, reset or shutdown invalidates even a queued read.
 type residentMainShortcuts struct {
-	registered map[string]bool
-	register   func(string) error
-	unregister func(string)
-	read       func() (map[string]string, error)
-	post       func(func())
-	timer      *time.Timer
-	generation uint64
+	registered    map[string]bool
+	register      func(string) error
+	unregister    func(string)
+	read          func() (map[string]string, error)
+	post          func(func())
+	timer         *time.Timer
+	generation    uint64
+	startRecovery func() (func(), error)
+	stopRecovery  func()
+}
+
+func (s *residentMainShortcuts) endRecovery() {
+	if s.stopRecovery != nil {
+		s.stopRecovery()
+		s.stopRecovery = nil
+	}
+}
+
+func (s *residentMainShortcuts) release(key string) {
+	if key == winv.Binding {
+		s.endRecovery()
+	}
+	s.unregister(key)
+}
+
+// A binding alone, a successful hotkey test or an unowned Explorer
+// setting does not grant permission to install the compatibility hook.
+func (s *residentMainShortcuts) syncRecovery(optedIn bool) error {
+	if !optedIn || !s.registered[winv.Binding] {
+		s.endRecovery()
+	} else if s.startRecovery != nil && s.stopRecovery == nil {
+		stop, err := s.startRecovery()
+		if err != nil {
+			return err
+		}
+		s.stopRecovery = stop
+	}
+	return nil
 }
 
 func (s *residentMainShortcuts) cancel() {
@@ -92,7 +123,7 @@ func (s *residentMainShortcuts) refresh() map[string]string {
 // A DisabledHotkeys entry alone can belong to another program. Check the
 // effective bindings and attempt to acquire a missing claim on explicit retry.
 func (s *residentMainShortcuts) winVStatus(released bool) (bool, error) {
-	if released && s.registered[winv.Binding] {
+	if released && s.registered[winv.Binding] && s.startRecovery == nil {
 		return true, nil
 	}
 	values := s.refresh()
@@ -107,6 +138,9 @@ func (s *residentMainShortcuts) winVStatus(released bool) (bool, error) {
 			return true, winv.ErrSystemChanged
 		}
 		return wanted, nil
+	}
+	if values[winv.Setting] == "true" && s.startRecovery != nil && s.stopRecovery == nil {
+		return true, winv.ErrClaim
 	}
 	if !s.registered[winv.Binding] && (values[winv.Setting] == "true" || slices.Contains(nativeMainChords(values[mainShortcutSetting]), winv.Binding)) {
 		return true, winv.ErrClaim
@@ -126,7 +160,7 @@ func (s *residentMainShortcuts) apply(values map[string]string, readErr error, a
 		}
 		for key := range s.registered {
 			if !wanted[key] {
-				s.unregister(key)
+				s.release(key)
 				delete(s.registered, key)
 			}
 		}
@@ -140,6 +174,10 @@ func (s *residentMainShortcuts) apply(values map[string]string, readErr error, a
 			} else {
 				s.registered[key] = true
 			}
+		}
+		if err := s.syncRecovery(values[winv.Setting] == "true"); err != nil {
+			log.Printf("Win+V compatibility unavailable: %v", err)
+			retry = true
 		}
 	}
 	// Explorer and the outgoing instance may still own the chord at

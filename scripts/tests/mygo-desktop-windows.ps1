@@ -936,10 +936,19 @@ function Test-WinVTakeover($Main, $Form, $Editor) {
     [MyGoInput]::WinV()
     $null = Wait-Until { ![MyGoInput]::IsWindowVisible($window) } 'Win+V did not hide the window'
     if ($Main.HasExited) { throw 'Win+V destroyed the main window' }
+    Enter-FixtureEditor $Form $Editor
     $null = Wait-Until { [MyGoInput]::WinVReleased() } 'Win+V did not release before the second chord'
     [MyGoInput]::WinV()
     $null = Wait-Until { [MyGoInput]::IsWindowVisible($window) } 'Win+V did not restore the same window'
+    # A bare Windows-key release opens Start after the activation has
+    # already been delivered. Check the actual paste target after settling.
+    Start-Sleep -Milliseconds 450
+    [Windows.Forms.Application]::DoEvents()
+    if (![MyGoInput]::IsWindowVisible($window) -or !$Editor.Focused -or [MyGoInput]::GetForegroundWindow() -ne $Form.Handle) {
+        throw 'Win+V toggled twice or lost the paste target to another window'
+    }
     Write-Output 'Verified physical Win+V hides and restores the same native window'
+    Write-Output 'Verified a single Win+V activation preserves the foreground editor'
     $toggle = Wait-WinVToggle $on 'Resumed Win+V setting is not enabled'
     $toggle.Toggle()
     Answer-Restart 'Confirm'

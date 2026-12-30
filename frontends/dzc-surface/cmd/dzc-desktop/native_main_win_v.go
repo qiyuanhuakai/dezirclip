@@ -66,7 +66,11 @@ func (n *nativeMain) winVSettings(c *ui.Context) {
 	}
 	ui.Column().Key(winv.Setting).Style(s.ColumnSpan(-1), s.Gap(6)).Children(func() {
 		label := n.text("use_win_v_shortcut")
-		n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, enabled, label, n.settingsHelpLabel(label), n.text("use_win_v_shortcut_hint"),
+		hint := n.text("use_win_v_shortcut_hint")
+		if needsWinVRecovery() {
+			hint += "\n" + n.text("win_v_recovery_hint")
+		}
+		n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, enabled, label, n.settingsHelpLabel(label), hint,
 			func() bool { return !state.Get().Known || disabled.Get() }).OnChange(n.viewAction(func() {
 			request(enabled.Peek())
 		}))
@@ -145,7 +149,17 @@ func (n *nativeMain) confirmWinV() {
 				return shell.setMainHotkeysOwned(ctx, value, scope)
 			},
 			func(ctx context.Context, value string) error {
-				return library.setSettingOwned(ctx, winv.Setting, value, scope)
+				if err := library.setSettingOwned(ctx, winv.Setting, value, scope); err != nil || !needsWinVRecovery() {
+					return err
+				}
+				// Activate only after persistence. A failed acquisition must
+				// use the same rollback as any other failed Win+V claim.
+				var status residentReply
+				err := shell.resident.exchange(ctx, residentRequest{Operation: "win-v-status", Instance: scope.ServiceInstanceId, Disabled: value == "true"}, 3*time.Second, &status)
+				if err == nil && value == "true" && !status.WinVEnabled {
+					return winv.ErrClaim
+				}
+				return err
 			})
 		if err != nil {
 			system.Close()

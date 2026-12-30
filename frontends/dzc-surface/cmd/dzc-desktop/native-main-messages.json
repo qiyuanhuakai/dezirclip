@@ -759,7 +759,8 @@
     "wayland_startup_hint": "A normal launch on Wayland shows the window. You can reopen it from the app launcher without a tray.",
     "wayland_support_title": "Native Wayland support",
     "wayland_unavailable": "Unavailable",
-    "win_v_needs_repair": "Your Win+V preference is saved, but the Windows shortcut setting changed. Choose Retry and confirm the Explorer restart to take over Win+V again."
+    "win_v_needs_repair": "Your Win+V preference is saved, but the Windows shortcut setting changed. Choose Retry and confirm the Explorer restart to take over Win+V again.",
+    "win_v_recovery_hint": "This Windows version can intercept Win+V. Enabling this option installs a keyboard hook that matches only Win+V. It records no keystrokes and is removed when you turn the option off."
   },
   "zh": {
     "about_settings": "关于",
@@ -1521,7 +1522,8 @@
     "wayland_startup_hint": "Wayland 下常规启动会显示窗口。没有托盘时，可从应用列表重新打开。",
     "wayland_support_title": "原生 Wayland 支持",
     "wayland_unavailable": "不可用",
-    "win_v_needs_repair": "已保留 Win+V 偏好，但 Windows 的快捷键设置已改变。点击重试并确认重启资源管理器，可重新接管 Win+V。"
+    "win_v_needs_repair": "已保留 Win+V 偏好，但 Windows 的快捷键设置已改变。点击重试并确认重启资源管理器，可重新接管 Win+V。",
+    "win_v_recovery_hint": "此 Windows 版本可能拦截 Win+V。启用后会使用仅匹配 Win+V 的键盘钩子，不记录按键，关闭时立即移除。"
   },
   "tw": {
     "about_settings": "關於",
@@ -2283,6 +2285,7 @@
     "wayland_startup_hint": "Wayland 下正常啟動會顯示視窗。沒有系統匣時，可從應用程式清單重新開啟。",
     "wayland_support_title": "原生 Wayland 支援",
     "wayland_unavailable": "不可用",
-    "win_v_needs_repair": "已保留 Win+V 偏好設定，但 Windows 的快速鍵設定已變更。按下重試並確認重新啟動檔案總管，即可重新接管 Win+V。"
+    "win_v_needs_repair": "已保留 Win+V 偏好設定，但 Windows 的快速鍵設定已變更。按下重試並確認重新啟動檔案總管，即可重新接管 Win+V。",
+    "win_v_recovery_hint": "此 Windows 版本可能攔截 Win+V。啟用後會使用僅比對 Win+V 的鍵盤攔截程序，不記錄按鍵，關閉時立即移除。"
   }
 }
