@@ -2,9 +2,9 @@
 
 # DezirClip
 
-**[下载 0.4.4 正式版](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.4)** · 三个平台统一使用 MyGo Native。首次打开 0.3 的历史前，请先阅读[升级步骤](#从-03-升级)。
+**[下载 0.5.0 正式版](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0)** · [本次变化](docs/releases/v0.5.0.md) · [兼容范围](COMPATIBILITY.md#中文速查)
 
-[下载 0.5.0 RC.4 预览版](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0-rc.4) · [本次变化](docs/releases/v0.5.0-rc.4.md) · [兼容范围](COMPATIBILITY.md#中文速查)
+0.4.4 和 0.5 候选版可在「设置 → 关于」检查更新，升级会保留历史、快捷键和设置。只想接收正式版，请选择 Stable。仍在使用 0.3 的用户请先阅读[升级步骤](#从-03-升级)。
 
 [English](./README.md) · **简体中文**
 
@@ -27,8 +27,8 @@ DezirClip 是一款适用于 Windows、Linux 和 macOS 的本地剪贴板管理�
 
 ## 从 0.3 升级
 
-1. **先备份。** 在「设置 → 数据管理」导出备份，记下当前数据目录，保留原文件和系统密钥。从托盘或菜单栏完全退出旧版。
-2. **MyGo Native** 0.3.2 及更早版本的用户请先升级到 [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3)。在 0.3.3 的「设置 → 关于」选择 Stable，检查更新并安装 0.4.4。要试用 0.5.0 RC.4，请选择 Preview。0.3.3 和 0.4.4 的 Native 版均可直接升级到候选版。
+1. **先备份。** 在「设置 → 数据管理」导出备份，记下当前数据目录，保留原文件和系统密钥。手动更换安装包前，请从托盘或菜单栏完全退出旧版。
+2. **MyGo Native** 0.3.2 及更早版本请先升级到 [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3)。在 0.3.3 的「设置 → 关于」选择 Stable，检查更新即可直升 0.5.0。应用会先生成恢复快照，再将数据库格式从 24 升至 25。
 3. **Tauri** 最后一版为 [0.3.3](./docs/releases/v0.3.3.md)。退出前先关闭旧版登录自启，手动安装同系统和架构的 **MyGo** 包。Tauri 不会自动换装 Native。请勿同时运行两版。
 4. 若提示选择数据目录，先核对路径和条目数。打开后检查受保护条目、附件、标签、快捷键和设置。请保留升级前的副本。**0.3 无法读取升级后的数据库**，回退前请先[恢复到新目录](./docs/data-safety.md#recovery)。
 
@@ -137,7 +137,7 @@ DezirClip 支持 X11 和原生 Wayland。Wayland 下的部分操作取决于你�
 
 「自动」在 macOS 上优先用 **⌘V**，在 Windows 和 Linux 上通常用 **Ctrl+V**。部分终端需要 **Ctrl+Shift+V**。如果快贴已占用这个组合键，「自动」会避开它。可以改绑快贴热键，让终端使用原来的组合键。「自动」不会使用 Linux 鼠标选区（PRIMARY）。没有适用的方式时，请从剪贴板手动粘贴。
 
-要为某个应用单独设置，先选好方案，在「为应用保存此方案」中输入程序文件名或 macOS 应用标识，例如 `notepad.exe` 或 `com.apple.TextEdit`，按回车后再切回日常方案。原来的「游戏模式」会迁移为模拟键盘输入。
+要为某个应用单独设置，先选好粘贴方案，在「为应用保存此方案」中搜索已打开的应用，选中即保存。也可点击铅笔，输入程序文件名或 macOS 应用标识，例如 `notepad.exe` 或 `com.apple.TextEdit`，按回车保存。保存后可切回日常方案。Wayland 只列出能识别的应用。原来的「游戏模式」会迁移为模拟键盘输入。
 
 macOS 用户可在 **设置 → 常规设置 → 闲置释放渲染线程** 中开启自动释放，设置隐藏后等待的秒数（5–3600）。菜单栏、快捷键和剪贴板记录继续运行，下次显示时会重建主窗口。
 

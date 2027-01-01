@@ -2,9 +2,9 @@
 
 # DezirClip
 
-**[Download 0.4.4](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.4.4)** · MyGo Native is now the desktop app on all three platforms. If you use 0.3, [read the upgrade steps](#upgrade-from-03) first.
+**[Download 0.5.0](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0)** · [Release notes](docs/releases/v0.5.0.md#dezirclip-050-in-english) · [Compatibility](COMPATIBILITY.md)
 
-[0.5.0 RC.4 preview](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0-rc.4) · [What changed](docs/releases/v0.5.0-rc.4.md#dezirclip-050-rc4-in-english) · [Compatibility](COMPATIBILITY.md)
+Upgrading from 0.4.4 or a 0.5 candidate? Check for updates under **Settings → About**. Choose **Stable** to receive only official releases. Your existing history, shortcuts and settings carry over. [Upgrading from 0.3](#upgrade-from-03) takes an extra step.
 
 <a id="english"></a>
 
@@ -29,8 +29,8 @@ Open **Settings → Appearance → Language** to choose English, 简体, 繁體,
 
 ## Upgrade from 0.3
 
-1. **Back up first.** Export a backup under Settings → Data Management, record the current data folder and keep the original files and system key. Quit the older app from the tray or menu bar.
-2. **MyGo Native** users on 0.3.2 or earlier should first upgrade to [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3). In 0.3.3, choose **Stable** under Settings → About and check for updates to install 0.4.4. To test 0.5.0 RC.4, choose **Preview**. Native 0.3.3 and 0.4.4 can both upgrade directly to the candidate.
+1. **Back up first.** Export a backup under Settings → Data Management, record the current data folder and keep the original files and system key. Before installing a replacement manually, quit the old app from the tray or menu bar.
+2. **MyGo Native** users on 0.3.2 or earlier should first upgrade to [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3). From 0.3.3, choose **Stable** under Settings → About and check for updates. You can go directly to 0.5.0. The app creates a recovery snapshot before migrating database format 24 to 25.
 3. **Tauri** ends at [0.3.3](./docs/releases/v0.3.3.md). Disable its auto-start before quitting. Manually install the matching **MyGo** package. Tauri will never download Native as an update. Run only one edition at a time.
 4. If prompted, compare folders and counts before selecting your history. Check protected entries, attachments, tags, shortcuts and settings. Keep the pre-upgrade copy. **0.3 cannot open the upgraded database.** [Recover into a new directory](./docs/data-safety.md#recovery) before going back.
 
@@ -139,7 +139,7 @@ Open **Settings → Clipboard → Paste Scheme**. The default, **Auto**, chooses
 
 Auto uses **⌘V** on macOS and usually **Ctrl+V** on Windows and Linux. Some terminals expect **Ctrl+Shift+V**. If Quick Paste already uses that combination, Auto avoids sending it. Change the Quick Paste shortcut if your terminal needs it. Auto leaves the Linux mouse selection (PRIMARY) alone. If there is no compatible route, paste manually from the clipboard.
 
-For an app override, choose a scheme, type the executable name or macOS bundle ID (such as `notepad.exe` or `com.apple.TextEdit`) in **Save for an app**, and press Enter. Then switch back to your usual scheme. Previous Game Mode settings migrate to simulated typing.
+To save a paste method for one app, select a method and search the open apps under **Save for an app**. Selecting an app saves the method immediately. Use the pencil to enter a filename or macOS bundle ID such as `notepad.exe` or `com.apple.TextEdit` manually and press Enter. Then switch back to your usual method. Wayland lists only apps it can identify. Previous Game Mode settings migrate to simulated typing.
 
 On macOS, enable **Settings → General Settings → Release renderer on idle** and choose a delay of 5–3600 seconds. The menu bar, shortcuts, and clipboard capture stay active. DezirClip rebuilds the main window the next time you show it.
 

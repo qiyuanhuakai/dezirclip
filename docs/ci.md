@@ -31,7 +31,7 @@ dzc-dev build
 
 ### 更新 Deziro UI
 
-`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，0.5.0-rc.4 使用公开的 [v0.10.5](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.5)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
+`frontends/dzc-surface/go.mod` 锁定同版 `ui-native` 与 `ui-presets`，0.5.0 使用公开的 [v0.10.5](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.10.5)。使用 Go 子模块标签更新，不要在发行模块中保留指向本机工作区的替换。
 
 ```sh
 cd frontends/dzc-surface
@@ -123,6 +123,14 @@ gh workflow run release.yml --ref "$TAG" -f mode=verify-published-seal \
   -f tag="$TAG" -f release-run-id="$RUN_ID" -f release-run-attempt="$ATTEMPT"
 ```
 
-对 0.5 发行物使用原始标签作为工作流引用。检查 0.3.3 或 0.4.4 等旧封存时，从提供新工具的分支启动，只读核对并传入原标签和原始凭据引用。Windows 复验不带三个参数时只测试已封存的 0.3.3 Native 升至 0.4.4，不能代表新版本验收。新版本分别保留 0.3.3 和 0.4.4 起点。
+对 0.5 发行物使用原始标签作为工作流引用。检查 0.3.3 或 0.4.4 等旧封存时，从提供新工具的分支启动，只读核对并传入原标签和原始凭据引用。Windows 复验不带三个参数时只测试已封存的 0.3.3 Native 升至 0.4.4，不能代表新版本验收。
+
+## 升级验收起点
+
+[升级清单](../tools/internal/upgrade/checkpoints.go)固定版本号、提交、公开封存清单的 SHA-256、封存格式和数据库格式。运行 `dzc-dev release baselines` 查看当前候选所需版本，完整克隆中用 `dzc-dev release check-clients` 核对本地标签。实际下载由 `dzc-dev release baselines --target windows-x86_64 --dir PARENT` 等命令完成。目标父目录须存在，版本子目录须未创建。
+
+- 0.5.0 的 Windows 和 Linux 安装验收包含 0.3.3、0.4.4、0.5.0-rc.4 三个独立起点。验证器使用相同版本的原客户端源码，校验本次全部更新签名。安装、客户端验签和已发布制品复核分别记录。
+- 每次正式版公开后，先独立下载验证，再将该版提交和封存摘要追加到清单。后续版本自动纳入比自身更早的正式版。登记的候选版只参与对应正式版的验收。同一版本不会下载自身，复核旧凭据时使用原标签。
+- 旧格式从桌面和 CLI 分别上传的截止时间核查文件。新格式还会验证六个平台构建、原生模块摘要、来源作业与单次上传截止时间。安装前会在无发布凭据的环境中重新核对输入。数据库格式 24 应生成一份可验证的恢复快照，格式 25 不应重复迁移。
 
 只读复核和恢复写入分开。读取私有草稿需 GitHub 提供草稿可见权限，复核程序拒绝写请求。恢复时限由所需 GitHub Actions 归档中最早的 `expires_at` 决定。缺失原始证明、已有同名异内容附件、签名错误或来源不匹配都会阻止恢复。封存后沿用绑定的来源。实现见[轮次选择](../tools/internal/release/attempts.go)、[候选封存](../tools/internal/release/seal.go)和[通道发布](../tools/internal/release/channel.go)。
