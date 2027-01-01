@@ -88,7 +88,17 @@ func (n *nativeMain) applyWindowTheme(c *ui.Context, tokens theme.Tokens) {
 	if font := strings.TrimSpace(nativeInterfaceFont(n.preferences)); font != "" {
 		tokens.FontFamilies = []string{font}
 	}
-	c.SetTheme(theme.Window(tokens, n.mode == "dark"))
+	palette := theme.Window(tokens, n.mode == "dark")
+	if n.ruledLayout() {
+		// Legacy window tokens have no onAccent role. The foreground of
+		// index tabs and selected numbers comes from the compiled pair.
+		if kit, ok := n.builtinRecipeKit(); ok {
+			ink := kit.Theme(c)
+			palette.Accent, palette.AccentText = ink.Accent, ink.AccentText
+			palette.Focus = ink.Focus
+		}
+	}
+	c.SetTheme(palette)
 }
 
 // Seed the first frame before MyGo starts tracking reads in the window body.
@@ -214,7 +224,7 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 	presentation := n.presentation
 	backgroundScope := ui.NewMemo(func() historyScope { return presentation.surface.Get().scope })
 	surface := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(radius), style.Overflow(style.Clip))
-	windowappearance.BindOutline(n.window, surface, n.layoutShape(), radius)
+	windowappearance.BindOutline(n.window, surface, n.mainInputShape(), radius)
 	surface.Children(func() {
 		ui.Dynamic(func() {
 			backgroundScope.Get()
@@ -790,7 +800,12 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, ind
 	if !compact && !nativeConcealed(row) && (runtime.GOOS != "darwin" || row.SourceApp != "" && row.SourceApp != "Manual") {
 		options.Leading = n.cardSourceIcon(row)
 	}
+	indexed := compact && n.ruledLayout() && order.Valid()
+	var description string
 	if batch != nil {
+		if indexed {
+			description = compactTicket(&options, index, nil)
+		}
 		tags := n.tagLibrary
 		toggle := func() { n.toggleTagBatchRow(batch, row.Id, generation) }
 		selectionLabel := summary
@@ -798,7 +813,7 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, ind
 			selectionLabel = placeholder
 		}
 		ui.Column().Style(style.Width(style.Fill)).OnShortcut(0, ui.KeyEnter, toggle).Children(func() {
-			cards.SelectableItemCard(c, options, controls.RowSelection{
+			card := cards.SelectableItemCard(c, options, controls.RowSelection{
 				TargetLabel: selectionLabel, Label: n.text("tag_select_entry") + ": " + selectionLabel,
 				Checked:    func() bool { tags.watch(); return batch.model.Includes(row.Id) },
 				Disabled:   func() bool { n.presentation.status.Get(); return row.Id <= 0 || !n.tagBatchReady(batch) },
@@ -806,6 +821,9 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, ind
 				OnToggle:   toggle,
 				OnNavigate: func(key ui.Key) { n.navigateTagBatchRow(index, key); n.syncNativeView() },
 			})
+			if indexed {
+				card.Description(description).Style(style.Overflow(style.ClipX))
+			}
 		})
 		return
 	}
@@ -822,6 +840,17 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, ind
 		n.hover.reset()
 		n.closePreview()
 	})
+	var hoverTarget ui.Element
+	var hot *ui.Signal[bool]
+	if indexed {
+		hot = ui.NewSignal(false)
+		description = compactTicket(&options, index, func() bool {
+			// The list owns arrow-key selection. A card or a command
+			// inside it can also take focus independently, e.g. via Tab.
+			return hot.Get() || hoverTarget.FocusWithin() ||
+				options.Selected && n.list.List != nil && n.list.List.FocusVisible()
+		})
+	}
 	var pasteForeground historyPasteSelection
 	passivePointer := n.shell != nil && n.shell.passivePointer && n.window != nil
 	options.Activate = n.viewAction(func() {
@@ -839,8 +868,10 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, ind
 		} else {
 			card = cards.ItemCard(c, options)
 		}
+		if indexed {
+			card.Description(description).Style(style.Overflow(style.ClipX))
+		}
 	}
-	var hoverTarget ui.Element
 	if compact {
 		hoverTarget = ui.Box().Style(style.Width(style.Fill)).PassThrough(true)
 		hoverTarget.Children(buildCard)
@@ -891,6 +922,9 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, ind
 		card.OnPointer(func(event ui.PointerEvent) { n.fileCardPointer(event, row, generation) })
 	}
 	hoverTarget.OnHover(func(hovered bool) {
+		if hot != nil {
+			hot.Set(hovered)
+		}
 		if hovered {
 			n.hoverPreview(row, generation, card.Bounds())
 		} else if n.hover.row.Id == row.Id {

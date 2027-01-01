@@ -25,7 +25,23 @@ func (n *nativeMain) layoutShape() *skinlayout.Shape {
 	return nil
 }
 
-func (n *nativeMain) layoutSetting(c *ui.Context) {
+func (n *nativeMain) ruledLayout() bool {
+	return n.activeLayout() != nil && n.importedTheme.ruled
+}
+
+// The resizable window already clips its paint with the requested radius.
+// A client-only input region makes Windows pass presses at the non-client
+// resize borders (and the transparent tips of the corners) to other apps.
+// Keep the native frame for ordinary windows. A cutout path still needs
+// precise hit testing, as do the separate non-resizable quick panels.
+func (n *nativeMain) mainInputShape() *skinlayout.Shape {
+	if shape := n.layoutShape(); shape != nil && shape.Kind == "path" {
+		return shape
+	}
+	return nil
+}
+
+func (n *nativeMain) layoutSummary(c *ui.Context) {
 	if n.importedTheme == nil || n.importedTheme.layout == nil {
 		return
 	}
@@ -81,6 +97,12 @@ func (n *nativeMain) layoutSetting(c *ui.Context) {
 		}
 		n.platformHint("quick-layout", n.text("quick_paste_layout")+" · "+label+"   "+n.text("layout_precedence"))
 	}
+}
+
+func (n *nativeMain) layoutSetting(c *ui.Context) {
+	if n.importedTheme == nil || n.importedTheme.layout == nil {
+		return
+	}
 	applied := n.activeLayout() != nil
 	label, value := n.text("layout_apply"), n.theme
 	if applied {
@@ -89,7 +111,7 @@ func (n *nativeMain) layoutSetting(c *ui.Context) {
 	busy := nativeSettingsValue(n, func() bool {
 		return n.preferenceUnavailable(skinlayout.Setting) || n.preferenceBusy("app.theme") || n.appearanceChanging()
 	})
-	n.mainInputs().Button(c, controls.CommandOptions{Label: label}).Key("layout-toggle").Disabled(busy.Get).
+	n.settingsForm().Action(c, label, nil, false).Key("layout-toggle").Disabled(busy.Get).
 		OnClick(n.viewAction(func() { n.saveSetting(skinlayout.Setting, value) }))
 }
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/desktop"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/paint"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
@@ -55,16 +56,21 @@ func (n *nativeMain) desktopStyles() desktop.Styles {
 	return n.preset().CSSStyles(options)
 }
 
+type nativeAccordion struct {
+	*patterns.Form
+	cover *paint.Program
+}
+
 // Keep the trigger at the same coordinates in both states. A Size transition
 // on the enclosing card scales all of its existing rows about the center on
 // every reflow, even when only a single help line was inserted at the bottom.
 // Animate newly mounted content separately, without moving the scroll anchor.
-func (n *nativeMain) accordionForm() *patterns.Form {
+func (n *nativeMain) accordionForm(indexed bool) nativeAccordion {
 	appearance := nativerecipes.Form(n.themeBase(), n.mode)
 	if custom := n.importedTheme; custom != nil && custom.skin != nil {
 		skin, err := custom.skin.Appearance(n.mode)
 		if err != nil {
-			return n.settingsForm()
+			return nativeAccordion{Form: n.settingsForm()}
 		}
 		appearance = skin.Form()
 	} else if custom != nil {
@@ -90,8 +96,14 @@ func (n *nativeMain) accordionForm() *patterns.Form {
 	open.MarginTop = closed.MarginTop
 	appearance.ExpandedHeading.Height = appearance.Heading.Height
 	appearance.ExpandedHeading.Padding = appearance.Heading.Padding
+	if indexed {
+		for _, heading := range []*theme.WidgetStyle{&appearance.Heading, &appearance.ExpandedHeading} {
+			heading.Padding[3] = 48
+			heading.Height = max(44, heading.Height)
+		}
+	}
 	options := n.desktopOptions()
 	closed.TransparentCanvas = options.TransparentCanvas
 	open.TransparentCanvas = options.TransparentCanvas
-	return patterns.NewForm(appearance, options.InterfaceFont, options.SurfaceOpacity)
+	return nativeAccordion{Form: patterns.NewForm(appearance, options.InterfaceFont, options.SurfaceOpacity), cover: closed.Program}
 }

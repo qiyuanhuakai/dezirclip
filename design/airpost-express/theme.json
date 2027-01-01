@@ -1,0 +1,1411 @@
+{
+  "format": "dezirclip-theme",
+  "version": 3,
+  "id": "airpost-express",
+  "name": "航邮 · 特快",
+  "author": "Codex",
+  "description": "象牙纸、蓝墨和朱红邮戳。应用布局后，窄窗在底部导航，宽窗在右侧导航并显示双栏设置。紧凑卡片按当前列表顺序编号。",
+  "native": {
+    "material": "opaque",
+    "density": "regular",
+    "transitionMs": 150,
+    "easing": "ease-out",
+    "requires": [
+      "recipe",
+      "typography",
+      "variants",
+      "contour",
+      "shadows",
+      "assets",
+      "expressions",
+      "motion"
+    ],
+    "typography": {
+      "heading": {
+        "size": 13,
+        "weight": 600,
+        "letterSpacing": 0.22,
+        "lineHeight": 1.25
+      },
+      "card": {
+        "weight": 400,
+        "size": 16,
+        "lineHeight": 1.58,
+        "families": [
+          "Segoe UI",
+          "PingFang SC",
+          "Microsoft YaHei UI",
+          "Noto Sans CJK SC",
+          "Noto Sans",
+          "sans-serif"
+        ]
+      },
+      "detail": {
+        "size": 12,
+        "weight": 500,
+        "lineHeight": 1.2,
+        "letterSpacing": 0.15,
+        "families": [
+          "Cascadia Mono",
+          "Menlo",
+          "Consolas",
+          "Noto Sans Mono",
+          "monospace"
+        ]
+      },
+      "section": {
+        "size": 16,
+        "weight": 700,
+        "lineHeight": 1.34,
+        "letterSpacing": 0.28
+      }
+    },
+    "controls": {
+      "toggle": "check",
+      "toolbar": "console",
+      "search": "underline",
+      "tabs": "line",
+      "cards": "ruled"
+    },
+    "layers": [
+      {
+        "target": "card",
+        "state": "default",
+        "paint": {
+          "type": "path",
+          "commands": [
+            [
+              "M",
+              0.024,
+              0
+            ],
+            [
+              "L",
+              0.976,
+              0
+            ],
+            [
+              "Q",
+              1,
+              0,
+              1,
+              0.075
+            ],
+            [
+              "L",
+              1,
+              0.585
+            ],
+            [
+              "C",
+              0.987,
+              0.585,
+              0.987,
+              0.665,
+              1,
+              0.665
+            ],
+            [
+              "L",
+              1,
+              0.925
+            ],
+            [
+              "Q",
+              1,
+              1,
+              0.976,
+              1
+            ],
+            [
+              "L",
+              0.024,
+              1
+            ],
+            [
+              "Q",
+              0,
+              1,
+              0,
+              0.925
+            ],
+            [
+              "L",
+              0,
+              0.665
+            ],
+            [
+              "C",
+              0.013,
+              0.665,
+              0.013,
+              0.585,
+              0,
+              0.585
+            ],
+            [
+              "L",
+              0,
+              0.075
+            ],
+            [
+              "Q",
+              0,
+              0,
+              0.024,
+              0
+            ],
+            [
+              "Z"
+            ]
+          ]
+        }
+      },
+      {
+        "target": "card",
+        "state": "default",
+        "paint": {
+          "type": "shadow",
+          "color": "stack",
+          "x": 0,
+          "y": 2,
+          "blur": 0
+        }
+      },
+      {
+        "target": "card",
+        "state": "default",
+        "paint": {
+          "type": "shadow",
+          "color": "shadow",
+          "x": 0,
+          "y": 2,
+          "blur": 5
+        }
+      },
+      {
+        "target": "card",
+        "state": "default",
+        "paint": {
+          "type": "icon",
+          "asset": "postmark",
+          "color": "seal",
+          "opacity": 0.2,
+          "size": 82,
+          "x": 0.94,
+          "y": 1,
+          "expression": [
+            "mul",
+            [
+              "mul",
+              [
+                "mul",
+                0.2,
+                [
+                  "clamp",
+                  [
+                    "div",
+                    [
+                      "sub",
+                      "height",
+                      91
+                    ],
+                    5
+                  ],
+                  0,
+                  1
+                ]
+              ],
+              [
+                "clamp",
+                [
+                  "div",
+                  [
+                    "sub",
+                    128,
+                    "height"
+                  ],
+                  8
+                ],
+                0.1,
+                1
+              ]
+            ],
+            [
+              "clamp",
+              [
+                "div",
+                [
+                  "sub",
+                  [
+                    "abs",
+                    [
+                      "sub",
+                      "height",
+                      108
+                    ]
+                  ],
+                  4
+                ],
+                4
+              ],
+              0,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "target": "card",
+        "state": "hover",
+        "paint": {
+          "type": "icon",
+          "asset": "postmark",
+          "color": "seal",
+          "opacity": 0.55,
+          "size": 82,
+          "x": 0.94,
+          "y": 1,
+          "expression": [
+            "mul",
+            [
+              "mul",
+              [
+                "mul",
+                0.55,
+                [
+                  "clamp",
+                  [
+                    "div",
+                    [
+                      "sub",
+                      "height",
+                      91
+                    ],
+                    5
+                  ],
+                  0,
+                  1
+                ]
+              ],
+              [
+                "clamp",
+                [
+                  "div",
+                  [
+                    "sub",
+                    128,
+                    "height"
+                  ],
+                  8
+                ],
+                0.1,
+                1
+              ]
+            ],
+            [
+              "clamp",
+              [
+                "div",
+                [
+                  "sub",
+                  [
+                    "abs",
+                    [
+                      "sub",
+                      "height",
+                      108
+                    ]
+                  ],
+                  4
+                ],
+                4
+              ],
+              0,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "target": "card",
+        "state": "selected",
+        "paint": {
+          "type": "icon",
+          "asset": "postmark",
+          "color": "stamp",
+          "opacity": 0.96,
+          "size": 82,
+          "x": 0.94,
+          "y": 1,
+          "expression": [
+            "mul",
+            [
+              "mul",
+              [
+                "mul",
+                0.96,
+                [
+                  "clamp",
+                  [
+                    "div",
+                    [
+                      "sub",
+                      "height",
+                      91
+                    ],
+                    5
+                  ],
+                  0,
+                  1
+                ]
+              ],
+              [
+                "clamp",
+                [
+                  "div",
+                  [
+                    "sub",
+                    128,
+                    "height"
+                  ],
+                  8
+                ],
+                0.1,
+                1
+              ]
+            ],
+            [
+              "clamp",
+              [
+                "div",
+                [
+                  "sub",
+                  [
+                    "abs",
+                    [
+                      "sub",
+                      "height",
+                      108
+                    ]
+                  ],
+                  4
+                ],
+                4
+              ],
+              0,
+              1
+            ]
+          ]
+        }
+      },
+      {
+        "target": "card",
+        "state": "default",
+        "paint": {
+          "type": "stroke",
+          "color": "edge",
+          "widths": [
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "target": "card",
+        "state": "hover",
+        "paint": {
+          "type": "stroke",
+          "color": "accent",
+          "widths": [
+            1.2,
+            1.2,
+            1.2,
+            1.2
+          ]
+        }
+      },
+      {
+        "target": "card",
+        "state": "selected",
+        "paint": {
+          "type": "stroke",
+          "color": "accent",
+          "widths": [
+            1.5,
+            1.5,
+            1.5,
+            1.5
+          ]
+        }
+      },
+      {
+        "target": "card",
+        "state": "pressed",
+        "paint": {
+          "type": "stroke",
+          "color": "stamp",
+          "widths": [
+            2,
+            2,
+            2,
+            2
+          ]
+        }
+      },
+      {
+        "target": "card",
+        "state": "dragging",
+        "paint": {
+          "type": "stroke",
+          "color": "stamp",
+          "widths": [
+            2,
+            2,
+            2,
+            2
+          ]
+        }
+      },
+      {
+        "target": "card",
+        "state": "focus",
+        "paint": {
+          "type": "stroke",
+          "color": "focus",
+          "widths": [
+            2,
+            2,
+            2,
+            2
+          ]
+        }
+      },
+      {
+        "target": "section",
+        "state": "default",
+        "paint": {
+          "type": "corners",
+          "radii": [
+            5,
+            5,
+            5,
+            5
+          ]
+        }
+      },
+      {
+        "target": "section",
+        "state": "default",
+        "paint": {
+          "type": "stroke",
+          "color": "edge",
+          "widths": [
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "target": "section",
+        "state": "selected",
+        "paint": {
+          "type": "stroke",
+          "color": "accent",
+          "widths": [
+            1.4,
+            1.4,
+            1.4,
+            1.4
+          ]
+        }
+      },
+      {
+        "target": "section",
+        "state": "default",
+        "paint": {
+          "type": "shadow",
+          "color": "stack",
+          "x": 0,
+          "y": 2,
+          "blur": 0
+        }
+      },
+      {
+        "target": "search",
+        "state": "default",
+        "paint": {
+          "type": "stroke",
+          "widths": [
+            0,
+            0,
+            1.5,
+            0
+          ],
+          "color": "rule"
+        }
+      },
+      {
+        "target": "toolbar",
+        "state": "hover",
+        "paint": {
+          "type": "stroke",
+          "widths": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "color": "accent"
+        }
+      },
+      {
+        "target": "toolbar",
+        "state": "selected",
+        "paint": {
+          "type": "stroke",
+          "widths": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "color": "accent"
+        }
+      },
+      {
+        "target": "toolbar",
+        "state": "pressed",
+        "paint": {
+          "type": "stroke",
+          "widths": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "color": "stamp"
+        }
+      },
+      {
+        "target": "card",
+        "state": "default",
+        "paint": {
+          "type": "icon",
+          "asset": "lapis",
+          "color": "lapis",
+          "x": 0.94,
+          "y": 0,
+          "size": 128,
+          "opacity": 0.79,
+          "expression": [
+            "mul",
+            [
+              "clamp",
+              [
+                "div",
+                [
+                  "sub",
+                  "height",
+                  55
+                ],
+                12
+              ],
+              0,
+              1
+            ],
+            [
+              "add",
+              0.65,
+              [
+                "mul",
+                0.35,
+                [
+                  "max",
+                  "hover",
+                  "selected"
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "target": "card",
+        "state": "default",
+        "paint": {
+          "type": "icon",
+          "asset": "chili",
+          "color": "chili",
+          "x": 0.94,
+          "y": 0,
+          "size": 128,
+          "opacity": 0.79,
+          "expression": [
+            "mul",
+            [
+              "clamp",
+              [
+                "div",
+                [
+                  "sub",
+                  "height",
+                  55
+                ],
+                12
+              ],
+              0,
+              1
+            ],
+            [
+              "add",
+              0.65,
+              [
+                "mul",
+                0.35,
+                [
+                  "max",
+                  "hover",
+                  "selected"
+                ]
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "target": "section",
+        "state": "default",
+        "paint": {
+          "type": "icon",
+          "asset": "lapis",
+          "color": "lapis",
+          "x": 0.83,
+          "y": 0,
+          "size": 128,
+          "opacity": 0.79
+        }
+      },
+      {
+        "target": "section",
+        "state": "default",
+        "paint": {
+          "type": "icon",
+          "asset": "chili",
+          "color": "chili",
+          "x": 0.83,
+          "y": 0,
+          "size": 128,
+          "opacity": 0.79
+        }
+      },
+      {
+        "target": "card",
+        "state": "default",
+        "paint": {
+          "type": "icon",
+          "asset": "strip0",
+          "color": "lapis",
+          "size": 72,
+          "x": 0,
+          "y": 0.5,
+          "opacity": 1,
+          "expression": [
+            "clamp",
+            [
+              "div",
+              [
+                "sub",
+                75,
+                "height"
+              ],
+              10
+            ],
+            0,
+            1
+          ]
+        }
+      },
+      {
+        "target": "card",
+        "state": "default",
+        "paint": {
+          "type": "icon",
+          "asset": "strip1",
+          "color": "chili",
+          "size": 72,
+          "x": 0,
+          "y": 0.5,
+          "opacity": 1,
+          "expression": [
+            "clamp",
+            [
+              "div",
+              [
+                "sub",
+                75,
+                "height"
+              ],
+              10
+            ],
+            0,
+            1
+          ]
+        }
+      },
+      {
+        "target": "section",
+        "state": "default",
+        "paint": {
+          "type": "icon",
+          "asset": "postmark",
+          "color": "seal",
+          "opacity": 0.19,
+          "size": 106,
+          "x": 0.83,
+          "y": 0.73,
+          "expression": [
+            "mul",
+            0.23,
+            [
+              "mul",
+              [
+                "clamp",
+                [
+                  "div",
+                  [
+                    "sub",
+                    "width",
+                    333
+                  ],
+                  35
+                ],
+                0,
+                1
+              ],
+              [
+                "clamp",
+                [
+                  "div",
+                  [
+                    "sub",
+                    123,
+                    "height"
+                  ],
+                  18
+                ],
+                0,
+                1
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "target": "section",
+        "state": "hover",
+        "paint": {
+          "type": "stroke",
+          "widths": [
+            1.4,
+            1.4,
+            1.4,
+            1.4
+          ],
+          "color": "accent"
+        }
+      }
+    ]
+  },
+  "recipe": {
+    "format": "deziro-compiled-theme",
+    "schemaVersion": 1,
+    "id": "airpost-express",
+    "revision": "2",
+    "name": "航邮 · 特快",
+    "author": "Codex",
+    "license": "NOASSERTION",
+    "modes": {
+      "light": {
+        "id": "airpost-express",
+        "mode": "light",
+        "tokens": {
+          "background": "#f5f0e3",
+          "surface": "#fffdf6",
+          "popup": "#fffdf6",
+          "text": "#142e50",
+          "muted": "#405573",
+          "accent": "#123e81",
+          "onAccent": "#fffef9",
+          "border": "#677c9a",
+          "focus": "#ae3620",
+          "selected": "#dfecfd",
+          "success": "#11704c",
+          "warning": "#8f500b",
+          "danger": "#ba3026",
+          "radius": 4,
+          "blur": 0,
+          "borderWidth": 1,
+          "controlHeight": 34,
+          "controlPadding": 12,
+          "fontSize": 14,
+          "tabHeight": 29,
+          "tabBorderWidth": 1,
+          "popupFallback": "#fffdf6",
+          "fontFamilies": [
+            "Segoe UI",
+            "PingFang SC",
+            "Microsoft YaHei UI",
+            "Noto Sans CJK SC",
+            "Noto Sans",
+            "sans-serif"
+          ],
+          "monospaceFontFamilies": [
+            "Cascadia Mono",
+            "Menlo",
+            "Noto Sans Mono",
+            "monospace"
+          ]
+        },
+        "colors": {
+          "background": "#f5f0e3",
+          "surface": "#fffdf6",
+          "popup": "#fffdf6",
+          "text": "#142e50",
+          "muted": "#405573",
+          "accent": "#123e81",
+          "onAccent": "#fffef9",
+          "border": "#677c9a",
+          "focus": "#ae3620",
+          "selected": "#dfecfd",
+          "success": "#11704c",
+          "warning": "#8f500b",
+          "danger": "#ba3026",
+          "edge": "#a0afbb",
+          "rule": "#32577e",
+          "stack": "#26375220",
+          "shadow": "#212c4712",
+          "seal": "#1d57a8",
+          "stamp": "#d13a1e",
+          "field": "#fffef8",
+          "fieldHover": "#f6faff",
+          "active": "#cbdffd",
+          "accentHover": "#153c8e",
+          "accentDown": "#112e6a",
+          "menuEdge": "#94a4b0",
+          "statusNeutralBackground": "#e8edf3",
+          "statusNeutralText": "#3b5266",
+          "statusPositiveBackground": "#def2e7",
+          "statusPositiveIndicator": "#119d60",
+          "statusPositiveText": "#145d3d",
+          "tint": "#eee9dc",
+          "tintHover": "#c8d7ed",
+          "gui": "#fffcf2",
+          "guiedge": "#879ab3",
+          "line": "#adb7c3",
+          "transparent": "#ffffff00",
+          "lapis": "#164da0",
+          "chili": "#e2492e",
+          "inkline": "#fffefa"
+        },
+        "recipes": {
+          "button": {
+            "default": {
+              "fill": "gui",
+              "text": "accent",
+              "border": "guiedge",
+              "radius": 3,
+              "typography": {
+                "weight": 600,
+                "lineHeight": 1.35
+              }
+            },
+            "hover": {
+              "fill": "tintHover",
+              "text": "accent",
+              "border": "accent"
+            },
+            "pressed": {
+              "fill": "active",
+              "text": "text",
+              "border": "accent"
+            },
+            "selected": {
+              "text": "onAccent",
+              "fill": "accent",
+              "border": "accent"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "primaryButton": {
+            "default": {
+              "fill": "accent",
+              "text": "onAccent",
+              "border": "accent",
+              "radius": 3,
+              "typography": {
+                "weight": 600,
+                "lineHeight": 1.35
+              }
+            },
+            "hover": {
+              "fill": "accentHover",
+              "text": "onAccent",
+              "border": "accentHover"
+            },
+            "pressed": {
+              "fill": "accentDown",
+              "text": "onAccent",
+              "border": "accentDown"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "tab": {
+            "default": {
+              "text": "text",
+              "fill": "transparent",
+              "border": "transparent",
+              "radius": 2
+            },
+            "hover": {
+              "fill": "tintHover",
+              "text": "accent",
+              "border": "accent"
+            },
+            "pressed": {
+              "fill": "active",
+              "text": "text",
+              "border": "accent"
+            },
+            "selected": {
+              "fill": "selected",
+              "border": "accent",
+              "text": "accent"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "field": {
+            "default": {
+              "fill": "field",
+              "text": "text",
+              "border": "border",
+              "radius": 3
+            },
+            "hover": {
+              "border": "accent"
+            },
+            "invalid": {
+              "border": "danger"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "card": {
+            "default": {
+              "fill": "surface",
+              "text": "text",
+              "border": "edge",
+              "radius": 4
+            },
+            "hover": {
+              "fill": "fieldHover",
+              "text": "text",
+              "border": "accent"
+            },
+            "selected": {
+              "fill": "selected",
+              "text": "text",
+              "border": "accent"
+            },
+            "pressed": {
+              "fill": "active",
+              "text": "text",
+              "border": "accent"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "menu": {
+            "default": {
+              "fill": "popup",
+              "text": "text",
+              "border": "menuEdge",
+              "radius": 6,
+              "opaqueFill": "popup",
+              "shadow": {
+                "x": 0,
+                "y": 5,
+                "blur": 18,
+                "color": "stack"
+              }
+            }
+          },
+          "menuItem": {
+            "default": {
+              "fill": "popup",
+              "text": "text",
+              "border": "popup",
+              "radius": 2
+            },
+            "selected": {
+              "fill": "accent",
+              "text": "onAccent",
+              "border": "accent"
+            },
+            "hover": {
+              "fill": "selected",
+              "text": "text",
+              "border": "selected"
+            },
+            "pressed": {
+              "fill": "active",
+              "text": "text",
+              "border": "accent"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "dialog": {
+            "default": {
+              "fill": "popup",
+              "text": "text",
+              "border": "menuEdge",
+              "radius": 8,
+              "opaqueFill": "popup",
+              "typography": {
+                "weight": 600,
+                "lineHeight": 1.35
+              },
+              "shadow": {
+                "x": 0,
+                "y": 5,
+                "blur": 18,
+                "color": "stack"
+              }
+            }
+          },
+          "window": {
+            "default": {
+              "fill": "background",
+              "radius": 10,
+              "opaqueFill": "background"
+            }
+          }
+        }
+      },
+      "dark": {
+        "id": "airpost-express",
+        "mode": "dark",
+        "tokens": {
+          "background": "#111f32",
+          "surface": "#1b3049",
+          "popup": "#1a2d47",
+          "text": "#fcf3dd",
+          "muted": "#c0d3eb",
+          "accent": "#a8cfff",
+          "onAccent": "#0c2747",
+          "border": "#728ba7",
+          "focus": "#ff8e6f",
+          "selected": "#264367",
+          "success": "#6fddad",
+          "warning": "#ffcb78",
+          "danger": "#ff9689",
+          "radius": 4,
+          "blur": 0,
+          "borderWidth": 1,
+          "controlHeight": 34,
+          "controlPadding": 12,
+          "fontSize": 14,
+          "tabHeight": 29,
+          "tabBorderWidth": 1,
+          "popupFallback": "#1a2d47",
+          "fontFamilies": [
+            "Segoe UI",
+            "PingFang SC",
+            "Microsoft YaHei UI",
+            "Noto Sans CJK SC",
+            "Noto Sans",
+            "sans-serif"
+          ],
+          "monospaceFontFamilies": [
+            "Cascadia Mono",
+            "Menlo",
+            "Noto Sans Mono",
+            "monospace"
+          ]
+        },
+        "colors": {
+          "background": "#111f32",
+          "surface": "#1b3049",
+          "popup": "#1a2d47",
+          "text": "#fcf3dd",
+          "muted": "#c0d3eb",
+          "accent": "#a8cfff",
+          "onAccent": "#0c2747",
+          "border": "#728ba7",
+          "focus": "#ff8e6f",
+          "selected": "#264367",
+          "success": "#6fddad",
+          "warning": "#ffcb78",
+          "danger": "#ff9689",
+          "edge": "#526981",
+          "rule": "#688ab5",
+          "stack": "#020b2365",
+          "shadow": "#02060f33",
+          "seal": "#8ec7ff",
+          "stamp": "#ff8969",
+          "field": "#1b314b",
+          "fieldHover": "#233f62",
+          "active": "#345375",
+          "accentHover": "#b7d8ff",
+          "accentDown": "#6eaff2",
+          "menuEdge": "#6284a7",
+          "statusNeutralBackground": "#263e59",
+          "statusNeutralText": "#d2e2f5",
+          "statusPositiveBackground": "#173f3e",
+          "statusPositiveIndicator": "#4ce89b",
+          "statusPositiveText": "#96f3bb",
+          "tint": "#1c3046",
+          "tintHover": "#294a72",
+          "gui": "#243e5a",
+          "guiedge": "#597592",
+          "line": "#385375",
+          "transparent": "#ffffff00",
+          "lapis": "#6fb6fa",
+          "chili": "#ff8568",
+          "inkline": "#284467"
+        },
+        "recipes": {
+          "button": {
+            "default": {
+              "fill": "gui",
+              "text": "accent",
+              "border": "guiedge",
+              "radius": 3,
+              "typography": {
+                "weight": 600,
+                "lineHeight": 1.35
+              }
+            },
+            "hover": {
+              "fill": "tintHover",
+              "text": "accent",
+              "border": "accent"
+            },
+            "pressed": {
+              "fill": "active",
+              "text": "text",
+              "border": "accent"
+            },
+            "selected": {
+              "text": "onAccent",
+              "fill": "accent",
+              "border": "accent"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "primaryButton": {
+            "default": {
+              "fill": "accent",
+              "text": "onAccent",
+              "border": "accent",
+              "radius": 3,
+              "typography": {
+                "weight": 600,
+                "lineHeight": 1.35
+              }
+            },
+            "hover": {
+              "fill": "accentHover",
+              "text": "onAccent",
+              "border": "accentHover"
+            },
+            "pressed": {
+              "fill": "accentDown",
+              "text": "onAccent",
+              "border": "accentDown"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "tab": {
+            "default": {
+              "text": "text",
+              "fill": "transparent",
+              "border": "transparent",
+              "radius": 2
+            },
+            "hover": {
+              "fill": "tintHover",
+              "text": "accent",
+              "border": "accent"
+            },
+            "pressed": {
+              "fill": "active",
+              "text": "text",
+              "border": "accent"
+            },
+            "selected": {
+              "fill": "selected",
+              "border": "accent",
+              "text": "accent"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "field": {
+            "default": {
+              "fill": "field",
+              "text": "text",
+              "border": "border",
+              "radius": 3
+            },
+            "hover": {
+              "border": "accent"
+            },
+            "invalid": {
+              "border": "danger"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "card": {
+            "default": {
+              "fill": "surface",
+              "text": "text",
+              "border": "edge",
+              "radius": 4
+            },
+            "hover": {
+              "fill": "fieldHover",
+              "text": "text",
+              "border": "accent"
+            },
+            "selected": {
+              "fill": "selected",
+              "text": "text",
+              "border": "accent"
+            },
+            "pressed": {
+              "fill": "active",
+              "text": "text",
+              "border": "accent"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "menu": {
+            "default": {
+              "fill": "popup",
+              "text": "text",
+              "border": "menuEdge",
+              "radius": 6,
+              "opaqueFill": "popup",
+              "shadow": {
+                "x": 0,
+                "y": 5,
+                "blur": 18,
+                "color": "stack"
+              }
+            }
+          },
+          "menuItem": {
+            "default": {
+              "fill": "popup",
+              "text": "text",
+              "border": "popup",
+              "radius": 2
+            },
+            "selected": {
+              "fill": "accent",
+              "text": "onAccent",
+              "border": "accent"
+            },
+            "hover": {
+              "fill": "selected",
+              "text": "text",
+              "border": "selected"
+            },
+            "pressed": {
+              "fill": "active",
+              "text": "text",
+              "border": "accent"
+            },
+            "disabled": {
+              "fill": "surface",
+              "text": "muted",
+              "border": "edge"
+            }
+          },
+          "dialog": {
+            "default": {
+              "fill": "popup",
+              "text": "text",
+              "border": "menuEdge",
+              "radius": 8,
+              "opaqueFill": "popup",
+              "typography": {
+                "weight": 600,
+                "lineHeight": 1.35
+              },
+              "shadow": {
+                "x": 0,
+                "y": 5,
+                "blur": 18,
+                "color": "stack"
+              }
+            }
+          },
+          "window": {
+            "default": {
+              "fill": "background",
+              "radius": 10,
+              "opaqueFill": "background"
+            }
+          }
+        }
+      }
+    }
+  }
+}

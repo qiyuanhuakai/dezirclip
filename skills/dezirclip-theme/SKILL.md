@@ -35,6 +35,8 @@ Use `cove` for frosted cards, `folio` for opaque ruled rows, or `iris` to explor
 
 ## Package local art and layout
 
+To try an indexed design, copy the repository's `design/airpost-express` example to a new directory and change its ID. With the layout enabled, `native.controls.cards = "ruled"` plus an explicit card order gives compact rows a separate line for metadata and commands. Put `leading` first for row numbers. Use an explicit `settings.order` with `single` or `columns` for a numbered directory. Preview both compact and regular history in the target client. Earlier V3 clients use their original compact rows and settings presentation. A window recipe radius suffices for rounded corners. Check diagonal resizing if using a custom outline.
+
 ```sh
 dzc theme init --template iris --directory -o studio
 dzc theme pack studio -o iris.dzctheme

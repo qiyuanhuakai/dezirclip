@@ -183,28 +183,13 @@ func (n *nativeMain) settingsView(c *ui.Context, surfaceOpacity *int) {
 			n.settingsUI = nil
 		}
 	})
-	const horizontalInset, splitGap = 8, 12
 	viewport := c.Size()
-	cardWidth := func() float32 {
-		width := viewport.Get().Width
-		available := min(width-2*horizontalInset, patterns.FormStackMaxWidth)
-		switch n.activeLayout().At(width).SettingsMode(width, nativeSplitWidth) {
-		case "columns":
-			available = min(patterns.FormStackMaxWidth, (width-2*horizontalInset-splitGap)/2)
-		case "rail":
-			available = width - 2*horizontalInset - splitGap - n.settingsForm().RailWidth()
-		}
-		if n.preferences["app.show_app_border"] != "false" {
-			available -= 2
-		}
-		return n.settingsForm().ContentWidth(available)
-	}
 	panes := []nativeSettingsPane{
 		{patterns.FormSection{ID: "general", Label: n.text("general_settings", "General")}, func() { n.generalSettings(c) }},
 		{patterns.FormSection{ID: "clipboard", Label: n.text("clipboard_settings")}, func() { n.clipboardSettings(c) }},
 		{patterns.FormSection{ID: "privacy", Label: n.text("privacy_settings")}, func() { n.privacySettings(c) }},
 		{patterns.FormSection{ID: "appearance", Label: n.text("appearance_settings")}, func() {
-			n.appearanceSettings(c, cardWidth, surfaceOpacity)
+			n.appearanceSettings(c, surfaceOpacity)
 		}},
 		{patterns.FormSection{ID: "applications", Label: n.text("default_apps")}, func() { n.defaultAppsSettings(c) }},
 		{patterns.FormSection{ID: "data", Label: n.text("data_management")}, func() { n.dataSettings(c) }},
@@ -303,7 +288,9 @@ func (n *nativeMain) settingsSplit(c *ui.Context, panes []nativeSettingsPane, ac
 }
 
 func (n *nativeMain) settingsAccordion(c *ui.Context, panes []nativeSettingsPane, columns bool) {
-	accordion := n.accordionForm()
+	b := n.activeLayout().At(c.Size().Peek().Width)
+	indexed := n.ruledLayout() && b != nil && b.Settings != nil && len(b.Settings.Order) > 0
+	accordion := n.accordionForm(indexed)
 	if n.settingsOpen == nil {
 		n.settingsOpen = make(map[string]*ui.Signal[bool], len(panes))
 	}
@@ -312,6 +299,23 @@ func (n *nativeMain) settingsAccordion(c *ui.Context, panes []nativeSettingsPane
 			n.settingsOpen[pane.ID] = ui.NewSignal(pane.ID == n.settingsSection &&
 				(pane.ID == "privacy" || pane.ID == "clipboard" && n.macPaste.scroll))
 		}
+		mounted := false
+		ui.Watch(n.settingsOpen[pane.ID].Get, func(value, _ bool) {
+			if !mounted {
+				mounted = true
+				return
+			}
+			if value {
+				n.settingsSection = pane.ID
+			} else if pane.ID == "appearance" {
+				n.resetOpacityPreviews()
+			}
+			n.retireInactiveSettings()
+		})
+	}
+	if indexed {
+		n.settingsDirectory(c, panes, columns, accordion)
+		return
 	}
 	ui.ScrollView().Key("settings-accordion").TrackScroll(n.settingsStackScroll).
 		Style(s.Width(s.Percent(100)), s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Align(s.Center)).Children(func() {
@@ -319,19 +323,6 @@ func (n *nativeMain) settingsAccordion(c *ui.Context, panes []nativeSettingsPane
 			section := func(pane nativeSettingsPane) {
 				open := n.settingsOpen[pane.ID]
 				accordion.Section(c, pane.Label, open, nil, pane.draw)
-				mounted := false
-				ui.Watch(open.Get, func(value, _ bool) {
-					if !mounted {
-						mounted = true
-						return
-					}
-					if value {
-						n.settingsSection = pane.ID
-					} else if pane.ID == "appearance" {
-						n.resetOpacityPreviews()
-					}
-					n.retireInactiveSettings()
-				})
 			}
 			if columns {
 				// Each column flows independently. Expanding a long section
@@ -602,9 +593,9 @@ func (n *nativeMain) privacySettings(c *ui.Context) {
 	n.drawPrivacyDetection(c)
 }
 
-func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, surfaceOpacity *int) {
+func (n *nativeMain) appearanceSettings(c *ui.Context, surfaceOpacity *int) {
 	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true}).Key("theme").Style(s.ColumnSpan(-1)).Children(func() {
-		n.themeSettings(c, width)
+		n.themeSettings(c)
 	})
 	if n.themeUnavailable() {
 		n.platformHint("theme-unavailable", n.text("native_theme_unavailable"))

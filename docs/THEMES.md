@@ -14,7 +14,9 @@ Windows 11 选择液态玻璃后，可在「设置 → 界面设置」开启「�
 
 ## 选择、导入和撤销
 
-在**设置 → 界面设置**里选择主题与明暗模式。可从本地导入文件。首次尝试带布局的主题时，建议先预览窄窗和宽窗。想保留颜色与控件、只恢复熟悉的排列时，请切回标准布局。切换布局不修改历史、隐私规则或粘贴方案。要回到原来的设计，可重新选用该主题的布局。
+在**设置 → 界面设置**里点当前主题名，展开后输入名称即可筛选。内置与导入的主题共用一个列表。同名的导入主题会附上 ID。「导入主题」可从本地添加文件。「管理主题」里有容量、材质和布局说明，选中导入主题后还可以导出或删除它。
+
+颜色和布局可以分开使用。选中带布局的主题后，点「应用此布局」才会改变排列。点「恢复标准布局」可以保留配色与控件样式。切换布局不会修改历史、隐私规则或粘贴方案。首次尝试时，建议先预览窄窗和宽窗。
 
 | 文件 | 适合的内容 | 示例 |
 | --- | --- | --- |
@@ -80,6 +82,22 @@ dzc theme reset-layout
 - 设置页支持 `single`，宽布局可选 `columns` 或 `rail`。`quickPaste.mode` 可选 `list`、`ring` 或 `single-ring`，全环允许 3–12 扇，半环允许 3–8 扇。环形使用扇区轮廓。自定义快贴窗口轮廓只适用于列表。
 - [布局校验代码](../crates/dzc-core/src/domain/theme_layout.rs)列出槽位、尺寸、形状和嵌套限制。更改后检查窄宽切换、键盘顺序、滚动和未保存文本。
 
+### 航邮 · 特快
+
+[航邮工程](../design/airpost-express)使用 V3 的 `native.controls.cards = "ruled"` 和独立布局。它是可导入的示例，不占内置主题名额。打包后可与初版 `airpost` 同时保留。
+
+```sh
+dzc theme pack design/airpost-express -o Airpost-Express.dzctheme
+dzc theme validate Airpost-Express.dzctheme
+dzc theme preview Airpost-Express.dzctheme --scene history --compact --width 410 --height 720 --language zh
+```
+
+这些排布由客户端解释，第三方主题可以复用。旧版客户端仍可读取 V3 配色、画法和原有布局字段，紧凑卡片和设置目录按该版本的能力显示。
+
+- 明确指定 `card` 槽位顺序后，紧凑模式把正文与来源、时间分行。把 `leading` 放在首位可以显示当前列表的行号，置顶拖动手柄优先。悬浮或键盘操作时，命令占用标签位置，正文保持原位。
+- 为 `single` 或 `columns` 显式指定 `settings.order`，设置页就会按顺序生成编号目录。航邮在 720 DIP 以下使用单栏，达到 720 DIP 后左右两栏可以独立打开和滚动。点分类栏开头的列表图标回到目录。
+- 仅需圆角时，使用窗口配方的半径即可。自由轮廓 `path` 会影响鼠标可点击区域。保留角落和边缘空间，检查八个方向的缩放。
+
 ## 包内资源和错误定位
 
 用 `pack` 生成清单和 SHA-256 摘要。每包包含 `theme.json`，可单列 `components.json` 中的 `controls`、`typography`、`layers`，同一字段只能定义一次。应用包可有 `layout.json`。`assets/` 下使用小写英文、数字、下划线和连字符命名，支持 PNG、WebP 和受限 SVG。封面可用 `preview.webp`。请参照 [iris.svg](../design/iris/assets/iris.svg) 的闭合路径。禁止脚本、外部引用、链接文件、设备文件、路径穿越、重名或未声明的资源。
@@ -108,6 +126,8 @@ V2 副本保留可移植配方，省略原生材质、变体、布局和动效�
 <a id="english"></a>
 
 ## English quick start
+
+Open the current theme name and type to filter built-in and imported designs. **Manage** shows capacity and details, plus export and removal actions for the selected import. Select **Use this layout** to apply a design’s arrangement. The [Airpost Express example](../design/airpost-express) pairs ruled cards with explicit card slots and an ordered settings directory. It supports compact history and two independently scrollable settings columns at widths of 720 DIP and above.
 
 In **Settings → Appearance**, pick a built-in theme or import a file. Keep the source and export a copy before removing a design. Restore the standard layout independently of its colors. Legacy CSS is imported on a best-effort basis. Run `dzc theme migrate FILE --json` to review losses before writing a separate V3 copy.
 

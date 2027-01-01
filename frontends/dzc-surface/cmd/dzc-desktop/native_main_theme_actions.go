@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -27,24 +29,46 @@ func (n *nativeMain) themeFileScope() themefiles.Scope {
 	return themefiles.Scope{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
 }
 
-func (n *nativeMain) themeSettings(c *ui.Context, width func() float32) {
+// Persist only ids. Display names are supplied by theme authors and may
+// coincide with another imported theme or a translated built-in name.
+type themeCatalog struct {
+	choices [maxImportedThemes]patterns.SelectOption
+	count   int
+}
+
+func (n *nativeMain) themeCatalog() themeCatalog {
+	var result themeCatalog
+	result.count = min(len(n.importedThemes), len(result.choices))
+	for i, item := range n.importedThemes[:result.count] {
+		result.choices[i] = patterns.SelectOption{Value: "custom:" + item.Id, Label: item.Name}
+	}
+	return result
+}
+
+func (n *nativeMain) themeChoices(catalog themeCatalog) []patterns.SelectOption {
 	themes := model.BuiltinThemes()
-	builtins := make([]controls.RadioOption, 0, len(themes))
+	choices := make([]patterns.SelectOption, 0, len(themes)+catalog.count)
+	names := make(map[string]int)
 	for _, theme := range themes {
-		builtins = append(builtins, controls.RadioOption{Value: theme.ID, Label: n.text(theme.LabelKey)})
+		label := n.text(theme.LabelKey)
+		choices = append(choices, patterns.SelectOption{Value: theme.ID, Label: label})
+		names[label]++
 	}
-	type importedChoices struct {
-		choices [maxImportedThemes]controls.RadioOption
-		count   int
+	for _, choice := range catalog.choices[:catalog.count] {
+		names[choice.Label]++
 	}
-	imported := nativeSettingsValue(n, func() importedChoices {
-		var result importedChoices
-		result.count = min(len(n.importedThemes), len(result.choices))
-		for i, item := range n.importedThemes[:result.count] {
-			result.choices[i] = controls.RadioOption{Value: "custom:" + item.Id, Label: item.Name}
+	for _, choice := range catalog.choices[:catalog.count] {
+		if names[choice.Label] > 1 {
+			choice.Label += " · " + strings.TrimPrefix(choice.Value, "custom:")
 		}
-		return result
-	})
+		choices = append(choices, choice)
+	}
+	return choices
+}
+
+func (n *nativeMain) themeSettings(c *ui.Context) {
+	form := n.settingsForm()
+	catalog := nativeSettingsValue(n, n.themeCatalog)
 	active := nativeSettingsValue(n, func() string {
 		value := n.theme
 		if value == "" {
@@ -53,40 +77,86 @@ func (n *nativeMain) themeSettings(c *ui.Context, width func() float32) {
 		return n.displayedSetting("app.theme", value)
 	})
 	disabled := nativeSettingsValue(n, func() bool { return n.appearanceChanging() || n.preferenceUnavailable("app.theme") })
-	full := func() bool { return imported.Get().count >= maxImportedThemes }
-	applyToSelected := func(action themefiles.Action) {
-		if selected := n.findImportedTheme(active.Peek()); selected != nil {
+	full := func() bool { return catalog.Get().count >= maxImportedThemes }
+	manage := ui.NewSignal(false)
+	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(7), style.Wrap(true)).Children(func() {
+		form.Label(c, n.text("visual_theme")).Style(style.Grow(1), style.NoShrink(true))
+		section := ui.CollapsibleBase(manage)
+		section.Trigger.Label(n.text("theme_manage")).Key("theme-manage").FocusRing(true).
+			Style(style.Height(30), style.Gap(4), style.Align(style.Center), style.PaddingX(5), style.Radius(3),
+				style.Cursor(style.CursorPointer), style.TextColor(style.Palette.Accent), style.Hover(style.Background(style.Palette.Selection))).Children(func() {
+			ui.Text(n.text("theme_manage")).Style(style.FontSize(13), style.FontWeight(600)).PassThrough(true)
+			up, down := controls.Glyph("ChevronRight"), controls.Glyph("ChevronDown")
+			ui.Icon(func() *ui.SVG {
+				if manage.Get() {
+					return down
+				}
+				return up
+			}).Style(style.Width(14), style.Height(14)).PassThrough(true)
+		})
+		form.Action(c, n.text("theme_import"), controls.Glyph("Plus"), false).
+			Disabled(func() bool { return disabled.Get() || full() }).
+			Tooltip(func() string {
+				if full() {
+					return n.text("theme_limit_reached")
+				}
+				return ""
+			}).
+			OnClick(func() { n.changeThemeFile(themefiles.Import, themefiles.Target{}) })
+		ui.Row().Style(style.Width(style.Percent(100)), style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
+			ui.Box().Style(style.Basis(142), style.Grow(1), style.MinWidth(0)).Children(func() {
+				ui.DynamicOn(catalog.Get, func(items themeCatalog) {
+					n.themePicker(c, items, active, disabled.Get, n.selectTheme)
+				})
+			})
+			n.layoutSetting(c)
+		})
+		section.Panel(func(panel ui.Element) {
+			panel.Style(style.Width(style.Percent(100)), style.Gap(7)).Role(ui.RoleGroup).Label(n.text("theme_manage"))
+			section.Trigger.Controls(panel)
+			ui.DynamicOn(active.Get, func(selection string) {
+				if n.findImportedTheme(selection) != nil {
+					n.selectedThemeActions(c, selection, disabled.Get)
+				}
+			})
+			n.layoutSummary(c)
+			ui.DynamicOn(catalog.Get, func(items themeCatalog) {
+				n.platformHint("theme-count", fmt.Sprintf("%s %d   ·   %s %d/%d", n.text("theme_builtin"), len(model.BuiltinThemes()), n.text("theme_custom"), items.count, maxImportedThemes))
+				if items.count >= maxImportedThemes {
+					n.platformHint("theme-limit", n.text("theme_limit_reached"))
+				} else {
+					n.platformHint("theme-limit", n.text("theme_custom_hint"))
+				}
+			})
+		})
+	})
+	n.themeMaterialHint(manage.Get)
+}
+
+func (n *nativeMain) themePicker(c *ui.Context, items themeCatalog, active *ui.Signal[string], disabled func() bool, choose func(string)) {
+	n.mainInputs().SearchSelect(c, patterns.SearchSelectOptions{
+		Label: n.text("visual_theme"), Placeholder: n.text("theme_select"),
+		NoMatches: n.text("theme_no_match"), Choices: n.themeChoices(items),
+		Value: active, DisabledWhen: disabled, OnChange: choose,
+	}).Key("theme-picker").Tooltip(n.text("theme_select"))
+}
+
+func (n *nativeMain) selectedThemeActions(c *ui.Context, selection string, disabled func() bool) {
+	apply := func(action themefiles.Action) {
+		if selected := n.findImportedTheme(selection); selected != nil && selection == n.theme {
 			b, _ := bundleFor(selected)
 			n.changeThemeFile(action, themefiles.Target{ID: selected.Id, Name: selected.Name, Format: b.Format})
 		}
 	}
-	options := patterns.ChoiceLibraryOptions{
-		Label: n.text("visual_theme"), DefaultLabel: n.text("theme_builtin", "Built-in themes"), CustomLabel: n.text("theme_custom", "Imported themes"),
-		Active: active.Get, Defaults: builtins, AddDisabled: full, Disabled: disabled.Get,
-		Custom: func() []controls.RadioOption {
-			value := imported.Get()
-			return value.choices[:value.count]
-		},
-		AddLabel: n.text("theme_import"), ShareLabel: n.text("theme_export"), RemoveLabel: n.text("theme_delete"),
-		OnChange: func(value string) { n.selectTheme(value) },
-		OnAdd: func() {
-			n.changeThemeFile(themefiles.Import, themefiles.Target{})
-		},
-		OnShare:  func() { applyToSelected(themefiles.Export) },
-		OnRemove: func() { applyToSelected(themefiles.Remove) },
-		LimitMessage: func() string {
-			if full() {
-				return n.text("theme_limit_reached")
-			}
-			return ""
-		},
-	}
-	n.settingsForm().ChoiceLibrary(c, width, options)
-	ui.DynamicOn(active.Get, func(selection string) {
-		if n.findImportedTheme(selection) != nil {
-			n.platformHint("export-compatibility", n.text("theme_export_reader"))
-		}
+	form := n.settingsForm()
+	ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
+		form.Action(c, n.text("theme_export"), nil, false).Disabled(disabled).OnClick(func() { apply(themefiles.Export) })
+		form.RemoveButton(c, n.text("theme_delete"), false, false).Disabled(disabled).OnClick(func() { apply(themefiles.Remove) })
 	})
+	n.platformHint("export-compatibility", n.text("theme_export_reader"))
+}
+
+func (n *nativeMain) themeMaterialHint(expanded func() bool) {
 	if material := n.materialInfo; material != nil {
 		ui.DynamicOn(material.Get, func(r desktop.MaterialReport) {
 			if r.Requested == "" {
@@ -132,10 +202,13 @@ func (n *nativeMain) themeSettings(c *ui.Context, width func() float32) {
 					text += " · " + n.text("material_unavailable")
 				}
 			}
-			n.platformHint("material-current", text)
+			if r.Requested != r.Effective {
+				n.platformHint("material-current", text)
+			} else {
+				ui.Show(expanded, func() { n.platformHint("material-current", text) })
+			}
 		})
 	}
-	n.layoutSetting(c)
 }
 
 func (n *nativeMain) changeThemeFile(action themefiles.Action, selected themefiles.Target) {

@@ -1,0 +1,135 @@
+{
+  "breakpoint": 720,
+  "wide": {
+    "tree": {
+      "kind": "container",
+      "padding": 4,
+      "child": {
+        "kind": "row",
+        "width": 96,
+        "children": [
+          {
+            "kind": "grid",
+            "columns": 3,
+            "minWidth": 305,
+            "gap": 2,
+            "child": {
+              "kind": "slot",
+              "id": "history",
+              "mode": "list"
+            }
+          },
+          {
+            "kind": "slot",
+            "id": "navigation"
+          }
+        ]
+      }
+    },
+    "card": [
+      "leading",
+      "heading",
+      "detail",
+      "body",
+      "badges",
+      "actions"
+    ],
+    "toolbar": {
+      "groups": [
+        [
+          "tags",
+          "emoji"
+        ],
+        [
+          "pin"
+        ],
+        [
+          "settings"
+        ],
+        [
+          "clear"
+        ]
+      ],
+      "visible": 4,
+      "dense": true
+    },
+    "settings": {
+      "mode": "columns",
+      "order": [
+        "clipboard",
+        "appearance",
+        "general",
+        "privacy",
+        "applications",
+        "tools",
+        "data",
+        "about"
+      ]
+    }
+  },
+  "narrow": {
+    "tree": {
+      "kind": "container",
+      "padding": 3,
+      "child": {
+        "kind": "column",
+        "children": [
+          {
+            "kind": "slot",
+            "id": "history",
+            "mode": "list"
+          },
+          {
+            "kind": "slot",
+            "id": "navigation"
+          }
+        ]
+      }
+    },
+    "card": [
+      "leading",
+      "heading",
+      "detail",
+      "body",
+      "badges",
+      "actions"
+    ],
+    "toolbar": {
+      "groups": [
+        [
+          "tags",
+          "emoji"
+        ],
+        [
+          "pin"
+        ],
+        [
+          "settings"
+        ],
+        [
+          "clear"
+        ]
+      ],
+      "visible": 4,
+      "dense": false
+    },
+    "settings": {
+      "mode": "single",
+      "order": [
+        "clipboard",
+        "appearance",
+        "general",
+        "privacy",
+        "applications",
+        "tools",
+        "data",
+        "about"
+      ]
+    }
+  },
+  "quickPaste": {
+    "mode": "single-ring",
+    "fullSectors": 8,
+    "halfSectors": 5
+  }
+}

@@ -52,6 +52,35 @@ func layoutWindow(t *testing.T, pane string) *nativeMain {
 	return n
 }
 
+func TestRoundedLayoutPreservesNativeResizeBorders(t *testing.T) {
+	n := layoutWindow(t, "history")
+	layout := n.activeLayout()
+	layout.Window = &skinlayout.Shape{Kind: "rounded", Radius: 15}
+	if n.mainInputShape() != nil || n.windowFrame().Radius != 15 {
+		t.Fatal("rounded chrome must clip the paint without masking native resize borders")
+	}
+	v := ui.NewTester(n.windowContent(), 440, 600)
+	for _, scale := range []float32{1, 1.25, 2} {
+		v.SetScale(scale)
+		v.Advance(time.Second)
+		img := v.Image()
+		w, h := img.Bounds().Dx(), img.Bounds().Dy()
+		for _, corner := range [][2]int{{1, 1}, {1, h - 2}, {w - 2, 1}, {w - 2, h - 2}} {
+			if img.RGBAAt(corner[0], corner[1]).A != 0 {
+				t.Fatalf("visual clipping lost at %v, scale %v", corner, scale)
+			}
+		}
+	}
+	layout.Window = &skinlayout.Shape{Kind: "path"}
+	if n.mainInputShape() != layout.Window {
+		t.Fatal("a freeform window must keep its input contour")
+	}
+	layout.Window = nil
+	if n.mainInputShape() != nil {
+		t.Fatal("standard window must reset the input region")
+	}
+}
+
 func TestNativeLayoutReflowsHistory(t *testing.T) {
 	n := layoutWindow(t, "history")
 	var rows []protocol.DesktopEntry
@@ -166,6 +195,13 @@ func TestNativeLayoutSettingsAndRestore(t *testing.T) {
 	if n.settingsWide || !n.settingsPaneVisible("appearance") {
 		t.Fatal("columns should preserve expanded sections")
 	}
+	if !v.HasText(n.text("layout_restore")) || v.HasText(n.text("layout_title")) {
+		t.Fatal("only the layout action should be visible before management opens")
+	}
+	if err := v.Click(n.text("theme_manage")); err != nil {
+		t.Fatal(err)
+	}
+	v.Advance(time.Second)
 	if !strings.Contains(strings.Join(v.Texts(), " "), n.text("layout_title")) {
 		t.Fatalf("missing layout summary %v", v.Texts())
 	}

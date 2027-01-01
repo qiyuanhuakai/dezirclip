@@ -1,0 +1,212 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/skinlayout"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/paint"
+)
+
+// Exercise the same recipe, artwork and layout as the portable example.
+// No installed theme, running host or private history is needed.
+func airpostFixture(t *testing.T, pane, mode string, width, height int) (*nativeMain, *ui.Tester) {
+	t.Helper()
+	dir := filepath.Join("..", "..", "..", "..", "design", "airpost-express")
+	read := func(file string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	var entry protocol.DesktopThemePackage
+	if err := json.Unmarshal(read("theme.json"), &entry); err != nil {
+		t.Fatal(err)
+	}
+	layout := json.RawMessage(read("layout.json"))
+	entry.Layout = &layout
+	artwork, err := os.ReadDir(filepath.Join(dir, "assets"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	icons := make(map[string]*ui.SVG)
+	for _, item := range artwork {
+		name := item.Name()
+		if strings.HasSuffix(name, ".svg") {
+			icons[strings.TrimSuffix(name, ".svg")] = ui.MustParseSVG(read(filepath.Join("assets", name)))
+		}
+	}
+	active, err := compileDesktopThemeWithOptions(&entry, paint.Options{Resolve: func(id string) (paint.Resource, error) {
+		if icons[id] == nil {
+			t.Fatalf("missing artwork %q", id)
+		}
+		return paint.Resource{Icon: icons[id]}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sample := sampleTheme{entry: &entry, active: active}
+	n, err := sample.window(sampleOptions{width: width, height: height, language: "zh", scene: pane, mode: mode, compact: true}, &sampleFrame{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !n.ruledLayout() {
+		t.Fatal("the example lost its indexed presentation")
+	}
+	n.cardTagColors = map[string]string{}
+	if pane == "history" {
+		n.session = t.Context()
+	}
+	n.settingsOpen = nil
+	if pane == "settings" {
+		n.settingsSection = "general"
+	}
+	tester := ui.NewTester(n.windowContent(), float32(width), float32(height))
+	tester.Advance(time.Second)
+	return n, tester
+}
+
+func TestRuledCompactCardKeepsActionsOffText(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		t.Run(mode, func(t *testing.T) {
+			n, v := airpostFixture(t, "history", mode, 370, 640)
+			row := n.history.Row(0)
+			body, ok := v.Find(strings.Join(strings.Fields(row.Content), " "))
+			if !ok || !v.HasText("01") || !v.HasText("07") || n.gridColumns != 1 {
+				t.Fatalf("missing compact entries: %t %v in %d columns", ok, body, n.gridColumns)
+			}
+			actionLabel := n.text("native_edit_tags")
+			v.MoveTo(body.Center())
+			v.Advance(time.Second)
+			action, ok := v.AccessByRole(ui.RoleButton, actionLabel)
+			if !ok || action.Offscreen || action.Bounds.Y < body.Y+body.H-1 || action.Bounds.X+action.Bounds.W > 370 {
+				t.Fatalf("compact action overlaps text or is inaccessible: %v %v", body, action)
+			}
+			v.MoveTo(ui.Point{X: 42, Y: 15})
+			v.Advance(time.Second)
+			if a, ok := v.AccessByRole(ui.RoleButton, actionLabel); ok && !a.Offscreen {
+				t.Fatal("card controls stayed visible after pointer exit")
+			}
+			v.Resize(1140, 640)
+			v.Advance(time.Second)
+			if !v.HasText("01") || !v.HasText("07") || n.gridColumns != 3 || n.history.SelectedIndex() != 1 {
+				t.Fatal("compact grid lost indices or selection")
+			}
+			n.applySavedSetting(skinlayout.Setting, skinlayout.Standard)
+			n.syncNativeView()
+			v.Advance(time.Second)
+			if n.ruledLayout() || n.gridColumns != 1 || n.preferences["app.compact_mode"] != "true" {
+				t.Fatal("standard layout did not retain the user's compact preference")
+			}
+		})
+	}
+}
+
+func TestRuledSettingsDirectoryReflowsAndScrollsIndependently(t *testing.T) {
+	n, v := airpostFixture(t, "settings", "light", 946, 556)
+	click := func(key string) {
+		t.Helper()
+		if err := v.Click(n.text(key)); err != nil {
+			t.Fatal(err)
+		}
+		v.Advance(time.Second)
+	}
+	for _, key := range []string{"clipboard", "appearance", "general", "privacy", "applications", "tools", "data", "about"} {
+		if n.settingsPaneVisible(key) || !v.HasText(n.text("settings_directory_"+key)) {
+			t.Fatalf("missing category %s or already open", key)
+		}
+	}
+	click("clipboard_settings")
+	click("appearance_settings")
+	if !n.settingsPaneVisible("appearance") || !n.settingsPaneVisible("clipboard") {
+		t.Fatal("opening a page closed the other column")
+	}
+	v.Scroll(ui.Point{X: 552, Y: 380}, 0, 135)
+	v.Advance(time.Second)
+	if n.settingsScroll.Y() <= 0 || n.settingsStackScroll.Y() != 0 {
+		t.Fatalf("wheel moved wrong column: %v %v", n.settingsStackScroll.Y(), n.settingsScroll.Y())
+	}
+	click("privacy_settings")
+	if !n.settingsPaneVisible("privacy") || n.settingsPaneVisible("appearance") || !n.settingsPaneVisible("clipboard") || n.settingsScroll.Y() != 0 {
+		t.Fatal("section switch lost sibling or retained stale offset")
+	}
+	v.Resize(374, 536)
+	v.Advance(time.Second)
+	if !n.settingsPaneVisible("clipboard") || !n.settingsPaneVisible("privacy") {
+		t.Fatal("open sections lost on reflow")
+	}
+	click("settings_directory_index")
+	if n.settingsPaneVisible("clipboard") || n.settingsPaneVisible("privacy") || !v.HasText(n.text("settings_directory_appearance")) {
+		t.Fatal("directory did not return")
+	}
+	click("appearance_settings")
+	if !v.HasText(n.text("theme_manage")) || v.HasText(n.text("theme_export")) {
+		t.Fatal("expected folded theme management")
+	}
+	click("tools_settings")
+	if n.settingsPaneVisible("appearance") || !n.settingsPaneVisible("tools") {
+		t.Fatal("narrow switcher did not change section")
+	}
+}
+
+func TestRuledCompactCardDispatchesForHoveredEntry(t *testing.T) {
+	n, v := airpostFixture(t, "history", "light", 390, 674)
+	target := n.history.Row(2)
+	bounds, ok := v.Find(target.Content)
+	if !ok {
+		t.Fatal("no target card")
+	}
+	v.MoveTo(bounds.Center())
+	v.Advance(250 * time.Millisecond)
+	label := n.text("native_edit_tags")
+	tags, ok := v.AccessByRole(ui.RoleButton, label)
+	if !ok || tags.Disabled || tags.Offscreen {
+		t.Fatalf("missing toolbar: %v", tags)
+	}
+	v.MoveTo(tags.Bounds.Center())
+	v.Advance(250 * time.Millisecond)
+	if current, ok := v.Find(target.Content); !ok || current != bounds {
+		t.Fatalf("card moved on hover from %v to %v", bounds, current)
+	}
+	v.ClickAt(tags.Bounds.Center())
+	if n.tags == nil || n.tags.form.ID() != target.Id || !n.tags.open.Peek() {
+		t.Fatal("tag editor did not target the hovered entry")
+	}
+}
+
+func TestRuledCompactCardActionsKeepKeyboardFocus(t *testing.T) {
+	n, v := airpostFixture(t, "history", "dark", 812, 557)
+	// Focus the second column. The first column labels the whole list row.
+	row := n.history.Row(3)
+	if err := v.Focus(row.Content); err != nil {
+		t.Fatal(err)
+	}
+	v.Advance(250 * time.Millisecond)
+	label := n.text("native_edit_tags")
+	if err := v.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	v.Advance(250 * time.Millisecond)
+	if a, ok := v.AccessByRole(ui.RoleButton, label); !ok || a.Offscreen || !a.Focused {
+		t.Fatalf("lost action focus: %v", a)
+	}
+	v.Key(0, ui.KeyEnter)
+	if n.tags == nil || n.tags.form.ID() != row.Id || !n.tags.open.Peek() || n.mutating {
+		if n.tags != nil {
+			t.Logf("row %d got %d open %v", row.Id, n.tags.form.ID(), n.tags.open.Peek())
+		}
+		t.Fatalf("Enter on the tag action should open the focused entry (tags %t mutating %t)", n.tags != nil, n.mutating)
+	}
+	v.Key(0, ui.KeyEscape)
+	if n.tags != nil {
+		t.Fatal("Escape did not close the tag editor")
+	}
+}

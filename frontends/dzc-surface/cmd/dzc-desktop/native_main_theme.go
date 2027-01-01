@@ -2,8 +2,8 @@ package main
 
 import (
 	"bytes"
-	"github.com/MoeForge/moego/json"
 	"fmt"
+	"github.com/MoeForge/moego/json"
 	"log"
 	"strings"
 	"sync"
@@ -27,6 +27,7 @@ const maxImportedThemes = 32
 type nativeTheme struct {
 	asleep                atomic.Bool
 	layout                *skinlayout.Layout
+	ruled                 bool
 	base                  string
 	light, dark           presets.Preset
 	recipe                *controls.CompiledTheme
@@ -93,6 +94,15 @@ func compileDesktopThemeWithOptions(entry *protocol.DesktopThemePackage, opts pa
 			return nil, err
 		}
 		t.skin = &skin
+		// The compiled skin paints generic widgets. Product layouts can
+		// also reserve space for a ruled card's leading and footer slots.
+		if layout != nil {
+			var spec struct{ Controls struct{ Cards string } }
+			if err := json.Unmarshal(*entry.Native, &spec); err != nil {
+				return nil, err
+			}
+			t.ruled = spec.Controls.Cards == "ruled"
+		}
 		if skin.Material() == "opaque" {
 			k, _ := skin.Kit("light")
 			if original, _ := k.DesktopPreset(); original != "" {

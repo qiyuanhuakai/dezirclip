@@ -654,7 +654,7 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context, columns int) {
 			ui.Text(n.text("privacy_rules_empty")).Style(style.TextColor(c.Theme().TextMuted))
 		}
 	default:
-		cards := n.accordionForm()
+		cards := n.accordionForm(false).Form
 		form.CardGrid(c, columns, func() {
 			for _, rule := range rules.Rules {
 				ui.Column().Key(rule.Id).Style(style.Width(style.Fill)).Children(func() {

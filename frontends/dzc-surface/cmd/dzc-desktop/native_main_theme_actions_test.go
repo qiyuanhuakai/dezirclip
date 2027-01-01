@@ -4,52 +4,135 @@ import (
 	"encoding/json"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
-func TestNativeAppearanceGroupsThemesInBothSettingsLayouts(t *testing.T) {
+func TestNativeAppearanceThemePickerStaysBounded(t *testing.T) {
 	for _, width := range []int{380, 900} {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
 			n := nativeMain{
 				showSettings: true, settingsSection: "appearance", theme: "macos", mode: "dark",
 				preferences:    map[string]string{"app.language": "en"},
-				importedThemes: []protocol.DesktopThemePackage{{Id: "studio", Name: "Studio theme", Base: "macos"}},
+				importedThemes: []protocol.DesktopThemePackage{{Id: "studio", Name: "Studio theme", Base: "macos", Version: 1}},
 				fontChoices:    &nativeFontChoices{},
 			}
 			view := ui.NewTester(n.windowContent(), float32(width), 900)
-			if width < nativeSplitWidth {
-				if err := view.Click(n.text("appearance_settings")); err != nil {
+			click := func(label string) {
+				t.Helper()
+				if err := view.Click(label); err != nil {
 					t.Fatal(err)
 				}
+				view.Advance(time.Second)
 			}
-			heading, ok := view.Find(n.text("visual_theme"))
-			action, actionOK := view.Find(n.text("theme_import"))
-			retro, retroOK := view.Find(n.text("theme_retro"))
-			mica, micaOK := view.Find(n.text("theme_mica"))
-			imported, importedOK := view.Find("Studio theme")
-			if !ok || !actionOK || !retroOK || !micaOK || !importedOK {
-				t.Fatalf("missing appearance controls: %v", view.Texts())
+			if width < nativeSplitWidth {
+				click(n.text("appearance_settings"))
 			}
-			if heading.Y != action.Y || action.X < heading.X+heading.W/2 || action.Y >= retro.Y || retro.Y != mica.Y ||
-				retro.X+retro.W > mica.X || imported.Y <= retro.Y {
-				t.Fatalf("appearance controls overlap or are out of order: heading=%+v action=%+v retro=%+v mica=%+v imported=%+v",
-					heading, action, retro, mica, imported)
+			bounds := func(label string) ui.Rect {
+				t.Helper()
+				r, ok := view.Find(label)
+				if !ok || r.H <= 0 || r.X < 0 || r.X+r.W > float32(width)+1 {
+					t.Fatalf("%q missing or clipped: %+v", label, r)
+				}
+				return r
 			}
+			heading, action := bounds(n.text("visual_theme")), bounds(n.text("theme_import"))
+			if heading.X+heading.W > action.X || view.HasText("Studio theme") || view.HasText(n.text("theme_retro")) {
+				t.Fatalf("unexpected theme grid or overlap: %+v %+v", heading, action)
+			}
+			click(n.text("theme_manage"))
 			if view.HasText(n.text("theme_export")) || view.HasText(n.text("theme_delete")) {
 				t.Fatal("imported theme actions are shown with a built-in theme selected")
 			}
+			click(n.text("theme_manage"))
 			n.theme = "custom:studio"
+			var err error
+			n.importedTheme, err = compileDesktopTheme(&n.importedThemes[0])
+			if err != nil {
+				t.Fatal(err)
+			}
 			n.syncNativeView()
-			view.Frame()
-			export, exportOK := view.Find(n.text("theme_export"))
-			remove, removeOK := view.Find(n.text("theme_delete"))
-			if !exportOK || !removeOK || export.Y <= imported.Y || remove.Y != export.Y {
-				t.Fatalf("imported theme actions are missing or misplaced: export=%+v remove=%+v", export, remove)
+			view.Advance(time.Second)
+			current := bounds("Studio theme")
+			next := bounds(n.text("mode_system"))
+			if current.Y <= action.Y || next.Y-current.Y > 130 || view.HasText(n.text("theme_export")) || view.HasText(n.text("theme_export_reader")) {
+				t.Fatalf("management should be folded by default: %+v to %+v", current, next)
+			}
+			for i := 1; i < maxImportedThemes; i++ {
+				n.importedThemes = append(n.importedThemes, protocol.DesktopThemePackage{Id: "custom-" + strconv.Itoa(i), Name: "Saved theme " + strconv.Itoa(i), Base: "macos"})
+			}
+			n.syncNativeView()
+			view.Advance(time.Second)
+			if after := bounds(n.text("mode_system")); after.Y != next.Y || view.HasText("Saved theme 31") {
+				t.Fatalf("growing the catalog moved the settings: %+v to %+v", next, after)
+			}
+			t.Logf("theme area %.0f DIP with 1 or %d imports", next.Y-heading.Y, maxImportedThemes)
+			click(n.text("theme_manage"))
+			export, remove := bounds(n.text("theme_export")), bounds(n.text("theme_delete"))
+			if export.Y <= current.Y || (remove.Y == export.Y && export.X+export.W > remove.X) || !view.HasText(n.text("theme_limit_reached")) {
+				t.Fatalf("theme actions or import limit misplaced: %+v %+v", export, remove)
+			}
+			click(n.text("theme_manage"))
+			if after := bounds(n.text("mode_system")); after.Y != next.Y {
+				t.Fatalf("management did not collapse, got %v want %v", after, next)
 			}
 		})
+	}
+}
+
+func TestNativeThemePickerUsesIDsAndOnlyCommitsAChoice(t *testing.T) {
+	n := nativeMain{theme: "macos", mode: "light", preferences: map[string]string{"app.language": "en"}}
+	n.importedThemes = []protocol.DesktopThemePackage{{Id: "a", Name: "Paper"}, {Id: "b", Name: "Paper"}, {Id: "m", Name: n.text("theme_mica")}}
+	for i := 3; i < maxImportedThemes; i++ {
+		n.importedThemes = append(n.importedThemes, protocol.DesktopThemePackage{Id: "t-" + strconv.Itoa(i), Name: "Gallery " + strconv.Itoa(i)})
+	}
+	current := ui.NewSignal("macos")
+	busy := ui.NewSignal(false)
+	var saved []string
+	view := ui.NewTester(func() {
+		n.themePicker(ui.Current(), n.themeCatalog(), current, busy.Get, func(value string) { saved = append(saved, value) })
+	}, 344, 452)
+	click := func(label string) {
+		t.Helper()
+		if err := view.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		view.Advance(200 * time.Millisecond)
+	}
+	click(n.text("visual_theme"))
+	if !view.HasText(n.text("theme_retro")) || !view.HasText(n.text("theme_mica")+" · m") {
+		t.Fatal("built-ins or colliding names missing")
+	}
+	view.Type("pap")
+	view.Frame()
+	if len(saved) > 0 || !view.HasText("Paper · a") || !view.HasText("Paper · b") || view.HasText("Gallery 31") {
+		t.Fatal("typing should filter choices only")
+	}
+	click("Paper · b")
+	if len(saved) != 1 || saved[0] != "custom:b" || current.Peek() != "custom:b" {
+		t.Fatalf("wrong id %v", saved)
+	}
+	click(n.text("visual_theme"))
+	view.Type("Gallery 31")
+	view.Frame()
+	view.Key(0, ui.KeyEnter)
+	view.Advance(200 * time.Millisecond)
+	if len(saved) != 2 || saved[1] != "custom:t-31" {
+		t.Fatalf("keyboard did not reach final theme: %v", saved)
+	}
+	click(n.text("visual_theme"))
+	view.Type("zzz")
+	view.Frame()
+	if !view.HasText(n.text("theme_no_match")) {
+		t.Fatal("missing search feedback")
+	}
+	busy.Set(true)
+	view.Frame()
+	if view.HasText(n.text("theme_no_match")) || len(saved) != 2 || current.Peek() != "custom:t-31" {
+		t.Fatal("busy picker changed the selection or remained open")
 	}
 }
 
