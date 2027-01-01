@@ -54,7 +54,18 @@ func TestUpgradeCases(t *testing.T) {
 }
 
 func TestV2Checkpoint(t *testing.T) {
-	cp, _ := upgrade.Lookup("0.5.0-rc.4")
+	for _, version := range []string{"0.5.0-rc.4", "0.5.0"} {
+		t.Run(version, func(t *testing.T) {
+			cp, ok := upgrade.Lookup(version)
+			if !ok || cp.Schema != 2 || cp.Database != 25 {
+				t.Fatal("missing v2 format 25 checkpoint")
+			}
+			testV2Checkpoint(t, cp)
+		})
+	}
+}
+
+func testV2Checkpoint(t *testing.T, cp upgrade.Checkpoint) {
 	p, e := plan(cp.Tag(), cp.Revision, false)
 	if e != nil {
 		t.Fatal(e)
@@ -90,10 +101,17 @@ func TestV2Checkpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, corrupt := range map[string]func(*candidate){
-		"source":             func(c *candidate) { c.Source = revision },
-		"schema":             func(c *candidate) { c.Schema = 1 },
-		"policy":             func(c *candidate) { c.Policy = "native-desktop-arch-v1" },
-		"stable mixup":       func(c *candidate) { c.Channel.Name = "native-stable" },
+		"source": func(c *candidate) { c.Source = revision },
+		"schema": func(c *candidate) { c.Schema = 1 },
+		"policy": func(c *candidate) { c.Policy = "native-desktop-arch-v1" },
+		"channel mixup": func(c *candidate) {
+			if p.preview() {
+				c.Channel.Name = "native-stable"
+			} else {
+				c.Channel.Name = "native-preview"
+			}
+			c.Channel.Asset = c.Channel.Name + ".json"
+		},
 		"exception":          func(c *candidate) { c.Exception = &c.Run },
 		"missing module":     func(c *candidate) { c.Builds[0].Module = "" },
 		"duplicate target":   func(c *candidate) { c.Builds[1] = c.Builds[0] },

@@ -35,6 +35,7 @@ var checkpoints = [...]Checkpoint{
 	{Dual, "522da9db643d618a04cc9f2bb061d81eed27aae6", "f38c585f2e1959bff8b83ebcf89ed1ac3e25cd5250798f2512ae5a6e474c550d", 1, 24},
 	{PreModule, "8f73703a6de21cdb4dae2457a0b2f0e796660eac", "6a039be6d282a5e061c7683898ebbaf9a957121c419ed154a7e8ef53bbb999a3", 1, 25},
 	{"0.5.0-rc.4", "075cbdf4ca9cc5deda2bea0f0babb4feb66e5805", "2a4f07e142a06574074209e8f0d4d75c42672fee27206e2145faad2f88493ff6", 2, 25},
+	{"0.5.0", "9f0905a830d22bcfb91503eaedc53cca1560b8df", "e974c217d6d5d48254139da144030d4babdb08eda12655da9bdf8f1f5ac8ec9f", 2, 25},
 }
 
 func Lookup(version string) (Checkpoint, bool) {

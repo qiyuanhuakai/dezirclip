@@ -35,9 +35,17 @@ func TestSelection(t *testing.T) {
 			t.Errorf("%s: got %v want %v", v, got, want)
 		}
 	}
-	for _, cp := range For("1.0.0-rc.1") {
-		if semver.Prerelease(cp.Tag()) != "" {
-			t.Fatalf("stale release candidate %s", cp.Version)
+	for _, version := range []string{"0.5.1", "1.0.0-rc.1", "1.0.0"} {
+		inputs := Versions(version)
+		for _, required := range []string{Dual, PreModule, "0.5.0"} {
+			if !slices.Contains(inputs, required) {
+				t.Errorf("%s: missing stable upgrade from %s", version, required)
+			}
+		}
+		for _, cp := range For(version) {
+			if pre := semver.Prerelease(cp.Tag()); pre != "" && cp.Tag() != "v"+version+pre {
+				t.Errorf("%s: stale release candidate %s", version, cp.Version)
+			}
 		}
 	}
 }
