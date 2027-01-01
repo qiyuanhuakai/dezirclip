@@ -96,14 +96,14 @@ func TestNativeLayoutReflowsHistory(t *testing.T) {
 	if n.gridColumns != 3 || n.list.List == nil || n.list.List.ContentHeight() <= 0 {
 		t.Fatalf("grid not mounted (%d)", n.gridColumns)
 	}
-	n.list.List.ScrollTo(7, style.Start)
+	n.list.List.ScrollTo(21, style.Start)
 	n.list.List.Focus()
 	v.Advance(time.Second)
 	first, _ := n.list.List.Visible()
 	if first < 2 {
 		t.Fatalf("grid did not scroll, first %d", first)
 	}
-	wanted := n.history.IDAt(first * 3)
+	wanted := n.history.IDAt(first)
 	v.Resize(405, 640)
 	v.Advance(time.Second)
 	start, end := n.list.List.Visible()

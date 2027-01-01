@@ -15,6 +15,7 @@ clients/swift/Sources/DzcProtocol/Generated.swift text eol=lf
 *.sh text eol=lf
 *.c text eol=lf
 *.Dockerfile text eol=lf
+*.dzctheme binary
 tests/fixtures/*.sqlite3 binary
 integrations/** text eol=lf
 crates/dzc-protocol/standalone-inputs.txt text eol=lf

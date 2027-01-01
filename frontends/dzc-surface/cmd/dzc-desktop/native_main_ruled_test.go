@@ -1,10 +1,14 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"image"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -327,5 +331,48 @@ func requireAirpostInk(t *testing.T, img *image.RGBA, scale float32, area ui.Rec
 	}
 	if pixels < 6 {
 		t.Fatalf("expected ink %v in area %v, got %d pixels", want, area, pixels)
+	}
+}
+
+// The copy linked in the release notes must stay in sync with the source
+// used by the UI tests. Packing normalizes the JSON object key order.
+func TestAirpostDownloadMatchesExample(t *testing.T) {
+	design := filepath.Join("..", "..", "..", "..", "design")
+	archive, err := zip.OpenReader(filepath.Join(design, "Airpost-Express.dzctheme"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	dir := os.DirFS(filepath.Join(design, "airpost-express"))
+	files := 0
+	err = fs.WalkDir(dir, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		files++
+		want, err := fs.ReadFile(dir, name)
+		if err != nil {
+			return err
+		}
+		got, err := fs.ReadFile(&archive.Reader, name)
+		if err != nil {
+			return err
+		}
+		if strings.HasSuffix(name, ".json") {
+			var a, b any
+			if json.Unmarshal(want, &a) == nil && json.Unmarshal(got, &b) == nil && reflect.DeepEqual(a, b) {
+				return nil
+			}
+		} else if bytes.Equal(want, got) {
+			return nil
+		}
+		t.Errorf("%s differs: repack design/airpost-express with dzc theme pack", name)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.Stat(&archive.Reader, "manifest.json"); err != nil || len(archive.File) != files+1 {
+		t.Fatal("expected a manifest and exactly the source files")
 	}
 }

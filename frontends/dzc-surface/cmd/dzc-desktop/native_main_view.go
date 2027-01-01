@@ -561,15 +561,25 @@ type nativeHistoryCards struct {
 
 func (n *nativeMain) historyCards() nativeHistoryCards {
 	styles := n.desktopStyles()
+	// V3 compact text already has a line limit. A second, fixed DIP cap
+	// cuts through the last line when the theme or user picks a tall font.
+	// Keep the line limit and let the renderer measure complete lines.
+	if active := n.importedTheme; active != nil && active.skin != nil && active.layout != nil {
+		if appearance, err := active.skin.Appearance(n.mode); err == nil {
+			look := appearance.Cards()
+			if look.CompactContent.MaxHeight > 0 && look.CompactContent.MaxLines > 0 {
+				look.CompactContent.MaxHeight = 0
+				opts := n.desktopOptions()
+				host := patterns.CardHost{InterfaceFont: opts.InterfaceFont, MonospaceFont: opts.MonospaceFont, SurfaceOpacity: opts.SurfaceOpacity}
+				return nativeHistoryCards{patterns.NewCards(look, host).WithSkinRecipe(n.portableThemeKit()), styles.CardCommands}
+			}
+		}
+	}
 	return nativeHistoryCards{styles.Cards(), styles.CardCommands}
 }
 
 func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, width func() float32, grid historyGrid) {
 	columns := grid.columns
-	var gap float32
-	if grid.branch != nil {
-		gap = grid.branch.Gap
-	}
 	order := grid.order()
 	cards := n.historyCards()
 	presentation := n.presentation
@@ -581,13 +591,13 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 	loadingLabel := n.text("common_loading", "Loading…")
 	loading := func() bool { presentation.history.Get(); return n.history.Reading() }
 	ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
-		viewport := patterns.VirtualList(&n.list, patterns.VirtualListOptions{
+		options := patterns.VirtualListOptions{
 			Label: n.text("native_clipboard_history"), ListTheme: &listTheme,
 			Items: func() []any {
 				presentation.history.Get()
-				ids := make([]any, (n.history.Count()+columns-1)/columns)
+				ids := make([]any, n.history.Count())
 				for index := range ids {
-					ids[index] = n.history.IDAt(index * columns)
+					ids[index] = n.history.IDAt(index)
 				}
 				return ids
 			},
@@ -620,61 +630,68 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 				}
 				return page
 			},
-			Row: func(cell ui.ListRow) {
-				draw := func(column int) {
-					ui.Dynamic(func() {
-						presentation.history.Get()
-						index := cell.Index()*columns + column
-						if index < 0 || index >= n.history.Count() {
-							return
-						}
-						id := n.history.IDAt(index)
-						row := presentation.mountHistoryRow(id)
-						selected := cell.Selected
-						if columns > 1 {
-							isSelected := ui.NewMemo(func() bool { return presentation.selected.Get() == id })
-							selected = isSelected.Get
-						}
-						ui.Dynamic(func() {
-							row.Get()
-							busy.Get()
-							presentation.historyLayout.Get()
-							n.drawHistoryRow(c, cards, index, selected, width(), grid, order)
-						})
-					})
-				}
-				if columns == 1 {
-					draw(0)
-					return
-				}
-				ui.Row().Style(style.Width(style.Fill), style.Gap(gap), style.Align(style.Start)).Children(func() {
-					for column := range columns {
-						ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0)).Children(func() { draw(column) })
-					}
-				})
-			},
-		})
-		list := n.list.List
-		if n.ruledLayout() {
-			// The card owns its fill and ink, even when the list has focus.
-			list.SelectionColor(style.Transparent)
 		}
-		// The selected card and its actions show keyboard focus. An additional
-		// ring around the clipped viewport leaves a line across the header.
-		list.Element.FocusRing(false)
-		list.Style(style.Gap(func() float32 {
+		draw := func(index int, selected func() bool, cardWidth float32, first bool) {
+			busy.Get()
 			presentation.historyLayout.Get()
-			if n.tagLibrary != nil {
-				return 0
+			n.drawHistoryRow(c, cards, index, selected, cardWidth, first, grid, order)
+		}
+		var viewport, element ui.Element
+		if columns > 1 {
+			masonry := n.mountHistoryMasonry(grid, options, draw)
+			viewport, element = masonry.Element, masonry.Element
+		} else {
+			options.Row = func(cell ui.ListRow) {
+				ui.Dynamic(func() {
+					presentation.history.Get()
+					index := cell.Index()
+					if index < 0 || index >= n.history.Count() {
+						return
+					}
+					row := presentation.mountHistoryRow(n.history.IDAt(index))
+					ui.Dynamic(func() {
+						row.Get()
+						first, _ := n.list.vertical.List.Visible()
+						draw(index, cell.Selected, width(), index == first)
+					})
+				})
 			}
-			if columns > 1 {
-				return gap
+			viewport = patterns.VirtualList(&n.list.vertical, options)
+			vertical := n.list.vertical.List
+			n.list.List = vertical
+			element = vertical.Element
+			if n.ruledLayout() {
+				// The card owns its fill and ink, even when the list has focus.
+				vertical.SelectionColor(style.Transparent)
 			}
-			if grid.branch.Compact(n.preferences["app.compact_mode"]) {
-				return 2
-			}
-			return 4
-		}))
+			// The selected card and its actions show keyboard focus. An additional
+			// ring around the clipped viewport leaves a line across the header.
+			element.FocusRing(false)
+			vertical.Style(style.Gap(func() float32 {
+				presentation.historyLayout.Get()
+				if n.tagLibrary != nil {
+					return 0
+				}
+				if grid.branch.Compact(n.preferences["app.compact_mode"]) {
+					return 2
+				}
+				return 4
+			}))
+			vertical.Select(presentation.selected).RowLabel(func(item any) string {
+				if index := n.historyIndex(item); index >= 0 {
+					return nativeCardSummary(n.history.Row(index), n.language())
+				}
+				return ""
+			}).OnActivate(func(item any) {
+				if index := n.historyIndex(item); index >= 0 {
+					n.history.SelectIndex(index)
+					n.activateSelectedHistory()
+					n.syncNativeView()
+				}
+			})
+			vertical.TrackScroll(n.historyScroll)
+		}
+		list := n.list.List
 		ui.Watch(func() uint64 {
 			presentation.history.Get()
 			if n.history.Count() == 0 {
@@ -682,46 +699,9 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 			}
 			return presentation.historyLayout.Get()
 		}, func(revision, _ uint64) {
-			animateNativeChange(list.Element, "history-layout", revision, &n.shownHistoryLayout)
+			animateNativeChange(element, "history-layout", revision, &n.shownHistoryLayout)
 		})
-		selection := presentation.selected
-		if columns > 1 {
-			group := func() any {
-				if i := n.history.SelectedIndex(); i >= 0 && i < n.history.Count() {
-					return n.history.IDAt(i / columns * columns)
-				}
-				return nil
-			}
-			selection = ui.NewSignal[any](group())
-			ui.Watch(presentation.selected.Get, func(_, _ any) { selection.Set(group()) })
-			ui.Watch(selection.Get, func(value, _ any) {
-				if value == group() {
-					return
-				}
-				if index := n.historyIndex(value); index >= 0 {
-					at := min(n.history.Count()-1, index+max(0, n.history.SelectedIndex())%columns)
-					n.history.SelectIndex(at)
-					presentation.selected.Set(n.history.IDAt(at))
-				}
-			})
-		}
-		list.Select(selection).
-			RowLabel(func(item any) string {
-				if index := n.historyIndex(item); index >= 0 {
-					return nativeCardSummary(n.history.Row(index), n.language())
-				}
-				return ""
-			}).OnActivate(func(item any) {
-			if index := n.historyIndex(item); index >= 0 {
-				if columns == 1 || n.history.SelectedIndex() < 0 || n.history.SelectedIndex()/columns != index/columns {
-					n.history.SelectIndex(index)
-				}
-				n.activateSelectedHistory()
-				n.syncNativeView()
-			}
-		})
-		list.TrackScroll(n.historyScroll)
-		n.trackHistoryViewport(c, columns)
+		n.trackHistoryViewport(c)
 		ui.Watch(presentation.selected.Get, func(item, _ any) {
 			if index := n.historyIndex(item); index >= 0 && index != n.history.SelectedIndex() {
 				n.history.SelectIndex(index)
@@ -733,17 +713,20 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 				n.syncNativeView()
 				return true
 			}
-			return false
+			return n.masonryPageKey(list, event)
 		})
-		ui.Watch(func() [2]int {
+		ui.Watch(func() historyVisible {
 			presentation.history.Get()
+			if grid, ok := list.(*historyMasonry); ok {
+				return grid.visible.Get()
+			}
 			n.historyScroll.Y()
 			n.historyScroll.MaxY()
-			first, last := list.Visible()
-			return [2]int{first * columns, min(n.history.Count(), last*columns)}
-		}, func(bounds, _ [2]int) {
-			n.pruneProtectedRows(bounds[0], bounds[1])
-			n.pruneOCRPreview(bounds[0], bounds[1])
+			first, end := list.Visible()
+			return historyVisible{masonrySpan: masonrySpan{first, min(n.history.Count(), end)}}
+		}, func(bounds, _ historyVisible) {
+			n.pruneProtectedRows(bounds.first, bounds.end-1)
+			n.pruneOCRPreview(bounds.first, bounds.end-1)
 		})
 		ui.Watch(presentation.focusList.Get, func(focus, _ bool) {
 			if focus && (n.activeTagBatch() == nil || n.history.SelectedIndex() < 0 || n.history.SelectedIndex() >= n.history.Count()) {
@@ -775,7 +758,7 @@ func (n *nativeMain) historyIndex(item any) int {
 	return -1
 }
 
-func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, index int, selected func() bool, width float32, grid historyGrid, order patterns.CardOrder) {
+func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, index int, selected func() bool, width float32, first bool, grid historyGrid, order patterns.CardOrder) {
 	generation := n.history.Generation()
 	if index < 0 || index >= n.history.Count() {
 		return
@@ -826,18 +809,17 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, ind
 				OnNavigate: func(key ui.Key) { n.navigateTagBatchRow(index, key); n.syncNativeView() },
 			})
 			if indexed {
-				card.Description(description).Style(style.Overflow(style.ClipX))
+				card.Description(description)
+			}
+			if order.Valid() {
+				card.Style(style.Overflow(style.ClipX))
 			}
 		})
 		return
 	}
 	options.Actions = cards.commands(c, n.historyCardActions(row, generation, contentVisible))
 	status, details := n.cardOCR(c, cards.Cards, row, protected, generation)
-	first := 0
-	if n.list.List != nil {
-		first, _ = n.list.List.Visible()
-	}
-	options.Selected, options.First = selected(), index/grid.columns == first
+	options.Selected, options.First = selected(), first
 	options.MetaTrailing, options.Details = status, details
 	reorderPins := n.canReorderVisiblePins()
 	options.Reorder = n.pinReorderGrip(row, index, generation, reorderPins, func() {
@@ -873,7 +855,10 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, ind
 			card = cards.ItemCard(c, options)
 		}
 		if indexed {
-			card.Description(description).Style(style.Overflow(style.ClipX))
+			card.Description(description)
+		}
+		if order.Valid() {
+			card.Style(style.Overflow(style.ClipX))
 		}
 	}
 	if compact {

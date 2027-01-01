@@ -38,7 +38,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/desktop"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 // All state below belongs to the main event thread. Reads stay on worker
@@ -75,7 +74,7 @@ type nativeMain struct {
 	cardTagColors           map[string]string
 	readingTagColors        bool
 	tagColorRevision        uint64
-	list                    patterns.VirtualListState
+	list                    historyViewportState
 	historyScroll           *ui.ScrollState
 	resetScrollOnRead       bool
 	presentation            *nativePresentation

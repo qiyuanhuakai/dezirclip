@@ -267,7 +267,7 @@ func (grid historyGrid) order() patterns.CardOrder {
 
 // MyGo mounts the replacement before disposing the former list. Snapshot
 // the first visible *item* while the original indices are still meaningful,
-// then align its new row once the replacement viewport has been measured.
+// then align its new position once the replacement viewport has been measured.
 func (n *nativeMain) captureHistoryAnchor() {
 	list := n.list.List
 	n.historyAnchor, n.gridHadFocus = 0, false
@@ -275,15 +275,15 @@ func (n *nativeMain) captureHistoryAnchor() {
 		return
 	}
 	first, end := list.Visible()
-	if index := first * max(1, n.gridColumns); first < end && index >= 0 && index < n.history.Count() {
+	if index := first; first < end && index >= 0 && index < n.history.Count() {
 		n.historyAnchor = n.history.IDAt(index)
 		n.historyScroll = ui.NewScrollState()
 		n.historyAnchorGeneration = n.history.Generation()
-		n.gridHadFocus = list.Element.FocusWithin()
+		n.gridHadFocus = list.FocusWithin()
 	}
 }
 
-func (n *nativeMain) trackHistoryViewport(c *ui.Context, columns int) {
+func (n *nativeMain) trackHistoryViewport(c *ui.Context) {
 	list := n.list.List
 	generation := n.history.Generation()
 	id, focus := n.historyAnchor, n.gridHadFocus
@@ -299,7 +299,7 @@ func (n *nativeMain) trackHistoryViewport(c *ui.Context, columns int) {
 			if focus && !n.hasHistoryDialog() {
 				list.Focus()
 			}
-			list.ScrollTo(i/columns, s.Start)
+			list.ScrollTo(i, s.Start)
 		}
 	})
 }

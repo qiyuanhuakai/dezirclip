@@ -75,7 +75,7 @@ dzc theme reset-layout
 
 ## 布局可以改到哪里
 
-`layout.breakpoint` 为 520–1600 DIP。`narrow` 使用纵列，`wide` 可使用横排并分配 84–256 DIP 的侧栏。`navigation` 和 `history` 各出现一次。宽布局可用 `grid`，最大列数 2–6、最小列宽 220–560、列间距 0–32 DIP。空间不足时实际列数减少。窄布局可用 `list` 或 `compact`。
+`layout.breakpoint` 为 520–1600 DIP。`narrow` 使用纵列，`wide` 可使用横排并分配 84–256 DIP 的侧栏。`navigation` 和 `history` 各出现一次。宽布局可用 `grid`，最大列数 2–6、最小列宽 220–560、列间距 0–32 DIP。从 0.5.1 起，多列历史使用瀑布流。按记录顺序将下一张卡片排在当前最短的一列，列高相同时从左到右。卡片按实际内容高度排列，保留主题间距，展开 OCR 或加载缩略图后重新排布。空间不足时实际列数减少。窄布局可用 `list` 或 `compact`。
 
 - 卡片槽位为 `leading`、`heading`、`body`、`detail`、`badges`、`actions`。若指定顺序，必须各出现一次。
 - 工具栏可分组、排序及直接显示 1–5 个操作。置顶、清空、标签、表情和设置都要保留。折叠只影响入口位置，确认、隐私保护和授权由应用处理。
@@ -83,6 +83,8 @@ dzc theme reset-layout
 - [布局校验代码](../crates/dzc-core/src/domain/theme_layout.rs)列出槽位、尺寸、形状和嵌套限制。更改后检查窄宽切换、键盘顺序、滚动和未保存文本。
 
 ### 航邮 · 特快
+
+[下载航邮 · 特快](https://raw.githubusercontent.com/qiyuanhuakai/dezirclip/v0.5.1/design/Airpost-Express.dzctheme)，打开「设置 → 界面设置 → 导入主题」，选中主题后点击「应用此布局」。原有航邮主题也会自动获得多列排版修复。
 
 [航邮工程](../design/airpost-express)使用 V3 的 `native.controls.cards = "ruled"` 和独立布局。它是可导入的示例，不占内置主题名额。打包后可与初版 `airpost` 同时保留。
 
@@ -127,7 +129,9 @@ V2 副本保留可移植配方，省略原生材质、变体、布局和动效�
 
 ## English quick start
 
-Open the current theme name and type to filter built-in and imported designs. **Manage** shows capacity and details, plus export and removal actions for the selected import. Select **Use this layout** to apply a design’s arrangement. The [Airpost Express example](../design/airpost-express) pairs ruled cards with explicit card slots and an ordered settings directory. It supports compact history and two independently scrollable settings columns at widths of 720 DIP and above.
+Open the current theme name and type to filter built-in and imported designs. **Manage** shows capacity and details, plus export and removal actions for the selected import. Select **Use this layout** to apply a design’s arrangement. From 0.5.1 on, multi-column history places each entry in the shortest column, breaking ties from left to right. Cards keep their natural height and the configured gap. A thumbnail or expanded OCR text can change the height after display.
+
+[Download Airpost Express](https://raw.githubusercontent.com/qiyuanhuakai/dezirclip/v0.5.1/design/Airpost-Express.dzctheme) and import it under **Settings → Appearance → Import theme**. The [Airpost Express example](../design/airpost-express) pairs ruled cards with explicit card slots and an ordered settings directory. It supports compact history and two independently scrollable settings columns at widths of 720 DIP and above.
 
 In **Settings → Appearance**, pick a built-in theme or import a file. Keep the source and export a copy before removing a design. Restore the standard layout independently of its colors. Legacy CSS is imported on a best-effort basis. Run `dzc theme migrate FILE --json` to review losses before writing a separate V3 copy.
 

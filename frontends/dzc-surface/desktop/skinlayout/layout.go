@@ -9,6 +9,7 @@ import (
 
 const Setting = "app.theme_layout"
 const Standard = "standard"
+const MaxColumns = 6
 
 type Layout struct {
 	Breakpoint   int
@@ -106,7 +107,7 @@ func (b *Branch) UnmarshalJSON(data []byte) error {
 				b.MaxColumns, b.MinWidth, b.Gap = history.Columns, history.MinWidth, history.Gap
 				history = history.Child
 			}
-			if nav.ID != "navigation" || history == nil || history.ID != "history" || b.MaxColumns < 1 || b.MaxColumns > 6 || b.Padding > 24 {
+			if nav.ID != "navigation" || history == nil || history.ID != "history" || b.MaxColumns < 1 || b.MaxColumns > MaxColumns || b.Padding > 24 {
 				return fmt.Errorf("missing or invalid layout slot")
 			}
 			b.Mode = history.Mode

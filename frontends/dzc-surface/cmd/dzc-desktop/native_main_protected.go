@@ -78,7 +78,9 @@ func (n *nativeMain) pruneProtectedRows(first, last int) {
 	first, last = max(0, first), min(last, n.history.Count()-1)
 	visible := make(map[disclosure.Key]struct{}, max(0, last-first+1))
 	for index := first; index <= last; index++ {
-		visible[protectedRowKey(n.history.Row(index))] = struct{}{}
+		if n.historyRowVisible(index) {
+			visible[protectedRowKey(n.history.Row(index))] = struct{}{}
+		}
 	}
 	for _, key := range n.disclosure.Prune(visible) {
 		n.closeProtectedMedia(key)

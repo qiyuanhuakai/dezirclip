@@ -26,6 +26,17 @@ func (n *nativeMain) selectedEntry() (protocol.DesktopEntry, bool) {
 	return n.history.Row(i), true
 }
 
+func (n *nativeMain) historyArrowDelta(key ui.Key) int {
+	if grid, ok := n.list.List.(*historyMasonry); ok {
+		index := n.history.SelectedIndex()
+		return grid.neighbor(index, key) - index
+	}
+	if key == ui.KeyUp || key == ui.KeyLeft {
+		return -1
+	}
+	return 1
+}
+
 func (n *nativeMain) navigateHistory(delta int) {
 	if n.session == nil || n.history.Failed() || n.history.Count() == 0 {
 		return
@@ -41,7 +52,7 @@ func (n *nativeMain) navigateHistory(delta int) {
 		n.keyboard = true
 	}
 	if n.list.List != nil {
-		n.list.List.ScrollTo(n.history.SelectedIndex()/max(1, n.gridColumns), style.Center)
+		n.list.List.ScrollTo(n.history.SelectedIndex(), style.Center)
 	}
 }
 
@@ -68,11 +79,7 @@ func (n *nativeMain) searchKey(key ui.TextKey) bool {
 			return false
 		}
 		if key.Text() == n.historyQuery() {
-			if key.Key == ui.KeyUp {
-				n.navigateHistory(-max(1, n.gridColumns))
-			} else {
-				n.navigateHistory(max(1, n.gridColumns))
-			}
+			n.navigateHistory(n.historyArrowDelta(key.Key))
 		}
 		return true
 	case ui.KeyEnter:
@@ -255,26 +262,26 @@ func (n *nativeMain) historyShortcuts(tagQueryFocused *bool) {
 		})
 	}
 	if n.activeTagBatch() != nil || n.activeLayout() != nil && n.preferences[protocol.SettingArrowKeySelection] != "false" || n.preferences[protocol.SettingArrowKeySelection] == "true" {
-		navigate := func(delta int) {
+		navigate := func(key ui.Key) {
 			if outsideQuery() {
-				n.navigateHistory(delta)
+				n.navigateHistory(n.historyArrowDelta(key))
 				if n.activeTagBatch() != nil {
 					n.focusList = true
 				}
 				n.syncNativeView()
 			}
 		}
-		ui.Shortcut(0, ui.KeyUp, func() { navigate(-max(1, n.gridColumns)) })
-		ui.Shortcut(0, ui.KeyDown, func() { navigate(max(1, n.gridColumns)) })
+		ui.Shortcut(0, ui.KeyUp, func() { navigate(ui.KeyUp) })
+		ui.Shortcut(0, ui.KeyDown, func() { navigate(ui.KeyDown) })
 		if n.activeLayout() != nil {
 			ui.Shortcut(0, ui.KeyLeft, func() {
 				if n.gridColumns > 1 {
-					navigate(-1)
+					navigate(ui.KeyLeft)
 				}
 			})
 			ui.Shortcut(0, ui.KeyRight, func() {
 				if n.gridColumns > 1 {
-					navigate(1)
+					navigate(ui.KeyRight)
 				}
 			})
 		}

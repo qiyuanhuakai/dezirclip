@@ -143,7 +143,7 @@ func (n *nativeMain) pruneOCRPreview(first, last int) {
 		return
 	}
 	for index := max(0, first); index <= min(last, n.history.Count()-1); index++ {
-		if n.ocrSource(n.history.Row(index)) == source {
+		if n.historyRowVisible(index) && n.ocrSource(n.history.Row(index)) == source {
 			return
 		}
 	}
