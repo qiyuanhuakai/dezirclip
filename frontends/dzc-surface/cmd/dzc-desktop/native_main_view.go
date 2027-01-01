@@ -655,6 +655,10 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 			},
 		})
 		list := n.list.List
+		if n.ruledLayout() {
+			// The card owns its fill and ink, even when the list has focus.
+			list.SelectionColor(style.Transparent)
+		}
 		// The selected card and its actions show keyboard focus. An additional
 		// ring around the clipped viewport leaves a line across the header.
 		list.Element.FocusRing(false)

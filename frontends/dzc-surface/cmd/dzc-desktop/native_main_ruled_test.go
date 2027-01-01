@@ -11,7 +11,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/skinlayout"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/paint"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
 
 // Exercise the same recipe, artwork and layout as the portable example.
@@ -235,5 +237,53 @@ func TestRuledPickerKeepsSearchCaretInsideField(t *testing.T) {
 	v.Key(0, ui.KeyEscape)
 	if !v.HasText(n.importedThemes[0].Name) {
 		t.Fatal("Escape did not restore selected name")
+	}
+}
+
+// The focused list normally inverts an entire row. Check the actual card
+// bodies (excluding number, metadata and border), including the other
+// entries in a selected grid row, with room for font antialiasing.
+func TestRuledFocusedListKeepsSelectedCardInk(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		t.Run(mode, func(t *testing.T) {
+			n, v := airpostFixture(t, "history", mode, 410, 620)
+			const scale = 1.5
+			v.SetScale(scale)
+			kit, ok := n.builtinRecipeKit()
+			if !ok {
+				t.Fatal("missing compiled recipe")
+			}
+			for _, width := range []int{410, 1140} {
+				v.Resize(float32(width), 620)
+				v.Advance(time.Second)
+				n.list.List.Focus()
+				v.Advance(time.Second)
+				if !n.list.List.FocusWithin() || n.history.SelectedIndex() != 1 {
+					t.Fatal("missing focused selection")
+				}
+				img := v.Image()
+				for i := range max(2, n.gridColumns) {
+					row := n.history.Row(i)
+					r, found := v.Find(strings.Join(strings.Fields(row.Content), " "))
+					if !found {
+						t.Fatalf("missing card %d at width %d", i, width)
+					}
+					want := kit.DesktopPaint("card", theme.WidgetStyle{}, controls.DesktopState{Selected: i == 1}).Text
+					near := func(a, b uint8) bool { return int(max(a, b))-int(min(a, b)) <= 18 }
+					ink := 0
+					for y := int((r.Y + 5) * scale); y < int((r.Y+20)*scale); y++ {
+						for x := int((r.X + 65) * scale); x < int((r.X+min(r.W-8, 238))*scale); x++ {
+							p := img.RGBAAt(x, y)
+							if near(p.R, want[0]) && near(p.G, want[1]) && near(p.B, want[2]) {
+								ink++
+							}
+						}
+					}
+					if ink < 6 {
+						t.Fatalf("card %d at %d: missing ink %v in body of %v, only %d pixels", i, width, want, r, ink)
+					}
+				}
+			}
+		})
 	}
 }
