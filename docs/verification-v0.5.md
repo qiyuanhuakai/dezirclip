@@ -408,3 +408,40 @@ Windows 通过 `go -C tools test -mod=readonly ./...`、`go -C tools vet ./...`�
 - [公开下载](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0-rc.4)包含 32 个产品文件，共 305,549,415 字节。逐项下载核对长度、摘要、10 份桌面签名、4 份 CLI 校验文件和 16 项原始输入。[封存清单](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.5.0-rc.4/dezirclip-candidate.json) SHA-256 为 `2a4f07e142a06574074209e8f0d4d75c42672fee27206e2145faad2f88493ff6`。
 - 当时 Native Preview 的 SHA-256 为 `60555eb8ed3cb68879dedacfb1aaf16847f44fb3b0eff851e264bedeccabe3a7`，六个更新目标、签名和两份预览 AppImage 增量别名均已读回。两份旧索引未变，Native Stable 与 GitHub Latest 仍为 0.4.4。
 - 正式版发布前，从已核对的 RC.4 Windows x64 NSIS 和 Linux x64 DEB 中取出 `dzc`，在 Windows 与 WSL Ubuntu 的独立临时资料目录中复跑 `cli-history`、`cli-backup`、`cli-capabilities`、`cli-mcp` 和 `cli-picker`。两端各 5 项通过。使用合成数据，选择器使用测试替身。
+
+## M5 · v0.5.0 正式发行验收
+
+[正式版与中英文说明](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0)于 2027-01-01 04:29:14 UTC 公开。GitHub Latest 和 Native Stable 均从 0.4.4 升至 0.5.0。标签指向[提交 9f0905a8](https://github.com/qiyuanhuakai/dezirclip/commit/9f0905a830d22bcfb91503eaedc53cca1560b8df)。
+
+| 检查 | 证据与结果 |
+| --- | --- |
+| 发布前 | [不写入通道的全量预演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53083538279/attempts/1)第 1 轮通过。三版历史客户端各验证 10 份临时签名，覆盖上传、封存、发布、索引暂存、备份和激活中断的隔离恢复。 |
+| 正式发布 | [Release #53086078462](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086078462/attempts/1) 第 1 轮成功，用时 24 分 11 秒。[常规 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086077501)、[Windows](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086078462/job/164386881539) 及 [X11 和 Wayland](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086078462/job/164386881502) 会话通过。[正式签名验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086078462/job/164393406092)用 0.3.3、0.4.4、0.5.0-rc.4 各自的原生更新器复核了全部 10 个签名包。 |
+| Windows | [Windows x64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086078462/job/164389904419) 与 [ARM64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086078462/job/164389904370) 分别验证 NSIS 清洁安装、覆盖、修复、卸载与重装。ARM64 构建记录的 `executed=false` 表示交叉构建时未执行，安装验收另在 ARM64 上运行。 |
+| Linux | [Linux x64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086078462/job/164389904386) 与 [ARM64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086078462/job/164389904411) 分别验证 AppImage、DEB、RPM，x64 另验 Arch。系统包在断网环境替换。 |
+| macOS | [Intel](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086078462/job/164386758546) 和 [Apple Silicon](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086078462/job/164386758576) 分别从对应 DMG 启动，通过固定预览切换语言、更新安装、窗口就绪、回滚及篡改拒绝。两个架构均为临时签名，未经 Apple 公证。 |
+
+Windows 和 Linux 两个平台合计 9 种架构与安装格式组合，每种均从 0.3.3 Native、0.4.4、0.5.0-rc.4 单独验证，共 27 条升级路径。格式 24 只生成一份恢复快照，验证后恢复到新路径，并用旧程序打开恢复副本。格式 25 不重复迁移。macOS 验收使用单独的 DMG 更新用例，未计入这 27 条。
+
+独立的 [master macOS 检查](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086077446)中，Intel 第 1 轮在[等待固定预览切换语言](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086077446/job/164386635483)时超时。只补跑失败作业，同一提交的 [Intel 第 2 轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086077446/job/164392795939)通过该项，随后[双架构归档检查](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53086077446/job/164402867500)通过。上表标签发布的两种 DMG 首轮均已验证这一行为。未查明独立作业首次超时的原因，未调整超时或跳过断言。
+
+### 公开读回与通道
+
+- [独立复核 #53088653738](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53088653738/attempts/1)第 1 轮按发布运行 53086078462 的第 1 轮重建并比对。核对 16 个原始输入和 6 套桌面及原生模块身份。[封存清单](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.5.0/dezirclip-candidate.json)为格式 2，SHA-256 为 `e974c217d6d5d48254139da144030d4babdb08eda12655da9bdf8f1f5ac8ec9f`。
+- 复核作业导出的 `verified-published-seal.json` 与公开清单字段一致。按归档摘要另取四份安装回执，逐份比对 `binding`、`parent`、`checks` 和 `files`。全部列出上述三个起点，20 项 Windows 和 Linux 桌面附件的长度与摘要匹配。
+- 从公开地址逐项下载 32 个产品文件，共 305,551,087 字节，另有 1 份封存清单。复核附件 ID、时间、长度、摘要、版本、架构、10 份桌面签名、4 份独立 CLI 校验文件和两份 AppImage 增量控制文件。旧客户端源码再次验签通过。ZIP 仅用于 Windows 独立 CLI。
+- [Native Stable](https://github.com/qiyuanhuakai/dezirclip/releases/download/updater-channels/native-stable.json) 发布时的 SHA-256 为 `a91b3ab9584af717046084a65a45bf835043d6b33d634e2c1c3b2bf0b2af41c9`。六个目标的 URL 和签名与发布附件一致。Native Preview 保留 RC.4，两个预览增量别名与两个旧更新索引的 ID 和摘要均未变。
+- Windows x64 与 WSL Ubuntu x64 使用 NSIS、DEB 中的 `dzc desktop-tools evaluate-update` 读入公开索引。0.3.3 Native、0.4.4、RC.4 选择 Stable 或 Preview 均得到 0.5.0，0.5.0 自身均返回已是最新。另用 Linux 0.3.3 的旧桌面选择逻辑验证两个通道都保留 0.3.3。此项检验选版，实际安装见上表。
+- 在上述两个环境对随包和独立 `dzc` 各跑 RC.4 段所列 5 项集成检查，共 20 项通过。x64 AppImage 的 `--appimage-updateinfo` 指向 GitHub 最新正式版的同架构增量文件，解包运行 `--dzc theme --help` 通过。
+- Linux x64 以 0.3.3、0.4.4、RC.4 和 0.5.0 各自导出的明文 V2、加密备份测试 0.5.0 替换导入，文本、置顶和标签保持。错误口令被拒，目标中的两条记录仍在。将非空 V2 样本的版本标识分别改成 `tiez-export-v1` 和 `dezirclip-export-v1` 后也能导入。后两项是合成兼容样本。
+- 另用 Windows 0.3.3 x64 导出带标签的置顶测试文本，Linux 0.5.0 x64 导入后添加第二条，从 Linux 再导出并在 Windows 0.5.0 x64 导入。两个方向均使用加密备份，中文和特殊字符、置顶与标签一致。全程使用隔离资料。
+- Linux x64 公开包另验退出码。正常命令为 0，读取缺失 ID 为 1，非法负偏移为 2，`watch --json` 收到 SIGINT 为 130。
+
+## 1.0 升级起点预演
+
+以[已固定 0.5.0 封存摘要的提交](https://github.com/qiyuanhuakai/dezirclip/commit/aeb94eda7826dfb2b22819ed3eff8afc5eefed91)为基础，在独立工作区将版本暂设为 `1.0.0-rc.1`，仅改变三份版本文件。[全量预演 #53089044921](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53089044921/attempts/1) 第 1 轮通过。受检提交为 `93fb369db8877d66c5dcde066e5a40d94de905bc`，使用一次性密钥。未创建 1.0 标签、发行草稿或更新索引。
+
+- [Windows x64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53089044921/job/164399266023) 与 [ARM64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53089044921/job/164399265999)、[Linux x64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53089044921/job/164399266031) 与 [ARM64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53089044921/job/164399266112) 的 4 份回执按顺序列出 0.3.3、0.4.4 和 0.5.0 三个正式版本。核对生成安装包的作业、归档摘要、回执与实际安装日志，9 种组合共 27 条路径均通过。0.4.4 直接升级，0.5.0 通过新封存格式绑定桌面与随包原生模块，两个起点都未重复迁移数据库。
+- [Intel](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53089044921/job/164396189677) 和 [Apple Silicon](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53089044921/job/164396189680) 分别通过 DMG 启动、安装、窗口就绪与回滚测试。[归档复核](https://github.com/qiyuanhuakai/dezirclip/actions/runs/53089044921/job/164404933349)用上述 3 个正式版的原更新客户端分别验证 10 个签名载荷，并通过隔离中断恢复。
+- 在独立清单副本中验证 `version check`。保留功能建议表单时 1.0.0-rc.1 可通过，1.0.0 正式版被拒，移除入口后通过。修改 MyGo 版本的对照样本被拒。实际仓库在候选期保留表单。
+- 正式候选仍需用其确切提交和发布签名重新验收，并记录重启、睡眠唤醒、后台运行和升级的日常观察。macOS 13 实机、真实用户权限及各种 Wayland 桌面组合不在上述托管运行器结果内。见[维护清单](../MAINTENANCE.md)。
