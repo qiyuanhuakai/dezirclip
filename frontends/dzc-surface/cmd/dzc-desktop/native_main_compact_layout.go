@@ -42,7 +42,10 @@ func compactTicket(o *patterns.ContentCardOptions, index int, active func() bool
 	if !o.Muted && o.Media == nil && o.Rich == nil && o.Match == "" && o.Summary != "" {
 		line := strings.Join(strings.Fields(o.Summary), " ")
 		o.Media = func(float32) {
-			ui.Text(line).Style(s.SingleLine(true), s.Width(s.Fill), s.FontSize(o.TextSize)).PassThrough(true)
+			label := ui.Text(line).Style(s.SingleLine(true), s.Width(s.Fill), s.FontSize(o.TextSize)).PassThrough(true)
+			if o.TextFont != "" {
+				label.Style(s.Font(o.TextFont))
+			}
 		}
 	}
 	o.Details = func() {

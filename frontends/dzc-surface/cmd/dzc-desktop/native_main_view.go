@@ -559,12 +559,12 @@ type nativeHistoryCards struct {
 	commands func(*ui.Context, []patterns.ToolbarAction) *patterns.CardCommands
 }
 
-func (n *nativeMain) historyCards() nativeHistoryCards {
+func (n *nativeMain) historyCards(compact bool) nativeHistoryCards {
 	styles := n.desktopStyles()
 	// V3 compact text already has a line limit. A second, fixed DIP cap
 	// cuts through the last line when the theme or user picks a tall font.
 	// Keep the line limit and let the renderer measure complete lines.
-	if active := n.importedTheme; active != nil && active.skin != nil && active.layout != nil {
+	if active := n.importedTheme; compact && active != nil && active.skin != nil && active.layout != nil {
 		if appearance, err := active.skin.Appearance(n.mode); err == nil {
 			look := appearance.Cards()
 			if look.CompactContent.MaxHeight > 0 && look.CompactContent.MaxLines > 0 {
@@ -581,7 +581,7 @@ func (n *nativeMain) historyCards() nativeHistoryCards {
 func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, width func() float32, grid historyGrid) {
 	columns := grid.columns
 	order := grid.order()
-	cards := n.historyCards()
+	cards := n.historyCards(grid.branch.Compact(n.preferences["app.compact_mode"]))
 	presentation := n.presentation
 	busy := ui.NewMemo(func() bool { return presentation.status.Get().busy })
 	palette := c.Theme()
@@ -783,6 +783,9 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, ind
 		Match: n.history.Filter().Query, TextSize: float32(itemSize), Width: width,
 		Rich: n.cardRichText(row, protected), Media: n.cardBody(c, cards.Cards, row, protected, compact, float32(itemSize)),
 		Badges: n.cardTags(row.Tags), BadgeSize: float32(tagSize),
+	}
+	if active := n.importedTheme; compact && active != nil {
+		options.TextFont = active.cardFont
 	}
 	if !compact && !nativeConcealed(row) && (runtime.GOOS != "darwin" || row.SourceApp != "" && row.SourceApp != "Manual") {
 		options.Leading = n.cardSourceIcon(row)

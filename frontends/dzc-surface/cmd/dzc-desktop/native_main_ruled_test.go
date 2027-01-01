@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"image"
+	"image/draw"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -79,6 +80,36 @@ func airpostFixture(t *testing.T, pane, mode string, width, height int) (*native
 	tester := ui.NewTester(n.windowContent(), float32(width), float32(height))
 	tester.Advance(time.Second)
 	return n, tester
+}
+
+// Rebuilding a compact card to drop the old height cap must not let
+// the user's code font override an explicit skin body font. Exercise the
+// generic text card as well as the single-line ticket.
+func TestRuledCardKeepsSkinTypography(t *testing.T) {
+	for _, indexed := range []bool{false, true} {
+		render := func(mono string) *image.RGBA {
+			t.Helper()
+			n, _ := airpostFixture(t, "history", "light", 880, 640)
+			n.importedTheme.ruled = indexed
+			n.preferences[protocol.SettingFontMono] = mono
+			const text = "Airpost 11 · iii WWW 0123"
+			setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, Content: text, Preview: text, ContentType: "text", SourceApp: "Notes", Tags: []string{}}})
+			v := ui.NewTester(n.windowContent(), 880, 640)
+			v.Advance(time.Second)
+			r, ok := v.Find(text)
+			if !ok || r.H < 10 || r.W < 50 {
+				t.Fatalf("missing body text: %v", r)
+			}
+			src := v.Image()
+			rect := image.Rect(int(r.X), int(r.Y), int(r.X+r.W), int(r.Y+r.H))
+			crop := image.NewRGBA(image.Rect(0, 0, rect.Dx(), rect.Dy()))
+			draw.Draw(crop, crop.Bounds(), src, rect.Min, draw.Src)
+			return crop
+		}
+		if !reflect.DeepEqual(render("monospace"), render("sans-serif")) {
+			t.Fatalf("host code font replaced the theme body font, indexed=%v", indexed)
+		}
+	}
 }
 
 func TestRuledCompactCardKeepsActionsOffText(t *testing.T) {

@@ -28,6 +28,7 @@ type nativeTheme struct {
 	asleep                atomic.Bool
 	layout                *skinlayout.Layout
 	ruled                 bool
+	cardFont              string
 	base                  string
 	light, dark           presets.Preset
 	recipe                *controls.CompiledTheme
@@ -97,11 +98,17 @@ func compileDesktopThemeWithOptions(entry *protocol.DesktopThemePackage, opts pa
 		// The compiled skin paints generic widgets. Product layouts can
 		// also reserve space for a ruled card's leading and footer slots.
 		if layout != nil {
-			var spec struct{ Controls struct{ Cards string } }
+			var spec struct {
+				Controls   struct{ Cards string }
+				Typography struct{ Card struct{ Families []string } }
+			}
 			if err := json.Unmarshal(*entry.Native, &spec); err != nil {
 				return nil, err
 			}
 			t.ruled = spec.Controls.Cards == "ruled"
+			// The skin applies this explicit family list after resolving host
+			// defaults. Preserve that precedence when adapting the line limit.
+			t.cardFont = strings.Join(spec.Typography.Card.Families, ", ")
 		}
 		if skin.Material() == "opaque" {
 			k, _ := skin.Kit("light")

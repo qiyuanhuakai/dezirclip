@@ -170,7 +170,7 @@ func TestNativeHistoryOCRUsesTheCurrentAuthorizedImage(t *testing.T) {
 	if !(<-loaded)() {
 		t.Fatal("fixture did not load OCR")
 	}
-	cards := n.historyCards().Cards
+	cards := n.historyCards(false).Cards
 	body := ui.NewSignal[*nativeProtectedBody](nil)
 	revision := ui.NewSignal(row.Timestamp)
 	activations := 0
