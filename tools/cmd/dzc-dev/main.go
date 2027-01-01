@@ -42,6 +42,9 @@ const usage = `dzc-dev [--root DIR] COMMAND
   package --target TRIPLE [--binary FILE] [--out DIR] [--revision SHA]
   appimage sdk --target linux-ARCH --out NEW_DIR [--source SIGNED_SNAPSHOT_DIR]
   release plan [--tag TAG] [--revision SHA]
+  release baselines [--target TARGET --dir PARENT]
+  release baseline --tag TAG --target TARGET --dir NEW_DIR
+  release check-clients
   release verify --dir PACKAGES --revision SHA
   release test-packages --dir PACKAGES --target TARGET --rehearsal --public-key FILE
   release rehearse [--run-id ID --attempt N]

@@ -16,6 +16,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/build"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/signing"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/upgrade"
 )
 
 const receiptName = "receipt.json"
@@ -380,17 +381,18 @@ func (p Plan) attest(root, dir, out string, b binding, test bool) error {
 		}
 		report.Parent = producer.Parent
 		report.Files = actual
-		report.Checks = runtimeCases(b.Target)
+		report.Checks = p.runtimeCases(b.Target)
 	default:
 		return errors.New("unknown acceptance role")
 	}
 	return save(out, report)
 }
-func runtimeCases(target string) []string {
+func (p Plan) runtimeCases(target string) []string {
+	versions := upgrade.Versions(p.version())
 	if strings.HasPrefix(target, "windows-") {
-		return []string{"0.3.3", "0.4.4", "upgrade", "lock", "repair", "reinstall", "uninstall", "profile", "native-module"}
+		return append(versions, "upgrade", "lock", "repair", "reinstall", "uninstall", "profile", "native-module")
 	}
-	tests := []string{"0.3.3", "0.4.4", "deb", "rpm", "appimage", "zsync", "profile", "native-module", "render", "service", "reinstall", "uninstall"}
+	tests := append(versions, "deb", "rpm", "appimage", "zsync", "profile", "native-module", "render", "service", "reinstall", "uninstall")
 	if target == "linux-x86_64" {
 		tests = append(tests, "arch")
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/bundle"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/upgrade"
 	"golang.org/x/mod/semver"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -115,7 +116,7 @@ func (s *suite) installer(setup string, job *packageTest) error {
 	}
 	// 0.4.4 predates the dynamic library. Only an authenticated historical
 	// replay can arrive here without one.
-	legacy := job != nil && job.current.Version == "0.4.4" && job.current.Module == ""
+	legacy := job != nil && job.current.Version == upgrade.PreModule && job.current.Module == ""
 	verify := func() error {
 		if err := registration(root, s.version); err != nil {
 			return err

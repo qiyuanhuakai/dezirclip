@@ -83,6 +83,13 @@ func plan(tag, revision string, noMac bool) (Plan, error) {
 	if err != nil || tag != "v"+v.Version || strings.Contains(tag, "+") || !artifact.IsRevision(revision) || semver.Compare(tag, "v0.4.0-0") < 0 {
 		return Plan{}, errors.New("expected Native release tag and full source revision")
 	}
+	return nativePlan(v, revision, noMac)
+}
+
+// The Native subset of the dual release uses the same package names. Keep
+// historical inputs out of plan(), which only admits Native-only releases.
+func nativePlan(v version.Result, revision string, noMac bool) (Plan, error) {
+	tag := "v" + v.Version
 	p := Plan{Tag: tag, Source: revision, Channel: "native-stable"}
 	if semver.Prerelease(tag) != "" {
 		p.Channel = "native-preview"

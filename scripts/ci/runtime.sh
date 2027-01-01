@@ -14,10 +14,10 @@ case "$1" in
     if [[ $GITHUB_EVENT_NAME == workflow_dispatch && $DZC_RELEASE_MODE != verify-release-builds ]]; then
       flags+=(--run-id "$ORIGINAL_RUN" --attempt "$ORIGINAL_ATTEMPT")
     fi
-    for version in 0.3.3 0.4.4; do
-      dist/dzc-dev release baseline --tag "v$version" --target "$DZC_PLATFORM" --dir "$RUNNER_TEMP/$version"
-    done
-    if [[ $legacy == true ]]; then exit 0; fi
+    if [[ $legacy == true ]]; then
+      exec dist/dzc-dev release baselines --tag "$ORIGINAL_TAG" --target "$DZC_PLATFORM" --dir "$RUNNER_TEMP"
+    fi
+    dist/dzc-dev release baselines --target "$DZC_PLATFORM" --dir "$RUNNER_TEMP"
     dist/dzc-dev release fetch --target "$DZC_PLATFORM" --dir "$RUNNER_TEMP/candidate" "${flags[@]}"
     ;;
   test)

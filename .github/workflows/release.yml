@@ -250,7 +250,7 @@ jobs:
           key: profile-fixture-${{ matrix.target }}
       - name: Build the synthetic profile helper
         run: cargo build --locked -p dzc-core --features fixture --example profile_fixture
-      - name: Select and verify both signed stable baselines and exact candidate
+      - name: Select and verify all pinned upgrade baselines and exact candidate
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -305,9 +305,8 @@ jobs:
       - name: Ensure DMG and historical client support
         run: |
           command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
-          git cat-file -e 'v0.3.3^{commit}'
-          git cat-file -e 'v0.4.4^{commit}'
-      - name: Reconstruct all inputs, exercise both previous clients and test recovery without writes
+          dist/dzc-dev release check-clients
+      - name: Reconstruct all inputs, exercise all pinned previous clients and test recovery without writes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -353,8 +352,7 @@ jobs:
       - name: Ensure DMG and historical client support
         run: |
           command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
-          git cat-file -e 'v0.3.3^{commit}'
-          git cat-file -e 'v0.4.4^{commit}'
+          dist/dzc-dev release check-clients
       - name: Reconstruct verified candidate, create draft, upload and compare all bytes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -400,8 +398,7 @@ jobs:
       - name: Ensure DMG and historical client support
         run: |
           command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
-          git cat-file -e 'v0.3.3^{commit}'
-          git cat-file -e 'v0.4.4^{commit}'
+          dist/dzc-dev release check-clients
       - name: Verify the upload record against GitHub and seal the draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -445,8 +442,7 @@ jobs:
       - name: Ensure DMG and historical client support
         run: |
           command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
-          git cat-file -e 'v0.3.3^{commit}'
-          git cat-file -e 'v0.4.4^{commit}'
+          dist/dzc-dev release check-clients
       - name: Validate the sealed candidate and advance only its Native channel
         env:
           GH_TOKEN: ${{ github.token }}
@@ -484,8 +480,7 @@ jobs:
       - name: Ensure DMG and historical client support
         run: |
           command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
-          git cat-file -e 'v0.3.3^{commit}'
-          git cat-file -e 'v0.4.4^{commit}'
+          dist/dzc-dev release check-clients
       - name: Reconstruct the specified run and compare the published assets without writes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -533,8 +528,7 @@ jobs:
       - name: Ensure DMG and historical client support
         run: |
           command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
-          git cat-file -e 'v0.3.3^{commit}'
-          git cat-file -e 'v0.4.4^{commit}'
+          dist/dzc-dev release check-clients
       - name: Independently verify the original upload and all surviving evidence
         env:
           GH_TOKEN: ${{ github.token }}
@@ -577,8 +571,7 @@ jobs:
       - name: Ensure DMG and historical client support
         run: |
           command -v 7zz || command -v 7z || sudo apt-get install -y 7zip
-          git cat-file -e 'v0.3.3^{commit}'
-          git cat-file -e 'v0.4.4^{commit}'
+          dist/dzc-dev release check-clients
       - name: Require matching independent review before resuming
         env:
           GH_TOKEN: ${{ github.token }}

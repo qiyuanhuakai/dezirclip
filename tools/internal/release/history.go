@@ -8,19 +8,100 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/qiyuanhuakai/dezirclip/tools/internal/appimage"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/upgrade"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/version"
 	"golang.org/x/mod/semver"
 )
 
-// Immutable public migration checkpoints. Only their data is read here.
-// Keep their old client tests, installer tests and published replay distinct.
-var checkpoints = map[string]string{
-	"v0.3.3": "f38c585f2e1959bff8b83ebcf89ed1ac3e25cd5250798f2512ae5a6e474c550d",
-	"v0.4.4": "6a039be6d282a5e061c7683898ebbaf9a957121c419ed154a7e8ef53bbb999a3",
+// Parse the same pinned bytes at download time and again in the offline
+// installer job. A new-style checkpoint binds the installed desktop AND
+// its native module to a complete published build of this exact version.
+func pinned(raw []byte, cp upgrade.Checkpoint) (candidate, Plan, error) {
+	var c candidate
+	if artifact.Hash(raw) != cp.SealSHA256 {
+		return c, Plan{}, errors.New("wrong checkpoint digest")
+	}
+	v, e := version.Parse(cp.Version)
+	if e != nil {
+		return c, Plan{}, e
+	}
+	p, e := nativePlan(v, cp.Revision, false)
+	if e != nil {
+		return c, Plan{}, e
+	}
+	if cp.Schema == 1 {
+		e = decode(raw, &c)
+	} else {
+		e = receipt(raw, &c)
+	}
+	if e != nil {
+		return c, p, e
+	}
+	if c.Schema != cp.Schema || c.Repo != repository || c.Tag != cp.Tag() || c.Source != cp.Revision ||
+		c.ReleaseID <= 0 || c.Run.ID <= 0 || c.Run.Attempt <= 0 || c.Run.Workflow <= 0 || len(c.Inputs) == 0 {
+		return c, p, errors.New("wrong checkpoint identity")
+	}
+	switch cp.Schema {
+	case 1:
+		if c.Policy != "native-desktop-arch-v1" && c.Policy != "dual-desktop-arch-v1" {
+			return c, p, errors.New("unsupported historical policy")
+		}
+	case 2:
+		if err := p.checkV2(c); err != nil {
+			return c, p, err
+		}
+	default:
+		return c, p, errors.New("unknown checkpoint schema")
+	}
+	return c, p, nil
 }
 
-func readV1(a *github, tag string) (release, candidate, error) {
+func (p Plan) checkV2(c candidate) error {
+	roles := append(p.roles(), role{uploadCheck, ""})
+	cutoff := c.Cutoffs[uploadJob]
+	files := p.files()
+	if c.Policy != "native-desktop-arch-v2" || c.Exception != nil || len(c.Products) != len(files) ||
+		len(c.Inputs) != len(roles) || len(c.Builds) != len(base)+len(macs) || cutoff.IsZero() ||
+		c.Channel.Name != p.Channel || c.Channel.Asset != p.Channel+".json" || !digestPattern.MatchString("sha256:"+c.Channel.SHA) {
+		return errors.New("incomplete Native v2 checkpoint")
+	}
+	for i, f := range c.Products {
+		if !f.valid() || f.Name != files[i] || f.Updated.After(cutoff) {
+			return fmt.Errorf("invalid sealed product %q", f.Name)
+		}
+	}
+	ids, jobs := map[int64]bool{}, map[int64]bool{}
+	for i, input := range c.Inputs {
+		if input.Run != c.Run.ID || input.Attempt < 1 || input.Attempt > c.Run.Attempt ||
+			input.Name != roles[i].name(input.Attempt) || input.Report == roles[i].product() ||
+			input.ID <= 0 || input.JobID <= 0 || ids[input.ID] || jobs[input.JobID] || input.Size <= 0 ||
+			!digestPattern.MatchString(input.Digest) || input.Created.IsZero() || input.Created.After(cutoff) {
+			return fmt.Errorf("invalid checkpoint input %q", input.Name)
+		}
+		ids[input.ID], jobs[input.JobID] = true, true
+	}
+	for _, target := range append(slices.Clone(base), macs...) {
+		t, _ := artifact.Parse(target)
+		if _, err := p.checkpointBuild(c, t); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p Plan) checkpointBuild(c candidate, t artifact.Target) (buildIdentity, error) {
+	for _, id := range c.Builds {
+		if p.validIdentity(&id, t) {
+			return id, nil
+		}
+	}
+	return buildIdentity{}, fmt.Errorf("missing or invalid checkpoint build for %s", t.Triple())
+}
+
+// Unpinned historical audits remain read-only and limited to v1. No
+// unpinned release can enter the installer or client matrix.
+func readHistory(a *github, tag string) (release, candidate, error) {
 	var c candidate
 	r, e := a.lookup(tag, false)
 	if e != nil {
@@ -28,34 +109,39 @@ func readV1(a *github, tag string) (release, candidate, error) {
 	}
 	seal := r.find(candidateName)
 	if r.Draft || r.Pre != (semver.Prerelease(tag) != "") || !seal.valid() || seal.Size > 64<<10 {
-		return r, c, errors.New("missing public v1 seal")
+		return r, c, errors.New("missing public seal")
 	}
 	b, e := a.download(seal)
 	if e != nil {
 		return r, c, e
 	}
-	if digest, ok := checkpoints[tag]; ok && artifact.Hash(b) != digest {
-		return r, c, errors.New("different historical checkpoint")
+	if cp, ok := upgrade.Lookup(strings.TrimPrefix(tag, "v")); ok {
+		c, _, e = pinned(b, cp)
+	} else if e = decode(b, &c); e == nil && c.Schema != 1 {
+		e = errors.New("unregistered checkpoint")
 	}
-	if e = decode(b, &c); e != nil {
+	if e != nil {
 		return r, c, e
 	}
 	source, _, e := a.resolve(tag)
 	if e != nil {
 		return r, c, e
 	}
-	if c.Schema != 1 || c.Repo != repository || c.Tag != tag || c.ReleaseID != r.ID || c.Source != source || c.Run.ID <= 0 || len(c.Products)+1 != len(r.Assets) || len(c.Inputs) < 1 {
-		return r, c, errors.New("incomplete v1 candidate")
+	if c.Repo != repository || c.Tag != tag || c.ReleaseID != r.ID || c.Source != source || c.Run.ID <= 0 || len(c.Products)+1 != len(r.Assets) || len(c.Inputs) < 1 {
+		return r, c, errors.New("incomplete historical candidate")
 	}
 	seen := map[string]bool{}
 	for _, v := range c.Products {
-		cutoff := "Upload verified desktop assets"
-		if strings.HasPrefix(v.Name, "dzc-") {
-			cutoff = "Publish verified standalone archives"
-		}
+		cutoff := uploadJob
 		got := r.find(v.Name)
-		v.Created = got.Created
-		if !got.valid() || v != got || v.Updated.After(c.Cutoffs[cutoff]) || seen[v.Name] || v.Name == candidateName || !filepath.IsLocal(v.Name) || filepath.Base(v.Name) != v.Name || strings.ContainsAny(v.Name, `/\`) {
+		if c.Schema == 1 {
+			cutoff = "Upload verified desktop assets"
+			if strings.HasPrefix(v.Name, "dzc-") {
+				cutoff = "Publish verified standalone archives"
+			}
+			v.Created = got.Created // v1 seals predate created_at.
+		}
+		if !got.valid() || v != got || v.Updated.After(c.Cutoffs[cutoff]) || seen[v.Name] || v.Name == candidateName || !filepath.IsLocal(v.Name) || filepath.Base(v.Name) != v.Name || strings.ContainsAny(v.Name, "/\\") {
 			return r, c, fmt.Errorf("changed historical asset %q", v.Name)
 		}
 		seen[v.Name] = true
@@ -64,7 +150,7 @@ func readV1(a *github, tag string) (release, candidate, error) {
 }
 
 func historical(root string, a *github, o options) error {
-	r, c, e := readV1(a, o.tag)
+	r, c, e := readHistory(a, o.tag)
 	if e != nil {
 		return e
 	}
@@ -176,14 +262,19 @@ func historical(root string, a *github, o options) error {
 }
 
 func baseline(root string, a *github, o options) error {
-	if _, ok := checkpoints[o.tag]; !ok || o.dir == "" {
+	cp, ok := upgrade.Lookup(strings.TrimPrefix(o.tag, "v"))
+	if !ok || o.tag != cp.Tag() || o.dir == "" {
 		return errors.New("expected pinned checkpoint and new destination")
 	}
-	r, c, e := readV1(a, o.tag)
+	r, c, e := readHistory(a, o.tag)
 	if e != nil {
 		return e
 	}
-	p, e := plan("v0.4.4", c.Source, false)
+	v, e := version.Parse(cp.Version)
+	if e != nil {
+		return e
+	}
+	p, e := nativePlan(v, c.Source, false)
 	if e != nil {
 		return e
 	}
@@ -198,12 +289,9 @@ func baseline(root string, a *github, o options) error {
 	if e = os.Mkdir(o.dir, 0755); e != nil {
 		return e
 	}
-	v := strings.TrimPrefix(o.tag, "v")
-	selectName := func(name string) string { return strings.ReplaceAll(name, "0.4.4", v) }
 	if e = parallel(len(g.Files), 3, func(i int) error {
-		name := selectName(g.Files[i])
-		item := r.find(name)
-		b, e := a.download(item)
+		name := g.Files[i]
+		b, e := a.download(r.find(name))
 		if e != nil {
 			return e
 		}
@@ -211,28 +299,11 @@ func baseline(root string, a *github, o options) error {
 	}); e != nil {
 		return e
 	}
-	for _, name := range g.Signed {
-		name = selectName(name)
-		path := filepath.Join(o.dir, name)
-		if e = k.VerifyFile(path, v); e != nil {
-			return e
-		}
-		if strings.HasSuffix(name, ".AppImage") {
-			image, e := os.ReadFile(path)
-			if e != nil {
-				return e
-			}
-			control, e := os.ReadFile(path + ".zsync")
-			if e != nil {
-				return e
-			}
-			if e = appimage.Verify(name, o.tag, image, control); e != nil {
-				return e
-			}
-		}
+	if e = p.checkGroup(root, o.dir, g, k); e != nil {
+		return e
 	}
 	raw, err := a.download(r.find(candidateName))
-	if err != nil || artifact.Hash(raw) != checkpoints[o.tag] {
+	if err != nil || artifact.Hash(raw) != cp.SealSHA256 {
 		return errors.New("checkpoint changed during download")
 	}
 	if err = create(o.dir+".seal", raw); err != nil {

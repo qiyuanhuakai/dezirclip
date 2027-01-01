@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/upgrade"
 )
 
 type transfer struct {
@@ -129,7 +130,7 @@ func (p Plan) reconstruct(a *github, root, dir string, r run) (snapshot, error) 
 	if e = a.extract(in, "", nil, &t); e != nil {
 		return s, e
 	}
-	if t.Binding != p.bind(owner, r.ID, in.Attempt) || t.Producer.Workflow != r.Workflow || !slices.Equal(t.Verified.Clients, []string{"0.3.3", "0.4.4"}) {
+	if t.Binding != p.bind(owner, r.ID, in.Attempt) || t.Producer.Workflow != r.Workflow || !slices.Equal(t.Verified.Clients, upgrade.Versions(p.version())) {
 		return s, errors.New("invalid readback receipt")
 	}
 	producer := r

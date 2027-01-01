@@ -13,6 +13,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/upgrade"
 )
 
 // Packages contains only the identity and verified inventory. Neither
@@ -60,15 +61,30 @@ func PackageChild(name string) error {
 	}
 	return packageWorker(name)
 }
+func validPredecessors(version string, previous []Packages) bool {
+	required := upgrade.For(version)
+	if len(required) == 0 || len(previous) != len(required) {
+		return false
+	}
+	for i, c := range required {
+		p := previous[i]
+		if p.Version != c.Version || p.Revision != c.Revision ||
+			(p.Module != "") != (c.Schema == 2) || (p.Desktop != "") != (c.Schema == 2) {
+			return false
+		}
+	}
+	return true
+}
+
 func VerifyPackages(root string, t artifact.Target, current Packages, previous []Packages) error {
-	if !t.Native() || testPackages == nil || current.Module == "" || len(previous) != 2 || previous[0].Version != "0.3.3" || previous[1].Version != "0.4.4" {
+	if !t.Native() || testPackages == nil || current.Module == "" || !validPredecessors(current.Version, previous) {
 		return errors.New("missing native and upgrade inputs")
 	}
 	return verifyInstall(root, t, current, previous)
 }
 
 func ReplayWindowsUpgrade(root string, t artifact.Target, current, previous Packages) error {
-	if !t.Native() || t.OS != "windows" || testPackages == nil || previous.Version != "0.3.3" || current.Version != "0.4.4" || current.Module != "" {
+	if !t.Native() || t.OS != "windows" || testPackages == nil || previous.Version != upgrade.Dual || current.Version != upgrade.PreModule || current.Module != "" {
 		return errors.New("not the historical Windows Native upgrade pair")
 	}
 	return verifyInstall(root, t, current, []Packages{previous})
@@ -111,7 +127,12 @@ func (c *cliCheck) afterUpgrade(from string) {
 	var result state
 	c.step("list snapshots", json.Unmarshal([]byte(c.call("profile", "list", "--directory", filepath.Dir(c.p.db), "--json")), &result))
 	c.check(result.Summary.Version == 25, "unexpected live database format")
-	if from == "0.4.4" {
+	baseline, known := upgrade.Lookup(from)
+	if !known || (baseline.Database != 24 && baseline.Database != 25) {
+		c.check(false, "unrecognized upgrade schema for "+from)
+		return
+	}
+	if baseline.Database == 25 {
 		c.check(len(result.Recovery) == 0, "unexpected second migration of format 25")
 		return
 	}
@@ -158,7 +179,7 @@ func (c *cliCheck) seedUpgrade() {
 	c.call("pin", "2", "--quiet")
 	c.add("fixture-file.md", "file")
 	// Stdin for --type image expects binary image data. A positional
-	// data URL preserves its bytes on the two previous CLIs as well.
+	// data URL preserves its bytes on previous CLIs as well.
 	c.call("add", upgradeImage, "--type", "image")
 	c.add("private-never-expose upgrade", "text")
 	c.db("mark-sensitive", "5", "sensitive")

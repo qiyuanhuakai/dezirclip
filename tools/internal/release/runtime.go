@@ -6,10 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/acceptance"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/upgrade"
 )
 
 // Rebind every historical input to its immutable public seal immediately before
@@ -21,28 +21,29 @@ func oldPackages(root, parent, target, v string) (acceptance.Packages, error) {
 	if e != nil {
 		return old, e
 	}
-	tag := "v" + v
-	if artifact.Hash(b) != checkpoints[tag] {
-		return old, errors.New("wrong checkpoint digest")
+	cp, ok := upgrade.Lookup(v)
+	if !ok {
+		return old, errors.New("unknown upgrade checkpoint")
 	}
-	var c candidate
-	if e = decode(b, &c); e != nil {
-		return old, e
-	}
-	old.Revision = c.Source
-	p, e := plan("v0.4.4", c.Source, false)
+	c, p, e := pinned(b, cp)
 	if e != nil {
 		return old, e
 	}
-	p.Tag = tag
+	old.Revision = c.Source
 	group, e := p.group(desktop, target)
 	if e != nil {
 		return old, e
 	}
-	for _, names := range [][]string{group.Files, group.Signed} {
-		for i, n := range names {
-			names[i] = strings.ReplaceAll(n, "0.4.4", v)
+	if c.Schema == 2 {
+		t, e := artifact.Parse(target)
+		if e != nil {
+			return old, e
 		}
+		id, e := p.checkpointBuild(c, t)
+		if e != nil {
+			return old, e
+		}
+		old.Desktop, old.Module = id.Desktop, id.Module
 	}
 	files, e := inventory(dir, group.Files)
 	if e != nil {
@@ -72,21 +73,25 @@ func oldPackages(root, parent, target, v string) (acceptance.Packages, error) {
 // receipt or allowing a historical binary to qualify as a current build.
 func replayWindowsCheckpoint(root string, o options) error {
 	t, e := artifact.Parse(o.target)
-	if e != nil || t.OS != "windows" || !t.Native() || o.tag != "v0.4.4" || o.dir == "" || o.out == "" ||
+	if e != nil || t.OS != "windows" || !t.Native() || o.tag != "v"+upgrade.PreModule || o.dir == "" || o.out == "" ||
 		o.runID <= 0 || o.attempt <= 0 || o.rehearsal || o.noMac || os.Getenv("GH_TOKEN") != "" {
 		return errors.New("expected a signed Windows checkpoint on the matching disposable runner")
 	}
-	current, e := oldPackages(root, o.dir, o.target, "0.4.4")
+	current, e := oldPackages(root, o.dir, o.target, upgrade.PreModule)
 	if e != nil {
 		return e
 	}
-	previous, e := oldPackages(root, o.dir, o.target, "0.3.3")
+	previous, e := oldPackages(root, o.dir, o.target, upgrade.Dual)
 	if e != nil {
 		return e
 	}
-	raw, e := os.ReadFile(filepath.Join(o.dir, "0.4.4.seal"))
-	var c candidate
-	if e != nil || artifact.Hash(raw) != checkpoints[o.tag] || decode(raw, &c) != nil ||
+	raw, e := os.ReadFile(filepath.Join(o.dir, upgrade.PreModule+".seal"))
+	if e != nil {
+		return e
+	}
+	cp, _ := upgrade.Lookup(upgrade.PreModule)
+	c, _, e := pinned(raw, cp)
+	if e != nil ||
 		c.Tag != o.tag || c.Run.ID != o.runID || c.Run.Attempt != o.attempt {
 		return errors.New("original run does not match the published Windows checkpoint")
 	}
@@ -115,7 +120,7 @@ func (p Plan) exercise(root, dir string, g Group, files []File, id *buildIdentit
 		current.Files[f.Name] = f.Hash
 	}
 	var previous []acceptance.Packages
-	for _, v := range []string{"0.3.3", "0.4.4"} {
+	for _, v := range upgrade.Versions(p.version()) {
 		old, err := oldPackages(root, filepath.Dir(dir), g.Target, v)
 		if err != nil {
 			return fmt.Errorf("baseline %s: %w", v, err)

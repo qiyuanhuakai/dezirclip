@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/signing"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/upgrade"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/version"
 	"golang.org/x/mod/semver"
 )
@@ -122,6 +125,34 @@ func Command(root string, args []string) error {
 	}
 	write := slices.Contains([]string{"upload", "seal", "publish", "resume-dual-draft", "sync-dual-channel"}, o.command)
 	a := newGithub(ctx, write)
+	if o.command == "baselines" {
+		var inputs []string
+		if o.tag == "v"+upgrade.PreModule {
+			// Isolated pre-module Windows replay uses its original pair.
+			inputs = []string{upgrade.Dual, upgrade.PreModule}
+		} else {
+			p, err := o.localPlan(root)
+			if err != nil {
+				return err
+			}
+			inputs = upgrade.Versions(p.version())
+		}
+		if len(inputs) == 0 {
+			return errors.New("no historical upgrade inputs")
+		}
+		if o.dir == "" && o.target == "" {
+			return emit(inputs)
+		}
+		if o.dir == "" || o.target == "" {
+			return errors.New("expected target and parent directory")
+		}
+		for _, v := range inputs {
+			if err := baseline(root, a, options{tag: "v" + v, target: o.target, dir: filepath.Join(o.dir, v)}); err != nil {
+				return fmt.Errorf("fetch baseline %s: %w", v, err)
+			}
+		}
+		return nil
+	}
 	if o.command == "baseline" {
 		return baseline(root, a, o)
 	}
@@ -148,6 +179,8 @@ func Command(root string, args []string) error {
 	}
 	id, n := current()
 	switch o.command {
+	case "check-clients":
+		return signing.CheckRevisions(root, p.version())
 	case "inspect-dmgs":
 		return p.macReadback(a, root)
 	case "plan":

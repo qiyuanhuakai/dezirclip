@@ -10,6 +10,7 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/signing"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/upgrade"
 )
 
 // The runtime job verifies exactly the archive produced by its own target.
@@ -50,7 +51,7 @@ func (p Plan) collect(a *github, r run, root, dir string, test bool) (verified, 
 			if ev.Parent != nil || len(ev.Files) != 0 || !slices.Equal(ev.Checks, sourceJobs()) {
 				return errors.New("incomplete source checks")
 			}
-		} else if !slices.Equal(ev.Checks, runtimeCases(s.target)) || ev.Parent == nil {
+		} else if !slices.Equal(ev.Checks, p.runtimeCases(s.target)) || ev.Parent == nil {
 			return fmt.Errorf("missing runtime evidence %s", s.target)
 		}
 		return nil
@@ -95,7 +96,7 @@ func (p Plan) collect(a *github, r run, root, dir string, test bool) (verified, 
 		return out, e
 	}
 	out.Inputs = inputs
-	out.Clients = []string{"0.3.3", "0.4.4"}
+	out.Clients = upgrade.Versions(p.version())
 	return out, nil
 }
 

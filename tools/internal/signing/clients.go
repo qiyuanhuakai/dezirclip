@@ -10,14 +10,26 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/upgrade"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/version"
 )
 
-// Pinned release sources. Use a full checkout or fetch these exact commits
-// before the read-only acceptance job. No historical build scripts are run.
-var clients = []struct{ version, revision, config string }{
-	{"0.3.3", "522da9db643d618a04cc9f2bb061d81eed27aae6", "src-tauri/tauri.conf.json"},
-	{"0.4.4", "8f73703a6de21cdb4dae2457a0b2f0e796660eac", "packaging/desktop.json"},
+// CheckRevisions checks the tags in the full verification checkout. TestClients
+// always archives the pinned revisions, never a moving ref.
+func CheckRevisions(root, version string) error {
+	clients := upgrade.For(version)
+	if len(clients) == 0 {
+		return errors.New("no historical clients selected")
+	}
+	for _, c := range clients {
+		cmd := exec.Command("git", "rev-parse", "--verify", c.Tag()+"^{commit}")
+		cmd.Dir = root
+		b, err := cmd.Output()
+		if err != nil || strings.TrimSpace(string(b)) != c.Revision {
+			return fmt.Errorf("missing or changed historical client %s", c.Tag())
+		}
+	}
+	return nil
 }
 
 type Fixture struct {
@@ -43,6 +55,15 @@ func TestClients(root string, fixtures []Fixture) error {
 	}
 	if hasSigningCredentials() {
 		return errors.New("client verification must run without signing credentials")
+	}
+	clients := upgrade.For(fixtures[0].Version)
+	if len(clients) == 0 {
+		return errors.New("no historical clients selected")
+	}
+	for _, f := range fixtures {
+		if f.Version != fixtures[0].Version {
+			return errors.New("mixed candidate versions")
+		}
 	}
 	public, err := Config(root)
 	if err != nil {
@@ -75,18 +96,18 @@ func TestClients(root string, fixtures []Fixture) error {
 		return cmd.Run()
 	}
 	for _, c := range clients {
-		dir := filepath.Join(tmp, c.version)
+		dir := filepath.Join(tmp, c.Version)
 		if err := os.Mkdir(dir, 0700); err != nil {
 			return err
 		}
 		source := filepath.Join(dir, "frozen.tar")
-		if err := run(root, "git", "archive", "--format=tar", "--output="+source, c.revision, "clients/go", "frontends/dzc-surface", c.config); err != nil {
-			return fmt.Errorf("obtain v%s source: %w", c.version, err)
+		if err := run(root, "git", "archive", "--format=tar", "--output="+source, c.Revision, "clients/go", "frontends/dzc-surface", c.Config()); err != nil {
+			return fmt.Errorf("obtain v%s source: %w", c.Version, err)
 		}
 		if err := run(dir, "tar", "-xf", source); err != nil {
 			return err
 		}
-		b, err := os.ReadFile(filepath.Join(dir, c.config))
+		b, err := os.ReadFile(filepath.Join(dir, c.Config()))
 		if err != nil {
 			return err
 		}
@@ -98,7 +119,7 @@ func TestClients(root string, fixtures []Fixture) error {
 		}
 		old, err := Public(cfg.Plugins.Updater.Pubkey)
 		if err != nil || !old.Equal(pinned) {
-			return fmt.Errorf("v%s updater public key has changed", c.version)
+			return fmt.Errorf("v%s updater public key has changed", c.Version)
 		}
 		app := filepath.Join(dir, "frontends", "dzc-surface")
 		overlay := map[string]any{"Replace": map[string]string{filepath.Join(app, "cmd", "dzc-desktop", "release_compat_test.go"): filepath.Join(root, "tests", "update", "release_compat_test.go")}}
@@ -106,9 +127,9 @@ func TestClients(root string, fixtures []Fixture) error {
 			return err
 		}
 		if err := run(app, "go", "test", "-mod=readonly", "-overlay="+filepath.Join(tmp, "overlay.json"), "-run", "^TestSignedReleaseCompatibility$", "-count=1", "-timeout=4m", "./cmd/dzc-desktop"); err != nil {
-			return fmt.Errorf("v%s updater: %w", c.version, err)
+			return fmt.Errorf("v%s updater: %w", c.Version, err)
 		}
-		fmt.Fprintf(os.Stderr, "v%s (%s) Native updater verified %d signed payloads\n", c.version, c.revision, len(fixtures))
+		fmt.Fprintf(os.Stderr, "v%s (%s) Native updater verified %d signed payloads\n", c.Version, c.Revision, len(fixtures))
 	}
 	return nil
 }
@@ -157,5 +178,5 @@ func VerifyClients(root string, args []string) error {
 	if err := TestClients(root, fixtures); err != nil {
 		return err
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"clients": len(clients), "verified": len(fixtures), "version": v.Version})
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"clients": len(upgrade.For(v.Version)), "verified": len(fixtures), "version": v.Version})
 }

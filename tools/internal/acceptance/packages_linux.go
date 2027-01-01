@@ -13,6 +13,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/artifact"
+	"github.com/qiyuanhuakai/dezirclip/tools/internal/upgrade"
 )
 
 func init() { testPackages = linuxPackages; packageWorker = linuxChild }
@@ -90,7 +91,7 @@ func (job *packageTest) isolate(name string, old Packages) error {
 	exe := filepath.Join(job.root, "dist", "dzc-dev")
 	if !strings.HasPrefix(name, "ui-") {
 		var legacy string
-		if old.Version == "0.3.3" && (name == "dpkg" || name == "rpm") {
+		if old.Version == upgrade.Dual && (name == "dpkg" || name == "rpm") {
 			legacy = "033"
 		}
 		image := "dzc-upgrade-" + name + legacy + ":local"
