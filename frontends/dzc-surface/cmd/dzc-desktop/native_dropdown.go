@@ -22,12 +22,19 @@ func (n *nativeMain) glassDropdowns() (nativeDropdownTheme, bool) {
 	if !n.glassContextMenu() {
 		return nativeDropdownTheme{}, false
 	}
+	return n.dropdownTheme()
+}
+
+func (n *nativeMain) dropdownTheme() (nativeDropdownTheme, bool) {
 	kit, ok := n.builtinRecipeKit()
 	if !ok {
 		return nativeDropdownTheme{}, false
 	}
 	var skin desktop.Skin
 	if n.importedTheme != nil {
+		if n.importedTheme.skin == nil {
+			return nativeDropdownTheme{}, false
+		}
 		skin = *n.importedTheme.skin
 	} else if skin, ok = nativerecipes.Skin(n.themeBase()); !ok {
 		return nativeDropdownTheme{}, false
@@ -54,6 +61,22 @@ func (n *nativeMain) dropdownInputs() *patterns.Inputs {
 		return patterns.NewInputs(d.appearance.Inputs(), d.host.InterfaceFont, d.host.SurfaceOpacity).WithRecipe(&d.kit)
 	}
 	return n.desktopStyles().Inputs()
+}
+
+// SearchSelect draws the selected name 9 DIP from the edge, but uses the
+// focused editor's own padding for its query. Align the two in every state,
+// preserving the indicator space and the recipe's opaque popup.
+func (n *nativeMain) themePickerInputs() *patterns.Inputs {
+	d, ok := n.dropdownTheme()
+	if !ok {
+		return n.mainInputs()
+	}
+	look := d.appearance.Inputs()
+	for _, field := range []*theme.WidgetStyle{&look.Select, &look.Focus, &look.Hover, &look.Disabled} {
+		field.Padding[3] = 9
+		field.Padding[1] = max(20, look.Indicator.Width) + 4
+	}
+	return patterns.NewInputs(look, d.host.InterfaceFont, d.host.SurfaceOpacity).WithRecipe(&d.kit)
 }
 
 func (n *nativeMain) mainToolbar() *patterns.Toolbar {

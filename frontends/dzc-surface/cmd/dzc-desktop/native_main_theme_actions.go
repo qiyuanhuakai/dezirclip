@@ -134,7 +134,7 @@ func (n *nativeMain) themeSettings(c *ui.Context) {
 }
 
 func (n *nativeMain) themePicker(c *ui.Context, items themeCatalog, active *ui.Signal[string], disabled func() bool, choose func(string)) {
-	n.mainInputs().SearchSelect(c, patterns.SearchSelectOptions{
+	n.themePickerInputs().SearchSelect(c, patterns.SearchSelectOptions{
 		Label: n.text("visual_theme"), Placeholder: n.text("theme_select"),
 		NoMatches: n.text("theme_no_match"), Choices: n.themeChoices(items),
 		Value: active, DisabledWhen: disabled, OnChange: choose,

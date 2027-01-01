@@ -210,3 +210,30 @@ func TestRuledCompactCardActionsKeepKeyboardFocus(t *testing.T) {
 		t.Fatal("Escape did not close the tag editor")
 	}
 }
+
+func TestRuledPickerKeepsSearchCaretInsideField(t *testing.T) {
+	n, v := airpostFixture(t, "settings", "light", 414, 610)
+	n.session = t.Context()
+	n.fontChoices = &nativeFontChoices{}
+	if err := v.Click(n.text("appearance_settings")); err != nil {
+		t.Fatal(err)
+	}
+	v.Advance(time.Second)
+	field, found := v.AccessByRole(ui.RoleComboBox, n.text("visual_theme"))
+	if !found || field.Offscreen {
+		t.Fatalf("no theme combobox %v", field)
+	}
+	v.ClickAt(field.Bounds.Center())
+	v.Advance(250 * time.Millisecond)
+	v.Type("航邮")
+	v.Key(0, ui.KeyHome)
+	v.Advance(250 * time.Millisecond)
+	caret, active := v.TextCaret()
+	if dx := caret.X - field.Bounds.X; !active || dx < 7 || dx > 14 {
+		t.Fatalf("expected inset search caret, got %v active=%t field=%v", caret, active, field.Bounds)
+	}
+	v.Key(0, ui.KeyEscape)
+	if !v.HasText(n.importedThemes[0].Name) {
+		t.Fatal("Escape did not restore selected name")
+	}
+}
