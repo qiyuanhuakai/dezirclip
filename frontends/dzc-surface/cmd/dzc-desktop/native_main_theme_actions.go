@@ -141,6 +141,23 @@ func (n *nativeMain) themePicker(c *ui.Context, items themeCatalog, active *ui.S
 	}).Key("theme-picker").Tooltip(n.text("theme_select"))
 }
 
+// The default desktop Remove button takes its ink from MyGo's light
+// palette. A V3 skin supplies a matching danger color for each mode.
+// Resolve this small action group only while its disclosure is open.
+func (n *nativeMain) themeActionForm(c *ui.Context) *patterns.Form {
+	if active := n.importedTheme; active != nil && active.skin != nil {
+		appearance, err := active.skin.Appearance(n.mode)
+		if kit, ok := n.builtinRecipeKit(); ok && err == nil {
+			look := appearance.Form()
+			ink := kit.Theme(c).Danger
+			look.Remove.Text = [4]uint8{ink.R, ink.G, ink.B, ink.A}
+			opts := n.desktopOptions()
+			return patterns.NewForm(look, opts.InterfaceFont, opts.SurfaceOpacity).WithRecipe(&kit)
+		}
+	}
+	return n.settingsForm()
+}
+
 func (n *nativeMain) selectedThemeActions(c *ui.Context, selection string, disabled func() bool) {
 	apply := func(action themefiles.Action) {
 		if selected := n.findImportedTheme(selection); selected != nil && selection == n.theme {
@@ -148,7 +165,7 @@ func (n *nativeMain) selectedThemeActions(c *ui.Context, selection string, disab
 			n.changeThemeFile(action, themefiles.Target{ID: selected.Id, Name: selected.Name, Format: b.Format})
 		}
 	}
-	form := n.settingsForm()
+	form := n.themeActionForm(c)
 	ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
 		form.Action(c, n.text("theme_export"), nil, false).Disabled(disabled).OnClick(func() { apply(themefiles.Export) })
 		form.RemoveButton(c, n.text("theme_delete"), false, false).Disabled(disabled).OnClick(func() { apply(themefiles.Remove) })

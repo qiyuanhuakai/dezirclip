@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
@@ -269,21 +270,62 @@ func TestRuledFocusedListKeepsSelectedCardInk(t *testing.T) {
 						t.Fatalf("missing card %d at width %d", i, width)
 					}
 					want := kit.DesktopPaint("card", theme.WidgetStyle{}, controls.DesktopState{Selected: i == 1}).Text
-					near := func(a, b uint8) bool { return int(max(a, b))-int(min(a, b)) <= 18 }
-					ink := 0
-					for y := int((r.Y + 5) * scale); y < int((r.Y+20)*scale); y++ {
-						for x := int((r.X + 65) * scale); x < int((r.X+min(r.W-8, 238))*scale); x++ {
-							p := img.RGBAAt(x, y)
-							if near(p.R, want[0]) && near(p.G, want[1]) && near(p.B, want[2]) {
-								ink++
-							}
-						}
-					}
-					if ink < 6 {
-						t.Fatalf("card %d at %d: missing ink %v in body of %v, only %d pixels", i, width, want, r, ink)
-					}
+					area := ui.Rect{X: r.X + 65, Y: r.Y + 5, W: min(r.W-73, 173), H: 15}
+					requireAirpostInk(t, img, scale, area, want)
 				}
 			}
 		})
+	}
+}
+
+func TestRuledThemeManagerUsesDangerInk(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		t.Run(mode, func(t *testing.T) {
+			n, v := airpostFixture(t, "settings", mode, 414, 688)
+			n.session = t.Context()
+			n.fontChoices = &nativeFontChoices{}
+			const scale = 1.5
+			v.SetScale(scale)
+			for _, key := range []string{"appearance_settings", "theme_manage"} {
+				if err := v.Click(n.text(key)); err != nil {
+					t.Fatal(err)
+				}
+				v.Advance(time.Second)
+			}
+			button, ok := v.AccessByRole(ui.RoleButton, n.text("theme_delete"))
+			if !ok || button.Offscreen {
+				t.Fatal("missing remove action")
+			}
+			kit, ok := n.builtinRecipeKit()
+			if !ok {
+				t.Fatal("missing compiled recipe")
+			}
+			var want [4]uint8
+			ui.NewTester(func() {
+				c := kit.Theme(ui.Current()).Danger
+				want = [4]uint8{c.R, c.G, c.B, c.A}
+			}, 64, 48).Frame()
+			r := button.Bounds
+			area := ui.Rect{X: r.X + 2, Y: r.Y + 2, W: r.W - 4, H: r.H - 4}
+			requireAirpostInk(t, v.Image(), scale, area, want)
+		})
+	}
+}
+
+// A few opaque or near-opaque strokes suffice on different font renderers.
+func requireAirpostInk(t *testing.T, img *image.RGBA, scale float32, area ui.Rect, want [4]uint8) {
+	t.Helper()
+	near := func(a, b uint8) bool { return int(max(a, b))-int(min(a, b)) <= 18 }
+	pixels := 0
+	for y := int(area.Y * scale); y < int((area.Y+area.H)*scale); y++ {
+		for x := int(area.X * scale); x < int((area.X+area.W)*scale); x++ {
+			p := img.RGBAAt(x, y)
+			if near(p.R, want[0]) && near(p.G, want[1]) && near(p.B, want[2]) {
+				pixels++
+			}
+		}
+	}
+	if pixels < 6 {
+		t.Fatalf("expected ink %v in area %v, got %d pixels", want, area, pixels)
 	}
 }
