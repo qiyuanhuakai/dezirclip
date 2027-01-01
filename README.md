@@ -2,9 +2,9 @@
 
 # DezirClip
 
-**[Download 0.5.0](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0)** · [Release notes](docs/releases/v0.5.0.md#dezirclip-050-in-english) · [Compatibility](COMPATIBILITY.md)
+**[Download 0.5.1](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.1)** · [Release notes](docs/releases/v0.5.1.md#dezirclip-051-in-english) · [Compatibility](COMPATIBILITY.md)
 
-Upgrading from 0.4.4 or a 0.5 candidate? Check for updates under **Settings → About**. Choose **Stable** to receive only official releases. Your existing history, shortcuts and settings carry over. [Upgrading from 0.3](#upgrade-from-03) takes an extra step.
+Upgrading from 0.5.0, 0.4.4 or a 0.5 candidate? Check for updates under **Settings → About**. Choose **Stable** to receive only official releases. Your existing history, shortcuts and settings carry over. [Upgrading from 0.3](#upgrade-from-03) takes an extra step.
 
 <a id="english"></a>
 
@@ -30,7 +30,7 @@ Open **Settings → Appearance → Language** to choose English, 简体, 繁體,
 ## Upgrade from 0.3
 
 1. **Back up first.** Export a backup under Settings → Data Management, record the current data folder and keep the original files and system key. Before installing a replacement manually, quit the old app from the tray or menu bar.
-2. **MyGo Native** users on 0.3.2 or earlier should first upgrade to [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3). From 0.3.3, choose **Stable** under Settings → About and check for updates. You can go directly to 0.5.0. The app creates a recovery snapshot before migrating database format 24 to 25.
+2. **MyGo Native** users on 0.3.2 or earlier should first upgrade to [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3). From 0.3.3, choose **Stable** under Settings → About and check for updates. You can go directly to 0.5.1. The app creates a recovery snapshot before migrating database format 24 to 25.
 3. **Tauri** ends at [0.3.3](./docs/releases/v0.3.3.md). Disable its auto-start before quitting. Manually install the matching **MyGo** package. Tauri will never download Native as an update. Run only one edition at a time.
 4. If prompted, compare folders and counts before selecting your history. Check protected entries, attachments, tags, shortcuts and settings. Keep the pre-upgrade copy. **0.3 cannot open the upgraded database.** [Recover into a new directory](./docs/data-safety.md#recovery) before going back.
 
@@ -125,6 +125,8 @@ To share text or a link as a QR code, right-click the entry and choose **QR code
 
 Choose among eight built-in themes or import an offline theme. **Cove** has frosted panels and round controls. **Folio** uses opaque surfaces, ruled rows and square checkboxes. You can restore the standard layout while keeping a theme’s colors.
 
+[Download Airpost Express](https://raw.githubusercontent.com/qiyuanhuakai/dezirclip/v0.5.1/design/Airpost-Express.dzctheme) to try a numbered compact list, a settings directory and up to three columns of history. Open **Settings → Appearance → Import theme**, select the theme and choose **Use this layout**. Multi-column layouts fill the shortest column first in both compact and regular modes.
+
 [Custom themes](./docs/THEMES.md#english) · [Privacy and data safety](./docs/data-safety.md)
 
 The shortcuts above apply to new installations and reset settings. Upgrading preserves your saved bindings, including previous defaults.
@@ -145,7 +147,7 @@ On macOS, enable **Settings → General Settings → Release renderer on idle** 
 
 ### Updates
 
-Choose **Stable** or **Preview** under **Settings → About**. Stable offers official releases only. Preview selects the newer version across both channels. Switching back to Stable leaves a newer installed preview in place until there is a higher stable release. Installing 0.5.0 first is optional for Native 0.4.4 users planning to move to 1.0. See the [upgrade and recovery contract](COMPATIBILITY.md#profiles-and-upgrades).
+Choose **Stable** or **Preview** under **Settings → About**. Stable offers official releases only. Preview selects the newer version across both channels. Switching back to Stable leaves a newer installed preview in place until there is a higher stable release. Native 0.4.4 users can skip the 0.5 series when moving to 1.0. See the [upgrade and recovery contract](COMPATIBILITY.md#profiles-and-upgrades).
 
 Windows NSIS installations, writable Linux AppImages and macOS apps copied from the DMG to a writable Applications folder support in-app updates. DEB and RPM updates use the system package manager. Supported builds can start that process in the app and ask for system authorization. For Arch and other manual installations, download a matching package from Releases.
 
@@ -166,7 +168,7 @@ dzc pick
 
 ## Support
 
-**1.0 maintenance.** Stable remains on 0.5.0 while 1.0 is prepared. The [public compatibility contract](COMPATIBILITY.md) covers profiles, backups, commands and integrations. Starting with 1.0.0 final, updates focus on bugs, security, data integrity and required OS compatibility. [Report a bug](https://github.com/qiyuanhuakai/dezirclip/issues/new?template=bug_report.yml) with synthetic data.
+**1.0 maintenance.** 0.5.1 is the recommended stable version while 1.0 is prepared. The [public compatibility contract](COMPATIBILITY.md) covers profiles, backups, commands and integrations. Starting with 1.0.0 final, updates focus on bugs, security, data integrity and required OS compatibility. [Report a bug](https://github.com/qiyuanhuakai/dezirclip/issues/new?template=bug_report.yml) with synthetic data.
 
 [Privacy](PRIVACY.md) · [Report a vulnerability privately](SECURITY.md) · [Maintenance policy](MAINTENANCE.md) · [Build and release](docs/ci.md)
 

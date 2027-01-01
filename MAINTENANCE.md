@@ -2,7 +2,7 @@
 
 [中文](#维护范围) · [Compatibility contract](COMPATIBILITY.md) · [Platform support](README.md#compatibility)
 
-[0.5.0](docs/releases/v0.5.0.md#dezirclip-050-in-english) is the transition release on Stable. The public interface and dependency baseline for 1.0 is frozen. The maintenance period starts with **1.0.0 final**. A 1.0 release candidate remains a Preview build.
+[0.5.0](docs/releases/v0.5.0.md#dezirclip-050-in-english) established the 1.0 compatibility baseline. [0.5.1](docs/releases/v0.5.1.md#dezirclip-051-in-english) is the current stable release. The public interface and dependency baseline for 1.0 is frozen. The maintenance period starts with **1.0.0 final**. A 1.0 release candidate remains a Preview build.
 
 ## What gets fixed
 
@@ -14,7 +14,7 @@ Use the [bug report form](https://github.com/qiyuanhuakai/dezirclip/issues/new?t
 
 ## 维护范围
 
-[0.5.0](docs/releases/v0.5.0.md) 是 Stable 过渡正式版。1.0 的[公开兼容约定](COMPATIBILITY.md#中文速查)和依赖组合已冻结。**从 1.0.0 正式版开始**进入维护期。1.0 候选版仍属 Preview。
+[0.5.0](docs/releases/v0.5.0.md) 是过渡正式版，当前 Stable 为 [0.5.1](docs/releases/v0.5.1.md)。1.0 的[公开兼容约定](COMPATIBILITY.md#中文速查)和依赖组合已冻结。**从 1.0.0 正式版开始**进入维护期。1.0 候选版仍属 Preview。
 
 - 1.0.x 接收缺陷、安全、数据完整性与恢复修复，处理维持原有工作流所必需的操作系统和打包兼容问题。数据损坏、隐私越界、误粘贴、错误签名或升级、必发平台缺包均会阻止发布。
 - 不再增加功能或进行破坏性变更。可以维护内部 RPC、FFI、渲染、构建与打包实现。需要调整冻结依赖时，一并复核版本、模块摘要、MyGo 补丁和原有消费者，重验相关升级路径并在发布说明中写明影响。没有固定发版周期。

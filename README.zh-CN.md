@@ -2,9 +2,9 @@
 
 # DezirClip
 
-**[下载 0.5.0 正式版](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0)** · [本次变化](docs/releases/v0.5.0.md) · [兼容范围](COMPATIBILITY.md#中文速查)
+**[下载 0.5.1 正式版](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.1)** · [本次变化](docs/releases/v0.5.1.md) · [兼容范围](COMPATIBILITY.md#中文速查)
 
-0.4.4 和 0.5 候选版可在「设置 → 关于」检查更新，升级会保留历史、快捷键和设置。只想接收正式版，请选择 Stable。仍在使用 0.3 的用户请先阅读[升级步骤](#从-03-升级)。
+0.5.0、0.4.4 和 0.5 候选版可在「设置 → 关于」检查更新，升级会保留历史、快捷键和设置。只想接收正式版，请选择 Stable。仍在使用 0.3 的用户请先阅读[升级步骤](#从-03-升级)。
 
 [English](./README.md) · **简体中文**
 
@@ -28,7 +28,7 @@ DezirClip 是一款适用于 Windows、Linux 和 macOS 的本地剪贴板管理�
 ## 从 0.3 升级
 
 1. **先备份。** 在「设置 → 数据管理」导出备份，记下当前数据目录，保留原文件和系统密钥。手动更换安装包前，请从托盘或菜单栏完全退出旧版。
-2. **MyGo Native** 0.3.2 及更早版本请先升级到 [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3)。在 0.3.3 的「设置 → 关于」选择 Stable，检查更新即可直升 0.5.0。应用会先生成恢复快照，再将数据库格式从 24 升至 25。
+2. **MyGo Native** 0.3.2 及更早版本请先升级到 [0.3.3](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.3)。在 0.3.3 的「设置 → 关于」选择 Stable，检查更新即可直升 0.5.1。应用会先生成恢复快照，再将数据库格式从 24 升至 25。
 3. **Tauri** 最后一版为 [0.3.3](./docs/releases/v0.3.3.md)。退出前先关闭旧版登录自启，手动安装同系统和架构的 **MyGo** 包。Tauri 不会自动换装 Native。请勿同时运行两版。
 4. 若提示选择数据目录，先核对路径和条目数。打开后检查受保护条目、附件、标签、快捷键和设置。请保留升级前的副本。**0.3 无法读取升级后的数据库**，回退前请先[恢复到新目录](./docs/data-safety.md#recovery)。
 
@@ -123,6 +123,8 @@ DezirClip 支持 X11 和原生 Wayland。Wayland 下的部分操作取决于你�
 
 可以切换八套内置主题，也可导入离线主题。**澄湾**使用磨砂背景和圆形工具键，**折页**使用不透明纸面、分隔线和方形勾选框。喜欢某套主题的配色时，可以单独把布局恢复为标准样式。
 
+[下载「航邮 · 特快」主题包](https://raw.githubusercontent.com/qiyuanhuakai/dezirclip/v0.5.1/design/Airpost-Express.dzctheme)，在「设置 → 界面设置 → 导入主题」中选择文件。选中主题后点击「应用此布局」，即可使用带编号的紧凑卡片、设置目录和最多三列的历史。多列布局在紧凑和普通模式下都会优先填入最短的一列。
+
 [自定义主题](./docs/THEMES.md) · [隐私与数据安全](./docs/data-safety.md)
 
 以上快捷键适用于全新安装和恢复默认设置。升级会保留原有绑定，包括旧版默认值。
@@ -143,7 +145,7 @@ macOS 用户可在 **设置 → 常规设置 → 闲置释放渲染线程** 中�
 
 ### 更新
 
-在「设置 → 关于」中可选择 Stable（正式版）或 Preview（预览版）。Stable 只接收正式版，Preview 会在两条通道中选择较新的版本。切回 Stable 后若本机版本更高，会保留当前版本，直到有更新的正式版。计划升级 1.0 的 0.4.4 Native 用户可跳过 0.5.0。详见[升级与恢复约定](COMPATIBILITY.md#中文速查)。
+在「设置 → 关于」中可选择 Stable（正式版）或 Preview（预览版）。Stable 只接收正式版，Preview 会在两条通道中选择较新的版本。切回 Stable 后若本机版本更高，会保留当前版本，直到有更新的正式版。计划升级 1.0 的 0.4.4 Native 用户可跳过 0.5 系列。详见[升级与恢复约定](COMPATIBILITY.md#中文速查)。
 
 Windows NSIS、可写的 Linux AppImage 和从 DMG 安装到可写「应用程序」目录的 macOS 版支持应用内安装更新。DEB 和 RPM 通过系统包管理器安装。在支持的版本中，可以从应用内发起更新，再由系统请求授权。Arch 和其他手动安装场景可以从发布页下载对应版本的同类安装包更新。
 
@@ -164,7 +166,7 @@ dzc pick
 
 ## 支持
 
-**1.0 维护计划**　1.0 准备期间，日常使用推荐 0.5.0 正式版。[公开兼容约定](COMPATIBILITY.md#中文速查)涵盖资料、备份、命令和集成。从 1.0.0 正式版开始，更新聚焦缺陷、安全、数据完整性和必要的系统兼容修复。请使用合成数据[反馈问题](https://github.com/qiyuanhuakai/dezirclip/issues/new?template=bug_report.yml)。
+**1.0 维护计划**　1.0 准备期间，日常使用推荐 0.5.1 正式版。[公开兼容约定](COMPATIBILITY.md#中文速查)涵盖资料、备份、命令和集成。从 1.0.0 正式版开始，更新聚焦缺陷、安全、数据完整性和必要的系统兼容修复。请使用合成数据[反馈问题](https://github.com/qiyuanhuakai/dezirclip/issues/new?template=bug_report.yml)。
 
 [隐私与权限](PRIVACY.md#本地数据和权限) · [私下报告漏洞](SECURITY.md#私下提交漏洞) · [维护政策](MAINTENANCE.md#维护范围) · [构建和发布](docs/ci.md)
 
