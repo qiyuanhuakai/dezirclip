@@ -16,7 +16,7 @@ Windows 裸 CLI 不依赖 WebView2。带 `COMPATIBILITY.json` 的新 CI 制品�
 
 自 `v0.1.21-beta.1` 起，Linux 独立包在对应 x86_64 / aarch64 架构的 AlmaLinux 8 中编译、链接，面向 glibc 2.28+，并在 AlmaLinux 8、Ubuntu 22.04、Debian 12 的干净环境验证实际包。仍需要 D-Bus 和 GCC 运行库，不提供 musl 或 Alpine 原生兼容。桌面随附的 CLI 跟随[桌面包的兼容基线](./LINUX_INSTALL.md)。更早版本的要求见[独立 CLI 说明](./dzc-standalone.md)。
 
-AppImage 0.4 可用 `./your.AppImage --dzc theme --help` 直接调用随包工具，请替换为实际文件名。临时挂载目录会随进程退出而失效。终端、Shell 插件或 MCP 需要稳定路径时，使用独立 CLI 压缩包并解压到固定目录。
+从 0.4 起，AppImage 可用 `./your.AppImage --dzc theme --help` 直接调用随包工具，请替换为实际文件名。临时挂载目录会随进程退出而失效。终端、Shell 插件或 MCP 需要稳定路径时，使用独立 CLI 压缩包并解压到固定目录。
 
 Linux 普通安装的“加入 PATH”会在 `~/.local/bin/dzc` 创建链接；如果当前 Shell 的 PATH 不含 `~/.local/bin`，请自行加入该目录。程序不会修改 Shell 启动文件。设置页会提示 PATH 命中另一份 CLI 的情况，已有独立可执行文件或链接不会被覆盖。
 

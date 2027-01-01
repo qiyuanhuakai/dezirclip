@@ -108,7 +108,7 @@ GUI 普通与受保护 Wayland 复制使用同一个长期 owner；Windows/X11 �
 
 ## 主流桌面后台记录验证
 
-0.4 的实际测试和仍待设备验证的情况见[本轮验收记录](verification-v0.4.md)。不同桌面的扩展和门户列表见[安装说明](../README.zh-CN.md#wayland-上需要另装什么)。旧版 GNOME、KWin、Sway 和 Tauri 的实测记录保存在 [0.3.3 文档](https://github.com/qiyuanhuakai/dezirclip/blob/v0.3.3/docs/wayland-experimental.md#原生桌面入口)。
+[0.5 发行验收](verification-v0.5.md)记录了隔离会话下的测试范围。[0.4 的实测记录](verification-v0.4.md)保留了当时的设备和系统版本。不同桌面的扩展和门户列表见[安装说明](../README.zh-CN.md#wayland-上需要另装什么)。旧版 GNOME、KWin、Sway 和 Tauri 的实测记录保存在 [0.3.3 文档](https://github.com/qiyuanhuakai/dezirclip/blob/v0.3.3/docs/wayland-experimental.md#原生桌面入口)。
 
 ## 原生协议验收
 

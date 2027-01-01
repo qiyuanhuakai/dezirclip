@@ -1,6 +1,6 @@
 # 0.5 迁移与验收记录
 
-[原始过渡版规格](specs/spec-v0.5.md)按立项时的内容存档。已执行的检查、实际交付范围及未验证项以各候选版的记录为准。
+[原始过渡版规格](specs/spec-v0.5.md)按立项时的内容存档。已执行的检查、实际交付范围及未验证项以各次候选和正式发行记录为准。
 
 按实施时间保留开发机、托管运行器与公开包的不同证据。基线表中的路径对应 [0.4.4 源码树](https://github.com/qiyuanhuakai/dezirclip/tree/v0.4.4)。复跑现行检查请用 [Go 工具和平台环境说明](ci.md)，交互与内存数据见[合成样本](evidence/v0.5/README.md)。
 
@@ -407,3 +407,4 @@ Windows 通过 `go -C tools test -mod=readonly ./...`、`go -C tools vet ./...`�
 - [Windows x64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52806861408/job/163464413295) 和 [ARM64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52806861408/job/163464413293) 检查真实安装器的覆盖升级、卸载恢复失败及重试。另在发布前的隔离 [x64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52791406228/job/163419721131) 和 [ARM64](https://github.com/qiyuanhuakai/dezirclip/actions/runs/52791406228/job/163405549397) 会话中，主窗口隐藏 67 秒并清理服务工作集后，两组主窗口快捷键均首次唤出，外部编辑器保留焦点。该结果没有确定工作集回收是唯一触发条件。
 - [公开下载](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.5.0-rc.4)包含 32 个产品文件，共 305,549,415 字节。逐项下载核对长度、摘要、10 份桌面签名、4 份 CLI 校验文件和 16 项原始输入。[封存清单](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.5.0-rc.4/dezirclip-candidate.json) SHA-256 为 `2a4f07e142a06574074209e8f0d4d75c42672fee27206e2145faad2f88493ff6`。
 - 当时 Native Preview 的 SHA-256 为 `60555eb8ed3cb68879dedacfb1aaf16847f44fb3b0eff851e264bedeccabe3a7`，六个更新目标、签名和两份预览 AppImage 增量别名均已读回。两份旧索引未变，Native Stable 与 GitHub Latest 仍为 0.4.4。
+- 正式版发布前，从已核对的 RC.4 Windows x64 NSIS 和 Linux x64 DEB 中取出 `dzc`，在 Windows 与 WSL Ubuntu 的独立临时资料目录中复跑 `cli-history`、`cli-backup`、`cli-capabilities`、`cli-mcp` 和 `cli-picker`。两端各 5 项通过。使用合成数据，选择器使用测试替身。

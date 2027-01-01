@@ -1,17 +1,17 @@
-# DezirClip 0.4 on Linux · Linux 安装指南
+# DezirClip on Linux · Linux 安装指南
 
 [English](#english) · [下载](https://github.com/qiyuanhuakai/dezirclip/releases) · [0.3 升级和回退](./data-safety.md#recovery) · [命令行](./cli.md)
 
 ## 选择安装包
 
-先运行 `uname -m`。`x86_64` 对应 `amd64` 或 `x86_64`，`aarch64` 对应 `arm64` 或 `aarch64`。0.4 的桌面文件名包含 **MyGo**。`dzc-*.tar.gz` 是独立终端工具。
+先运行 `uname -m`。`x86_64` 对应 `amd64` 或 `x86_64`，`aarch64` 对应 `arm64` 或 `aarch64`。Native 桌面文件名包含 **MyGo**。`dzc-*.tar.gz` 是独立终端工具。
 
 | 安装方式 | 要求和更新途径 |
 | --- | --- |
 | AppImage | glibc 2.35 起，包内自带 GTK 4.14 和 GLib 2.80。Ubuntu 22.04、Debian 12 等可优先选择。保存在有写权限的目录，使用应用内更新或 AppImageUpdate。 |
 | DEB | 系统提供 GTK 4.14 或更高版本。用 `apt` 安装，应用内安装更新时需要 `apt-get` 和 `pkexec`。 |
 | RPM | 同样需要 GTK 4.14 或更高版本。用 `dnf` 或 `zypper` 安装，应用内安装更新时需要可用的系统包管理器和 `pkexec`。 |
-| Arch | 提供 x86_64 二进制包，手动用 `pacman -U` 升级。 |
+| Arch | 仅提供 x86_64 包，要求 GTK 4.14 或更高版本，用 `pacman -U` 升级。 |
 | 独立 dzc | glibc 2.28 起。无桌面或不需要监控时可单独使用，见[独立包说明](./dzc-standalone.md)。 |
 
 系统包通过包管理器安装 GTK 4、GStreamer 及 base、good 插件、X11、Xi、Xrandr、Xtst、D-Bus 与 `xdg-utils`。请保留桌面会话的密钥环和认证代理。无需为应用安装 WebKitGTK。旧系统遇到版本冲突时选 AppImage，请勿直接覆盖系统的 GTK、GLib 或 glibc。
@@ -83,4 +83,4 @@ go -C tools run -mod=readonly ./cmd/dzc-dev build
 
 Choose the **MyGo** desktop file for `uname -m`. Use the AppImage on glibc 2.35+ systems with an older GTK. It bundles GTK 4.14 and GLib 2.80. DEB, RPM and x86_64 Arch packages require GTK 4.14+ on the host. Install these through your package manager and run `dezirclip-mygo` as a regular user. For AppImage, make the file executable and launch it from a writable folder. If mounting fails try `APPIMAGE_EXTRACT_AND_RUN=1 ./your.AppImage`.
 
-Use `./your.AppImage --dzc theme --help` for the bundled CLI. `--appimage-updateinfo` prints the embedded update source. AppImageUpdate follows the downloaded file's channel and architecture, independent of the in-app Stable or Preview setting. The in-app installer verifies DezirClip signatures. A `.zsync` is companion metadata for external update tools. The [Wayland prerequisites](../README.md#what-do-i-need-to-install-on-wayland) cover GNOME capture and tray extensions, portals, AT-SPI and compositor features. [Read the migration steps](../README.md#upgrade-from-03) before sharing a 0.3 profile with 0.4.
+Use `./your.AppImage --dzc theme --help` for the bundled CLI. `--appimage-updateinfo` prints the embedded update source. AppImageUpdate follows the downloaded file's channel and architecture, independent of the in-app Stable or Preview setting. The in-app installer verifies DezirClip signatures. A `.zsync` is companion metadata for external update tools. The [Wayland prerequisites](../README.md#what-do-i-need-to-install-on-wayland) cover GNOME capture and tray extensions, portals, AT-SPI and compositor features. [Read the migration steps](../README.md#upgrade-from-03) before opening a 0.3 profile in a newer version. Keep an encrypted backup and the original OS key.

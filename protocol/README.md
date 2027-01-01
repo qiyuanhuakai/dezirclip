@@ -6,14 +6,21 @@ The desktop-specific methods in this document are private to the matching applic
 
 The [1.0 compatibility contract](../COMPATIBILITY.md) covers the following wire methods for clients with the corresponding permissions. Check `capabilities` on every session. The Host can withhold a method because of role, platform, privacy state, system permission or the requested grant.
 
-| Area | Methods | Conditions |
-| --- | --- | --- |
-| Session and state | `hello`, `capabilities`, `health`, `service.status`, `events.subscribe` | Handshake first. Reconnect with a new handshake and state refresh. Events carry metadata and may be missed. |
-| History | `history.list`, `history.search`, `history.get` | Reading a body requires additional permission. Identifiers and revisions refer to the current profile. |
-| Clipboard | `clipboard.copy` | Requires copy permission and a working platform provider. Copy and paste are distinct actions. |
-| Privacy | `privacy.get`, `privacy.set`, `privacy.toggle`, `privacy.hotkey.get`, `privacy.hotkey.set` | Only when granted. The write grant also gates hotkey access. Changes invalidate stale privacy state. |
-| Surface | `surface.capabilities`, `surface.history.list`, `surface.history.search`, `surface.history.page`, `surface.activate`, `surface.dismiss`, `surface.copy`, `surface.paste` | Use only advertised methods. Page, activation, copy and paste each have their own checks. |
-| Service administration | `service.grant`, `service.revoke`, `service.stop`, `service.handoff` | Requires service management permission. Handoff also requires platform support. Existing grants cannot be inferred from a role name. |
+| Area | Methods | Required permission | Conditions |
+| --- | --- | --- | --- |
+| Session and state | `hello`, `capabilities`, `health`, `service.status`, `surface.capabilities` | — | Start each connection with the handshake and read the granted permissions. |
+| Changes | `events.subscribe` | — | Request events after the last sequence, with up to 60,000 ms of waiting. When `resync_required` is true, refresh state and history before using cached entries. |
+| History summaries | `history.list`, `history.search`, `surface.history.list`, `surface.history.search` | `history_read` | Restricted summaries are subject to the current privacy policy. |
+| History body | `history.get` | `history_body` | Ordinary text, code and URL bodies are limited to 65,536 characters. Check `truncated`. HTML and external attachments stay with the Host. |
+| Surface page | `surface.history.page` | `history_read` | A delegated surface reader must supply the current service instance, privacy epoch and history revision. Refresh after a mismatch. |
+| Copy | `clipboard.copy`, `surface.copy` | `clipboard_copy` | Requires a working clipboard provider. For a session-only entry include its service instance ID. |
+| Paste | `surface.paste` | `clipboard_copy` and `clipboard_paste` | Requires both capabilities. The macOS Host does not offer this public method. A paste failure can occur after copying. |
+| Surface control | `surface.activate`, `surface.dismiss` | `surface_control` | Requires activation support from the Host. |
+| Privacy state | `privacy.get` | — | Check again when the privacy epoch changes. |
+| Privacy controls | `privacy.set`, `privacy.toggle`, `privacy.hotkey.get`, `privacy.hotkey.set` | `privacy_write` | Reading the shortcut also requires the write permission. |
+| Service administration | `service.grant`, `service.revoke`, `service.stop`, `service.handoff` | `service_manage` | Handoff additionally requires platform support. |
+
+A dash means no separate permission beyond the authenticated session. Grants can expire or be revoked. When a connection closes, start a new session and fetch current state. Never replay an operation with an unknown outcome. The [permission names](schema/capabilities.schema.json), [event bounds](schema/events.schema.json) and [request definitions](schema/envelope.schema.json) are part of the wire contract.
 
 This table defines method names and behavior where available. It grants no credentials. The private bootstrap, process identity checks, `desktop.*` methods and helper ABI belong to a matching build. The standalone [MCP server](../docs/cli.md#原生只读-mcp) uses a separate read-only stdio contract.
 

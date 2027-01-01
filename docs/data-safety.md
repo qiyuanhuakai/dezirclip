@@ -10,7 +10,7 @@
 
 0.4.4 与 0.5.0 均使用格式 25，直升 1.0 时沿用同一格式。首次从数据库格式 24 升到 25 时，先检查受保护记录的密钥、剩余空间和附件，生成一致性快照，再在事务中升级。快照在数据目录内以 `.dzc-recovery-` 开头，含 `recovery.json`、数据库、托管的附件、表情收藏和原有的 `profile-id`。主题与快捷键等设置随数据库保留。保管副本时请按原库的敏感程度处理。系统密钥、文件引用指向的外部文件仍需单独保留。更早的数据库先升级到 [0.3.3](./releases/v0.3.3.md) 并打开核对。全新安装没有旧库快照。
 
-以下命令使用 **0.4 或 0.5 随包工具**。macOS 把 `dzc` 换成 `"/Applications/DezirClip.app/Contents/Helpers/dzc"`。将示例目录换成实际路径。输出目录必须尚不存在，父目录须可写。
+以下命令使用 **0.4 或 0.5 随包工具**。macOS 把 `dzc` 换成 `"/Applications/DezirClip.app/Contents/Helpers/dzc"`。将示例目录换成实际路径。输出目录必须尚不存在。父目录须在快照外、已存在且可写。
 
 ```sh
 dzc profile list --json
@@ -25,7 +25,7 @@ dzc profile recover "/path/to/profile/.dzc-recovery-REPLACE" --output "/path/to/
 
 ### Returning to 0.3.3
 
-Export an encrypted backup, keep your OS key and quit all clients before upgrading. The schema 24 to 25 migration makes a verified snapshot next to the original database. Use the bundled 0.4 or 0.5 commands above to list, verify and restore it to a **new** directory. On macOS use `"/Applications/DezirClip.app/Contents/Helpers/dzc"`. Recovery leaves the active profile untouched. Before rollback, export newer entries, quit every client and service, move the complete current profile aside and put the restored directory in its place. Keep external files and the original system key. Only then reopen 0.3.3.
+Export an encrypted backup, keep your OS key and quit all clients before upgrading. The schema 24 to 25 migration makes a verified snapshot next to the original database. Use the bundled 0.4 or 0.5 commands above to list, verify and restore it to a path that **does not exist yet**. Pick an existing writable parent outside the snapshot. On macOS use `"/Applications/DezirClip.app/Contents/Helpers/dzc"`. Recovery leaves the active profile untouched. Before rollback, export newer entries, quit every client and service, move the complete current profile aside and put the restored directory in its place. Keep external files and the original system key. Only then reopen 0.3.3.
 
 ## 备份能保留什么
 

@@ -21,7 +21,7 @@ dzc get latest --raw
 
 使用匹配版本的桌面端与 CLI。遇到由更新版本创建、超出当前支持范围的数据库结构时，程序会拒绝打开并要求升级，不会尝试降级或覆盖原数据。
 
-旧 Flatpak 的数据与宿主机隔离，请从旧应用导出后再导入。AppImage 0.4 可用 `./your.AppImage --dzc theme --help` 调用随包工具。请勿把临时挂载点加入 PATH。长期使用终端、Shell 插件或 MCP 时，将本压缩包解压到固定目录。
+旧 Flatpak 的数据与宿主机隔离，请从旧应用导出后再导入。从 0.4 起，AppImage 可用 `./your.AppImage --dzc theme --help` 调用随包工具。请勿把临时挂载点加入 PATH。长期使用终端、Shell 插件或 MCP 时，将本压缩包解压到固定目录。
 
 Windows 当前会话示例：
 
