@@ -110,6 +110,27 @@ func (o options) localPlan(root string) (Plan, error) {
 	return plan(o.tag, o.revision, o.noMac)
 }
 
+// Allow maintainers to inspect a future matrix before changing the workspace
+// version. Downloads always require a matching checkout, except for the
+// isolated pre-module Windows replay which installs both archived versions.
+func (o options) baselineVersions(root string) ([]string, error) {
+	if o.tag != "" && o.dir == "" && o.target == "" {
+		v, err := version.Parse(o.tag)
+		if err != nil || "v"+v.Version != o.tag || semver.Canonical(o.tag) != o.tag {
+			return nil, errors.New("expected a canonical candidate tag")
+		}
+		return upgrade.Versions(v.Version), nil
+	}
+	if o.tag == "v"+upgrade.PreModule && strings.HasPrefix(o.target, "windows-") {
+		return []string{upgrade.Dual, upgrade.PreModule}, nil
+	}
+	p, err := o.localPlan(root)
+	if err != nil {
+		return nil, err
+	}
+	return upgrade.Versions(p.version()), nil
+}
+
 func Command(root string, args []string) error {
 	o, e := parse(args)
 	if e != nil {
@@ -126,16 +147,9 @@ func Command(root string, args []string) error {
 	write := slices.Contains([]string{"upload", "seal", "publish", "resume-dual-draft", "sync-dual-channel"}, o.command)
 	a := newGithub(ctx, write)
 	if o.command == "baselines" {
-		var inputs []string
-		if o.tag == "v"+upgrade.PreModule {
-			// Isolated pre-module Windows replay uses its original pair.
-			inputs = []string{upgrade.Dual, upgrade.PreModule}
-		} else {
-			p, err := o.localPlan(root)
-			if err != nil {
-				return err
-			}
-			inputs = upgrade.Versions(p.version())
+		inputs, err := o.baselineVersions(root)
+		if err != nil {
+			return err
 		}
 		if len(inputs) == 0 {
 			return errors.New("no historical upgrade inputs")

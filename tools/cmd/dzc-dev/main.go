@@ -42,7 +42,8 @@ const usage = `dzc-dev [--root DIR] COMMAND
   package --target TRIPLE [--binary FILE] [--out DIR] [--revision SHA]
   appimage sdk --target linux-ARCH --out NEW_DIR [--source SIGNED_SNAPSHOT_DIR]
   release plan [--tag TAG] [--revision SHA]
-  release baselines [--target TARGET --dir PARENT]
+  release baselines [--tag TAG]    list upgrade inputs for this checkout or a future tag
+  release baselines --target TARGET --dir PARENT
   release baseline --tag TAG --target TARGET --dir NEW_DIR
   release check-clients
   release verify --dir PACKAGES --revision SHA

@@ -136,6 +136,7 @@ gh workflow run release.yml --ref "$TAG" -f mode=verify-published-seal \
 [升级清单](../tools/internal/upgrade/checkpoints.go)固定版本号、提交、公开封存清单的 SHA-256、封存格式和数据库格式。运行 `dzc-dev release baselines` 查看当前候选所需版本，完整克隆中用 `dzc-dev release check-clients` 核对本地标签。实际下载由 `dzc-dev release baselines --target windows-x86_64 --dir PARENT` 等命令完成。目标父目录须存在，版本子目录须未创建。
 
 - 0.5.0 的 Windows 和 Linux 安装验收包含 0.3.3、0.4.4、0.5.0-rc.4 三个独立起点。验证器使用相同版本的原客户端源码，校验本次全部更新签名。安装、客户端验签和已发布制品复核分别记录。
+- 在修改工程版本前，可用 `dzc-dev release baselines --tag v1.0.0-rc.1` 预览 1.0 的验收起点。此查询不下载文件，不创建标签。下载和出具验收记录仍须使用与候选版本匹配的源码，单独的历史 Windows 复验沿用原有版本对。
 - 每次正式版公开后，先独立下载验证，再将该版提交和封存摘要追加到清单。后续版本自动纳入比自身更早的正式版。登记的候选版只参与对应正式版的验收。同一版本不会下载自身，复核旧凭据时使用原标签。
 - 旧格式从桌面和 CLI 分别上传的截止时间核查文件。新格式还会验证六个平台构建、原生模块摘要、来源作业与单次上传截止时间。安装前会在无发布凭据的环境中重新核对输入。数据库格式 24 应生成一份可验证的恢复快照，格式 25 不应重复迁移。
 

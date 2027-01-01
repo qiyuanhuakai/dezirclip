@@ -10,6 +10,32 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/tools/internal/upgrade"
 )
 
+func TestBaselineProjectionIsReadOnly(t *testing.T) {
+	empty := t.TempDir()
+	o := options{tag: "v1.0.0-rc.1"}
+	got, err := o.baselineVersions(empty)
+	if err != nil || !slices.Equal(got, upgrade.Versions("1.0.0-rc.1")) {
+		t.Fatalf("offline projection %v: %v", got, err)
+	}
+	for _, tag := range []string{"1.0.0", "v1.0", "v1.0.0+x", "v1.0.0-other.1"} {
+		if _, err := (options{tag: tag}).baselineVersions(empty); err == nil {
+			t.Fatalf("accepted invalid projection %s", tag)
+		}
+	}
+	o.dir, o.target = empty, "windows-x86_64"
+	if _, err := o.baselineVersions(empty); err == nil {
+		t.Fatal("a projection cannot authorize a download without a matching checkout")
+	}
+	o.tag = "v" + upgrade.PreModule
+	if got, err := o.baselineVersions(empty); err != nil || !slices.Equal(got, []string{upgrade.Dual, upgrade.PreModule}) {
+		t.Fatalf("legacy replay %v: %v", got, err)
+	}
+	o.target = "linux-x86_64"
+	if _, err := o.baselineVersions(empty); err == nil {
+		t.Fatal("Windows replay exception applied to Linux")
+	}
+}
+
 func TestUpgradeCases(t *testing.T) {
 	for _, v := range []string{"0.5.0-rc.4", "0.5.0", "1.0.0-rc.1"} {
 		p, err := plan("v"+v, revision, false)
