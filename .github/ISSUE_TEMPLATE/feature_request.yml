@@ -7,8 +7,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for sharing an idea.
-        Clear problem statements lead to better feature discussions.
+        Feature requests remain open through the 1.0 release candidates. Maintenance begins with 1.0.0 final.
+        1.0 候选期仍可提出建议，1.0.0 正式版开始进入维护期。
+        Use synthetic examples. Keep real clipboard data, keys and private screenshots out of public reports.
+        请使用合成样本，勿上传真实剪贴板数据、密钥或未脱敏截图。
 
   - type: textarea
     id: problem
@@ -49,10 +51,10 @@ body:
         - Search and history
         - Tags and organization
         - Privacy and encryption
-        - MQTT sync
-        - WebDAV sync
-        - File transfer
-        - AI features
+        - Quick Paste and shortcuts
+        - Backup and recovery
+        - CLI and integrations
+        - Installation and updates
         - UI and themes
         - Other
 

@@ -2,6 +2,23 @@
 
 The desktop-specific methods in this document are private to the matching application and Host. Third-party clients should negotiate Protocol v1 capabilities. See [the public contract](../COMPATIBILITY.md).
 
+## Public v1 methods
+
+The [1.0 compatibility contract](../COMPATIBILITY.md) covers the following wire methods for clients with the corresponding permissions. Check `capabilities` on every session. The Host can withhold a method because of role, platform, privacy state, system permission or the requested grant.
+
+| Area | Methods | Conditions |
+| --- | --- | --- |
+| Session and state | `hello`, `capabilities`, `health`, `service.status`, `events.subscribe` | Handshake first. Reconnect with a new handshake and state refresh. Events carry metadata and may be missed. |
+| History | `history.list`, `history.search`, `history.get` | Reading a body requires additional permission. Identifiers and revisions refer to the current profile. |
+| Clipboard | `clipboard.copy` | Requires copy permission and a working platform provider. Copy and paste are distinct actions. |
+| Privacy | `privacy.get`, `privacy.set`, `privacy.toggle`, `privacy.hotkey.get`, `privacy.hotkey.set` | Only when granted. The write grant also gates hotkey access. Changes invalidate stale privacy state. |
+| Surface | `surface.capabilities`, `surface.history.list`, `surface.history.search`, `surface.history.page`, `surface.activate`, `surface.dismiss`, `surface.copy`, `surface.paste` | Use only advertised methods. Page, activation, copy and paste each have their own checks. |
+| Service administration | `service.grant`, `service.revoke`, `service.stop`, `service.handoff` | Requires service management permission. Handoff also requires platform support. Existing grants cannot be inferred from a role name. |
+
+This table defines method names and behavior where available. It grants no credentials. The private bootstrap, process identity checks, `desktop.*` methods and helper ABI belong to a matching build. The standalone [MCP server](../docs/cli.md#原生只读-mcp) uses a separate read-only stdio contract.
+
+## Private desktop operations
+
 The authenticated Desktop may copy native file drops with `desktop.files.drop`
 or resolve a selected image/file card for a native copy drag with
 `desktop.files.drag`. Both require the current service instance, privacy epoch,

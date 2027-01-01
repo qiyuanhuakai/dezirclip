@@ -45,6 +45,12 @@ GOWORK=off go test ./...
 
 检查 `go.sum`、MyGo 版本与[运行库补丁清单及复核记录](mygo-patches.md)。若升级 MyGo，先对照上游和产品调用点逐项决定去留，再同步清单、模块摘要与构建脚本。重新验证八套主题的 16 组结果、独立主题、资源包和实际控件。对不同的输出查图，保留原主题和降级原因。见[主题作者指南](THEMES.md)。
 
+## 1.0 维护门槛
+
+`dzc-dev version check` 同时检查[依赖组合](../tools/internal/version/maintenance.go)。它对照桌面、共享 Go 客户端和开发工具的直接依赖与 `go.sum`，拒绝未复核的版本、替换或摘要变动。三个模块在 `GOWORK=off` 下分别运行 `go list -mod=readonly -m all` 和 `go mod verify` 复查实际选用的模块。1.0.x 如需修复安全或兼容问题，应同时评估原生补丁、主题和 CLI 消费者。
+
+1.0 候选期保留功能建议表单。仅在准备 1.0.0 正式提交时按[维护清单](../MAINTENANCE.md)移除该文件，`version check` 会在正式版及之后拦截未移除的入口，`version set` 不会代为删除。用真实候选和正式包分别复验，不复用 0.5.0 的发布凭据。
+
 ## CI 与非公开演练
 
 [CI](../.github/workflows/ci.yml) 在 PR、master 推送和手动触发时按变更范围选择检查。发布按指定提交独立执行 `source-acceptance`。查看汇总时区分成功、未选中、运行器不可用与实际测试失败。macOS 的打包与系统交互在[单独的工作流](../.github/workflows/macos-mygo.yml)中完成。

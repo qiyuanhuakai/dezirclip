@@ -145,7 +145,7 @@ On macOS, enable **Settings → General Settings → Release renderer on idle** 
 
 ### Updates
 
-Choose **Stable** or **Preview** under **Settings → About**. Stable offers official releases only. Preview selects the newer version across both channels.
+Choose **Stable** or **Preview** under **Settings → About**. Stable offers official releases only. Preview selects the newer version across both channels. Switching back to Stable leaves a newer installed preview in place until there is a higher stable release. Installing 0.5.0 first is optional for Native 0.4.4 users planning to move to 1.0. See the [upgrade and recovery contract](COMPATIBILITY.md#profiles-and-upgrades).
 
 Windows NSIS installations, writable Linux AppImages and macOS apps copied from the DMG to a writable Applications folder support in-app updates. DEB and RPM updates use the system package manager. Supported builds can start that process in the app and ask for system authorization. For Arch and other manual installations, download a matching package from Releases.
 
@@ -165,6 +165,8 @@ dzc pick
 [CLI guide](./docs/cli.md) · [Shell, SSH, and agent integrations](./integrations/README.md)
 
 ## Support
+
+**1.0 maintenance.** Stable remains on 0.5.0 while 1.0 is prepared. The [public compatibility contract](COMPATIBILITY.md) covers profiles, backups, commands and integrations. Starting with 1.0.0 final, updates focus on bugs, security, data integrity and required OS compatibility. [Report a bug](https://github.com/qiyuanhuakai/dezirclip/issues/new?template=bug_report.yml) with synthetic data.
 
 [Privacy](PRIVACY.md) · [Report a vulnerability privately](SECURITY.md) · [Maintenance policy](MAINTENANCE.md) · [Build and release](docs/ci.md)
 

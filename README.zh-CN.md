@@ -143,7 +143,7 @@ macOS 用户可在 **设置 → 常规设置 → 闲置释放渲染线程** 中�
 
 ### 更新
 
-在「设置 → 关于」中可选择 Stable（正式版）或 Preview（预览版）。Stable 只接收正式版，Preview 会在两条通道中选择较新的版本。
+在「设置 → 关于」中可选择 Stable（正式版）或 Preview（预览版）。Stable 只接收正式版，Preview 会在两条通道中选择较新的版本。 切回 Stable 后若本机版本更高，会保留当前版本，直到有更新的正式版。计划升级 1.0 的 0.4.4 Native 用户可跳过 0.5.0。详见[升级与恢复约定](COMPATIBILITY.md#中文速查)。
 
 Windows NSIS、可写的 Linux AppImage 和从 DMG 安装到可写「应用程序」目录的 macOS 版支持应用内安装更新。DEB 和 RPM 通过系统包管理器安装。在支持的版本中，可以从应用内发起更新，再由系统请求授权。Arch 和其他手动安装场景可以从发布页下载对应版本的同类安装包更新。
 
@@ -163,6 +163,8 @@ dzc pick
 [CLI 用法](./docs/cli.md) · [Shell、SSH 和 Agent 集成](./integrations/README.md)
 
 ## 支持
+
+**1.0 维护计划**　1.0 准备期间，日常使用推荐 0.5.0 正式版。[公开兼容约定](COMPATIBILITY.md#中文速查)涵盖资料、备份、命令和集成。从 1.0.0 正式版开始，更新聚焦缺陷、安全、数据完整性和必要的系统兼容修复。请使用合成数据[反馈问题](https://github.com/qiyuanhuakai/dezirclip/issues/new?template=bug_report.yml)。
 
 [隐私与权限](PRIVACY.md#本地数据和权限) · [私下报告漏洞](SECURITY.md#私下提交漏洞) · [维护政策](MAINTENANCE.md#维护范围) · [构建和发布](docs/ci.md)
 

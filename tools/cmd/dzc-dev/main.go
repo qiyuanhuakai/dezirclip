@@ -27,7 +27,7 @@ import (
 const usage = `dzc-dev [--root DIR] COMMAND
   ci plan | check
   guard install DIR | check DIR | audit | run COMMAND [ARGS...]
-  version check [vX.Y.Z]    verify the workspace, mirrors and optional tag notes
+  version check [vX.Y.Z]    verify workspace, release pins, issue policy and optional tag notes
   version set vX.Y.Z        stage and apply a forward release bump
   generate --check   verify all generated groups
   generate protocol|i18n|emoji|themes [--check]   generate or verify one group
@@ -228,6 +228,11 @@ func run(args []string) error {
 		result, err := version.Run(root, tag, args[1] == "set")
 		if err != nil {
 			return err
+		}
+		if args[1] == "check" {
+			if err := version.CheckMaintenance(root, result.Version); err != nil {
+				return err
+			}
 		}
 		return json.NewEncoder(os.Stdout).Encode(result)
 	default:
