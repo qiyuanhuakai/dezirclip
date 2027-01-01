@@ -181,7 +181,28 @@ func (n *nativeSession) settings() error {
 	if e := n.press("Appearance"); e != nil {
 		return e
 	}
-	for _, row := range [][3]string{{"FlatWhite", "theme", "macos"}, {"Dark", "color_mode", "dark"}, {"Compact history", "compact_mode", "true"}} {
+	// The theme selector is a searchable combobox. Only its field is
+	// focusable while closed. Filter the actual popup before committing
+	// and keep checking the persisted value and the original window.
+	if e := n.press("Visual Theme"); e != nil {
+		return e
+	}
+	if e := n.wait("theme filter focus", func() bool { _, ok := n.widget("Visual Theme", focused|sensitive); return ok }); e != nil {
+		return e
+	}
+	if e := n.typeText("flatwhite"); e != nil {
+		return e
+	}
+	if e := n.wait("filtered FlatWhite option", func() bool { return n.has("FlatWhite") && !n.has("Mica") }); e != nil {
+		return e
+	}
+	if e := n.chord(returnKey); e != nil {
+		return e
+	}
+	if e := n.wait("in-place theme=macos", func() bool { return n.setting("theme", "macos") && n.viewable(mainTitle) == w }); e != nil {
+		return e
+	}
+	for _, row := range [][3]string{{"Dark", "color_mode", "dark"}, {"Compact history", "compact_mode", "true"}} {
 		if e := save(row[0], row[1], row[2]); e != nil {
 			return e
 		}
